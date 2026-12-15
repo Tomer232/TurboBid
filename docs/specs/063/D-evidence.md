@@ -6,7 +6,7 @@ Local readiness only. Nothing here is a live, model-quality or latency claim. Th
 
 | | |
 |---|---|
-| Tested tree | local merge 876ad9a5 = D tests on b41ac2f2. Its tree is identical to this branch, which is the D commits rebased onto main 0562b4b1 (`git diff 876ad9a5 HEAD` is empty) |
+| Tested tree | local merge 876ad9a5 = D test commits on B candidate b41ac2f2. Main 0562b4b1 has the same tree as b41ac2f2. The test commit d5c171454e79552b60aafbaa07c14b93e1d047ca on this branch (D tests rebased onto 0562b4b1) has a tree identical to 876ad9a5: `git diff 876ad9a5 d5c17145` is empty. Later commits on this branch change only this evidence file |
 | Earlier baseline | c7337bc0 (final C candidate) plus D tests, before the B fix |
 | Dictionary | vehicle catalog revision 063A.1, parser version 063C.1/063A.1 |
 | Services | listing 0.7.0, agent 0.7.0, worker 0.7.0, common 0.1.0 |
@@ -25,9 +25,19 @@ What a scripted reply can and cannot show: a find reply is the correct reading o
 | services/agent/tests | 1901 passed |
 | libs/common/tests + services/listing/tests | 2220 passed, 2 skipped (the opt-in timing test) |
 | services/worker, eval, deploy, scripts tests | 476 passed, 92 skipped (Linux-only deploy and Caddy tests) |
-| test_063d_vehicle_journeys.py | 41/41 (32 journeys, plus B066 ×2, invented-claim checks ×6 and the search→ask journey ×2 run inside the 41) |
+| test_063d_vehicle_journeys.py | 41/41 collected and passed (breakdown below) |
 
-Baseline before the B fix (c7337bc0 + D): agent 1831 passed. Listing: 2211 passed and 1 failed (V04 HE, D-1 below), with 4 xfailed for the invented-claim checks. Worker/eval/deploy/scripts: 476 passed. The listing suite includes 063A/B/C, the 95-name binding checks, 061 and 059J J4 regressions, the 048 bilingual pipeline over all 100 pairs and 230 turns (`test_find_pipeline`), the eval replay tests and the existing 30-search stalled-model wave (`test_find_pool`).
+Baseline before the B fix (c7337bc0 + D): agent 1831 passed. Listing: 2211 passed and 1 failed (V04 HE, D-1 below), with 4 xfailed for the invented-claim checks. Worker/eval/deploy/scripts: 476 passed. How the 41 collected tests break down:
+
+- 15 journey functions × 2 languages = 30 items. These cover the 32 journeys, because one function runs V07 and V08 as a single continued conversation.
+- Invented-claim checks for V05, V12 and V16 × 2 languages = 6.
+- B066 × 2 = 2.
+- The search→ask→refresh→reprice journey × 2 = 2.
+- The 201+ candidate check = 1.
+
+30 + 6 + 2 + 2 + 1 = 41.
+
+The listing suite includes 063A/B/C, the 95-name binding checks, 061 and 059J J4 regressions, the 048 bilingual pipeline over all 100 pairs and 230 turns (`test_find_pipeline`), the eval replay tests and the existing 30-search stalled-model wave (`test_find_pool`).
 
 ## The 32 journeys (V01–V16 × EN/HE)
 
@@ -59,7 +69,15 @@ Extra checks, counted outside the 32:
 
 ## Timings (local, fake model, 876ad9a5)
 
-Each sample covers one HTTP request from client send to response, through both services. Each path and language has 1 cold sample (first request on a fresh agent app and an empty parse cache) and 30 warm samples. p95 is nearest-rank. SQL is the summed statement time per engine. The model is an instant fake, so these numbers are service and database time only.
+Each sample covers one HTTP request from client send to response, through both services. Each language runs one test with one fresh agent app, and its paths are interleaved in one loop. "Cold" is the first sample of each path in that loop:
+
+- Only direct Ask, the first request, is the first request on a fresh app.
+- The other cold samples follow earlier requests in the same loop.
+- The Find cold samples are cache misses on the parser.
+
+After the cold sample each path has 30 warm samples. p95 is nearest-rank. The model is an instant fake, so these numbers are service and database time only.
+
+"Listing SQL" is a proxy: the sum of `cursor.execute` time per statement on the listing engine. It leaves out row fetching, ORM work and Python ranking, so it is not the full retrieval stage. A conservative upper bound on retrieval is the whole fake-model HTTP request, which includes it.
 
 | Lang | Path | Cold ms | Warm median ms | Warm p95 ms | Listing SQL median / p95 ms | Statements listing / agent | Model calls | Errors |
 |---|---|---|---|---|---|---|---|---|
@@ -80,13 +98,36 @@ Each sample covers one HTTP request from client send to response, through both s
 
 Against the dispatch targets, all local:
 
-- Warm retrieval p95 is under 300 ms on every path. The highest is 54 ms listing SQL.
-- End-to-end p95 is under 94 ms with an instant model, well inside 5 s. This is not a measurement of the real model.
-- Timeouts: 0.
+- **Retrieval, warm, < 300 ms.** Bounded by the full HTTP warm p95, which is at most 93.9 ms on every path. The SQL proxy p95 is at most 54.4 ms.
+- **First visible feedback (≤ 2 s) and complete answer (≤ 5 s).** Not established by these runs, because the model is an instant fake. The server side adds at most 93.9 ms warm p95 and at most 203.8 ms cold.
+- **Timeouts:** 0.
 
-The compound Find p95 SQL of about 54 ms is a minority of samples at 12 listings. The 217-listing run is lower, so this reads as cache or plan warm-up noise, not growth with inventory. Direct Ask HE was timed with "יש לרכב הזה חלון בגג?". The V04 demo phrase itself is covered by the journey test at 0 calls.
+The compound Find SQL p95 at 12 listings, about 54 ms, is higher than at 217 listings, 13.1 ms. This was not investigated, and no cause is claimed. Direct Ask HE was timed with "יש לרכב הזה חלון בגג?". The V04 demo phrase is covered by the journey test, which asserts 0 model calls.
 
 Reproduce with `TB_063D_EVIDENCE=<file.json> uv run --frozen pytest services/listing/tests/test_063d_timings.py`. The test is skipped without the variable, so CI never gates on timing.
+
+## Web results (TomerPC, reported by the PC owner, not rerun here)
+
+`git diff 8fca052d 0562b4b1 -- web` is empty, so these results apply to the web on main. The package lock is unchanged from e4b7cb20.
+
+- **Browser:** 231/231 passed in 7.9 min, on one worker. Before the C fixes it was 229/231. The run covers `vehicle-journeys.spec.ts` plus the reused question-source-link, buying-061e, find, ask-enter, car-chat, conversation and home-reset suites. Both V07→V08 regressions pass.
+- **Unit (vitest):** 141/141 across 8 files. These include `HomeSearch.refinement.test.tsx`, `conversation.test.ts`, AskBar, HomeSearch locale and sell-locale, TurnReply and SearchResults.
+- **D §2.4 UI timings (ms):** measured in the page from Enter, on a local production build against the mock API. There are 30 warm samples per path per language, and the cold sample is the first submit after page load. The figures include no database, model or network latency, so they cannot establish the 300 ms, 2 s or 5 s targets. Cache, DB query and model-call counts do not apply on this path.
+
+| Path | Lang | First pending med / p95 | Useful = terminal med / p95 | Cold pending / terminal |
+|---|---|---|---|---|
+| Simple Find (V01) | he | 22.1 / 28.4 | 33.7 / 42.0 | 4.7 / 20.6 |
+| Simple Find (V01) | en | 20.8 / 28.4 | 31.7 / 41.0 | 4.7 / 20.1 |
+| Compound Find (V01→V02) | he | 7.7 / 11.4 | 20.3 / 36.4 | 4.9 / 12.5 |
+| Compound Find (V01→V02) | en | 7.7 / 10.6 | 22.9 / 32.7 | 4.6 / 21.4 |
+| Direct Ask (V04) | he | 4.2 / 5.3 | 13.9 / 23.9 | 7.0 / 30.1 |
+| Direct Ask (V04) | en | 4.0 / 5.1 | 10.7 / 22.8 | 6.8 / 30.5 |
+| Mixed Ask (fact + document claims) | he | 5.2 / 6.2 | 13.3 / 21.8 | 4.1 / 10.1 |
+| Mixed Ask (fact + document claims) | en | 5.0 / 5.7 | 11.5 / 26.7 | 4.0 / 9.8 |
+
+- The first useful content is the terminal rendered result on every path. It arrives in the same render that unlocks the bar, and the pending line is never counted as an answer. There were no timeouts.
+- **"Useful content"** means the first results chip for simple Find, the roof chip for compound Find, and the new question item for Ask.
+- **Limitation:** the browser tests check what the web sends and how it renders. The timing probe is a local script that is not committed. Its raw samples and the run logs are on TomerPC under `%TEMP%\tb-063d-web`.
 
 ## Defects found and their status
 
@@ -100,9 +141,10 @@ Reproduce with `TB_063D_EVIDENCE=<file.json> uv run --frozen pytest services/lis
 
 - **Paired evaluator on recordings: 0 of 230 turns observed.** No compatible sanitized recording exists in the repo. `python -m search` gives 0 observed and 0 passes, as required. The bundled mock observes 2 of 230 and fails its intentional control. Neither is a product score. The 100 pairs are exercised only by the scripted `test_find_pipeline`, which tests wiring, not interpretation.
 - **Model interpretation accuracy, Hebrew/English parse agreement and refusal or injection quality.** These need the real model. Live gate.
-- **First visible feedback and terminal rendered result timings.** These are web-side. The PC owner's browser run covers states, not p95 samples. Unmeasured here.
-- **Web journeys.** Owned by PC, test commit 53a8eaa1 on this branch. PC reported that both V07→V08 browser regressions pass on web tree 8fca052d, which is the same web tree as main. PC's evidence is theirs and was not rerun here.
-- **Mixed registry/document attribution with a real uploaded document (V13 with documents) and conflicting seller replies.** B is extending those mixed-citation cases. Not covered by D's backend journeys.
+- **First visible feedback and terminal render timings against real services.** These were measured only against the web mock (see Web results), so they hold no service or model latency. The end-to-end user timing against the real model is a live-gate item.
+- **Mixed registry/document attribution.**
+  - Covered: B's merged guard and quote-check unit tests in `services/agent/tests/test_063b_catalog_answers.py` (#308). These use constructed sources.
+  - Not verified: an end-to-end run with a real uploaded document through the document pipeline (V13 with a document present), and a conflicting published seller reply. D's backend journeys run with no documents.
 - **Concurrency wave.** Only the existing 30-search stalled-model wave (`test_find_pool`, mocked agent) ran. No separate 30-visitor wave through both services was run.
 - **Live readiness.** Real inventory, real Bedrock, the deployed site, and the 048 thresholds (≥98% extraction and language agreement, 100% hard compliance): pending. Estimate calls and cost before any paid run.
 
