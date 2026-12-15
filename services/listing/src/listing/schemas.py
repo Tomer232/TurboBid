@@ -256,6 +256,13 @@ class SpecHighlights(BaseModel):
     weight_kg: int | None
     drive_technology_he: str | None
     drive_technology: DriveTechnology | None = None
+    sunroof: bool | None = Field(
+        default=None,
+        description="065E: the model catalog's roof window flag (ADR 016); null when unknown",
+    )
+    drivetrain: Literal["four_wheel", "two_wheel"] | None = Field(
+        default=None, description="065E: the model catalog's drive configuration; null when unknown"
+    )
 
     @model_validator(mode="after")
     def derive_drive_technology(self) -> SpecHighlights:

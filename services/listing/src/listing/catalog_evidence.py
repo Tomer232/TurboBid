@@ -53,8 +53,8 @@ from tb_common.vehicle_catalog import (
     vehicle_catalog,
 )
 
+from listing.freshness import is_stale
 from listing.models import Dataset, Listing, ModelSpec
-from listing.registry import is_stale
 from listing.registry_body_types import BODY_TYPE_FROM_HE
 from listing.registry_sources import (
     DRIVE_TECHNOLOGY_FROM_HE,
@@ -346,6 +346,28 @@ def listing_catalog_evidence(
     if snapshot.fresh and scope is not None:
         spec = db.get(ModelSpec, (scope.make_code, scope.model_code, scope.year, scope.model_type))
     return _evidence_from_row(fields, spec, car, snapshot)
+
+
+# 065E: the two catalog fields the seller's draft card shows beside the spec sheet.
+SUNROOF_KEY = "catalog.halon_bagg_ind"
+DRIVE_CONFIGURATION_KEY = "catalog.hanaa_nm"
+# Only the two configurations a buyer reads as a feature; any other name stays unknown.
+DRIVETRAIN_BY_CONFIGURATION = {"4X4": "four_wheel", "4X2": "two_wheel"}
+
+
+def card_catalog_highlights(
+    spec: ModelSpec, car: Mapping[str, Any], snapshot: CatalogSnapshot
+) -> dict[str, Any]:
+    """065E: the roof window and drive of the card's exact model, read under the same rules
+    as every catalog answer (ADR 016). A value that is not known, from a stale load or a
+    card without a full model key, is None: never inferred."""
+    known_scope = snapshot.fresh and model_scope(car, car.get("year")) is not None
+    fields = projected_fields([SUNROOF_KEY, DRIVE_CONFIGURATION_KEY])
+    evidence = _evidence_from_row(fields, spec if known_scope else None, car, snapshot)
+    return {
+        "sunroof": evidence[SUNROOF_KEY].value,
+        "drivetrain": DRIVETRAIN_BY_CONFIGURATION.get(evidence[DRIVE_CONFIGURATION_KEY].value),
+    }
 
 
 def catalog_evidence_for_listings(

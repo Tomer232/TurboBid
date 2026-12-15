@@ -9,8 +9,8 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from comparison_testkit import add_published_stats
 from fastapi.testclient import TestClient
+from listing.freshness import today_utc
 from listing.models import Document, Listing, ModelStats
-from listing.registry import today_utc
 from listing.schemas import ListingDocumentOut
 from listing_testkit import (
     add_document,
