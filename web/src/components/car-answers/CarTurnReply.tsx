@@ -160,12 +160,24 @@ function ComparisonReply({ comparison }: { comparison: CarComparison }) {
  * buyer's results stay as they are and no page opens. */
 export function CarTurnReply({ turn }: { turn: ShownCarTurn }) {
   const t = useTranslations();
+  const { user } = useSession();
   const reply = useShownCarReply();
   if (turn.route === "compare") {
     if (!turn.comparison) return <p role="status" className="text-ink-muted">{t("car_answers.comparing")}</p>;
     return <ComparisonReply comparison={turn.comparison} />;
   }
   if (!turn.answer) return <p role="status" className="text-ink-muted">{t("questions.asking")}</p>;
+  // Inline sign-in leaves this guest turn in place. Only a fresh click may publish it.
+  if (user && turn.answer.listing && turn.answer.outcome.kind === "sign_in") {
+    return (
+      <div className="flex flex-col gap-2">
+        <CarIdentity listing={turn.answer.listing} />
+        <Button type="button" className="min-h-11 w-fit" onClick={() => reply(turn)}>
+          {t("questions.ask_submit")}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <AskReply answer={turn.answer} />

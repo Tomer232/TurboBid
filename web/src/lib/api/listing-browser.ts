@@ -24,6 +24,7 @@ import type {
   PhotoOut,
   PlateLookupOut,
   PlatePhotoOut,
+  Problem,
   QuestionLanguage,
   QuestionOut,
   QuestionPage,
@@ -59,8 +60,8 @@ export function getListings(query: URLSearchParams): Promise<ListingPage> {
   return apiRequest(`${BASE}/listings?${query}`, { cache: "no-store" });
 }
 
-export function getListing(listingId: string): Promise<ListingDetailOut> {
-  return apiRequest(listingPath(listingId), { cache: "no-store" });
+export function getListing(listingId: string, signal?: AbortSignal): Promise<ListingDetailOut> {
+  return apiRequest(listingPath(listingId), { cache: "no-store", signal });
 }
 
 export function getBids(listingId: string): Promise<BidPage> {
@@ -258,15 +259,19 @@ export const ANSWER_UNCONFIRMED = { status: 0, code: "answer_unconfirmed", reque
  * came. Past it the outcome stays unknown. */
 export const RECONCILE_TIMEOUT_MS = 8_000;
 
-/** `call` with an abort signal, settled by `timeoutMs` at the latest, even when the call ignores
- * the signal: past the deadline it rejects with `ANSWER_UNCONFIRMED`. */
-async function withDeadline<T>(timeoutMs: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/** Bound even a call that ignores its abort signal. Reads can report a network failure
+ * instead of the default uncertain question outcome. */
+export async function withDeadline<T>(
+  timeoutMs: number,
+  call: (signal: AbortSignal) => Promise<T>,
+  timeoutProblem: Problem = ANSWER_UNCONFIRMED,
+): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new ApiError({ ...ANSWER_UNCONFIRMED }));
+      reject(new ApiError(timeoutProblem));
     }, timeoutMs);
   });
   try {

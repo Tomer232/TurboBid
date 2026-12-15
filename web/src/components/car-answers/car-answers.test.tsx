@@ -1,24 +1,33 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisibleCars } from "@/components/card/visible-cars";
 import { useCarReferences, type CarReferences } from "@/components/conversation/car-references";
 import { ConversationProvider, useConversation } from "@/components/conversation/ConversationProvider";
 import { TurnReply } from "@/components/conversation/TurnReply";
 import type { TurnView } from "@/components/conversation/turn-views";
-import { askQuestion, getListing, listRecentQuestions } from "@/lib/api/listing-browser";
+import { SessionProvider, useSession, type Session } from "@/components/session/SessionProvider";
+import { askQuestion, getCurrentSession, getListing, listRecentQuestions } from "@/lib/api/listing-browser";
 import { ApiError } from "@/lib/api/request";
-import type { ListingDetailOut, ListingFactOut, QuestionOut, SentenceOut, UserOut } from "@/lib/api/types";
+import type { ListingDetailOut, ListingFactOut, QuestionOut, SentenceOut, SessionCheck, UserOut } from "@/lib/api/types";
 import type { RoutingDecision } from "@/lib/references/route-turn";
 import { liveListing, question, SELLER } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
+import { DETAIL_TIMEOUT_MS } from "./ask-car";
 import { useShownCarAnswers } from "./useShownCarAnswers";
 
 vi.mock("@/lib/api/listing-browser", async (original) => ({
   ...(await original<typeof import("@/lib/api/listing-browser")>()),
   getListing: vi.fn(),
+  getCurrentSession: vi.fn(),
   askQuestion: vi.fn(),
   listRecentQuestions: vi.fn(),
+}));
+
+vi.mock("@/components/auth/GoogleButton", () => ({
+  GoogleButton: ({ onSignedIn }: { onSignedIn: (user: UserOut) => void }) =>
+    <button onClick={() => onSignedIn(BUYER)}>Google</button>,
 }));
 
 const NOW = Date.parse("2026-12-15T18:00:00Z");
@@ -139,6 +148,26 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function renderWithSession() {
+  const initial = deferred<SessionCheck>();
+  vi.mocked(getCurrentSession).mockReturnValueOnce(initial.promise);
+  let current!: CarReferences;
+  let change!: Session["setUser"];
+  function Buyer() {
+    const { setUser } = useSession();
+    useEffect(() => { change = setUser; }, [setUser]);
+    return <Conversation onReferences={(references) => (current = references)} />;
+  }
+  renderInApp(<SessionProvider><ConversationProvider><Buyer /></ConversationProvider></SessionProvider>);
+  return {
+    references: () => current,
+    check: async (user: UserOut | null) => {
+      await act(async () => initial.resolve({ user, googleSignIn: "enabled" }));
+    },
+    change: (user: UserOut | null) => change(user),
+  };
+}
+
 beforeEach(() => {
   vi.mocked(getListing).mockImplementation(async (listingId) => {
     const listing = LISTINGS[listingId];
@@ -149,6 +178,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -171,7 +201,7 @@ describe("065I I1: answers about a car in view, without leaving the results", ()
     expect(reply.getByTestId("cited-answer")).toHaveTextContent("כן, לרכב יש תאורה אוטומטית.");
     expect(reply.getByTestId("cited-fact")).toHaveTextContent("תאורה אוטומטית בנסיעה קדימה: כן");
     expect(reply.getByText("על הדגם, לא על הרכב הזה")).toBeInTheDocument();
-    expect(getListing).toHaveBeenCalledExactlyOnceWith(TOYOTA);
+    expect(getListing).toHaveBeenCalledExactlyOnceWith(TOYOTA, expect.any(AbortSignal));
     expect(askQuestion).toHaveBeenCalledExactlyOnceWith(TOYOTA, words);
     expect(window.location.href).toBe(startAddress);
   });
@@ -225,6 +255,82 @@ describe("065I I1: answers about a car in view, without leaving the results", ()
 });
 
 describe("065I I2: replies stay with their turn and every rule of the car page holds", () => {
+  it("Q-1: inline Google sign-in keeps the original car and words until an explicit Ask", async () => {
+    const session = renderWithSession();
+    await session.check(null);
+    const words = "does the Toyota have a camera?";
+    const original = send(session.references, words);
+    const reply = within(screen.getByTestId(original.turnId));
+    await reply.findByRole("link", { name: "Sign in to ask a question" });
+    send(session.references, "does the red car have a sunroof?");
+    await userEvent.click(reply.getByRole("button", { name: "Google" }));
+    expect(reply.queryByRole("link")).toBeNull();
+    expect(reply.getByTestId("answer-car")).toHaveAttribute("data-listing-id", TOYOTA);
+    expect(askQuestion).not.toHaveBeenCalled();
+
+    vi.mocked(askQuestion).mockResolvedValueOnce(answer(TOYOTA, words, { status: "not_provided" }));
+    await userEvent.dblClick(reply.getByRole("button", { name: "Ask" }));
+    await waitFor(() => expect(askQuestion).toHaveBeenCalledExactlyOnceWith(TOYOTA, words));
+    expect(getListing).toHaveBeenCalledTimes(3);
+    expect(reply.queryByRole("button", { name: "Ask" })).toBeNull();
+  });
+
+  it.each(["logout", "switch", "sign back in"])("Q-1: cancels a delayed question on %s", async (change) => {
+    const session = renderWithSession();
+    await session.check(BUYER);
+    const detail = deferred<ListingDetailOut>();
+    vi.mocked(getListing).mockReturnValueOnce(detail.promise);
+    send(session.references, "does the Toyota have a camera?");
+    expect(getListing).toHaveBeenCalledOnce();
+    act(() => {
+      session.change(null);
+      if (change === "switch") session.change({ ...BUYER, id: "another-buyer" });
+      if (change === "sign back in") session.change(BUYER);
+    });
+    await act(async () => detail.resolve(LISTINGS[TOYOTA]));
+    expect(askQuestion).not.toHaveBeenCalled();
+  });
+
+  it.each(["before", "after"])("Q-1: an unknown session resolving %s the read never authorizes a write", async (when) => {
+    const session = renderWithSession();
+    const detail = deferred<ListingDetailOut>();
+    vi.mocked(getListing).mockReturnValueOnce(detail.promise);
+    send(session.references, "does the Toyota have a camera?");
+    if (when === "before") await session.check(BUYER);
+    await act(async () => detail.resolve(LISTINGS[TOYOTA]));
+    if (when === "after") await session.check(BUYER);
+    expect(screen.getByRole("button", { name: "Ask" })).toBeInTheDocument();
+    expect(askQuestion).not.toHaveBeenCalled();
+  });
+
+  it("Q-1: a stalled read offers retry and its late result cannot send a second question", async () => {
+    vi.useFakeTimers();
+    const detail = deferred<ListingDetailOut>();
+    vi.mocked(getListing).mockReturnValueOnce(detail.promise);
+    const words = "does the Toyota have a camera?";
+    send(renderConversation(), words);
+    await act(async () => vi.advanceTimersByTimeAsync(DETAIL_TIMEOUT_MS));
+    expect(vi.mocked(getListing).mock.calls[0][1]?.aborted).toBe(true);
+    expect(askQuestion).not.toHaveBeenCalled();
+    vi.mocked(askQuestion).mockResolvedValueOnce(answer(TOYOTA, words, { status: "not_provided" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "לנסות שוב" })); });
+    await act(async () => detail.resolve(LISTINGS[TOYOTA]));
+    expect(askQuestion).toHaveBeenCalledExactlyOnceWith(TOYOTA, words);
+  });
+
+  it("DJ-7: a stalled comparison read leaves the readable listings in order", async () => {
+    vi.useFakeTimers();
+    const references = renderConversation();
+    vi.mocked(getListing).mockReturnValueOnce(deferred<ListingDetailOut>().promise);
+    act(() => {
+      references().deliver({ route: "compare", listingIds: [KIA, MITSUBISHI, TOYOTA], words: "compare", clarification: null, turnId: "slow", explorationId: 0 });
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(DETAIL_TIMEOUT_MS));
+    expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["מיצובישי אאוטלנדר 2018", "טויוטה קורולה 2019"]);
+    expect(screen.getByText("לא ניתן היה לקרוא רכב אחד, והוא לא נכלל.")).toBeInTheDocument();
+    expect(askQuestion).not.toHaveBeenCalled();
+  });
+
   it("attaches the older reply to its own turn when it arrives last, and moves no focus", async () => {
     const first = deferred<QuestionOut>();
     const second = deferred<QuestionOut>();

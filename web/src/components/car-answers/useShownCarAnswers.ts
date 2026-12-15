@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { useCarTurnHandler, type CarTurn } from "@/components/conversation/car-references";
 import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useSession } from "@/components/session/SessionProvider";
@@ -24,11 +24,12 @@ export function canRetry(turn: ShownCarTurn): boolean {
  * conversation it belonged to is gone, and the reply with it. */
 export function useShownCarReply(): (turn: ShownCarTurn) => void {
   const { updateTurn } = useConversation();
-  const { user } = useSession();
-  const userRef = useRef(user);
-  useEffect(() => {
-    userRef.current = user;
-  }, [user]);
+  const { user, accountSignal } = useSession();
+  const activeAccount = useRef(user?.id);
+  useLayoutEffect(() => {
+    activeAccount.current = user?.id;
+    return () => { activeAccount.current = undefined; };
+  }, [user?.id]);
 
   return useCallback((turn: ShownCarTurn) => {
     if (inFlight.has(turn.id)) return;
@@ -39,11 +40,12 @@ export function useShownCarReply(): (turn: ShownCarTurn) => void {
     };
     if (turn.route === "ask") {
       updateTurn(turn.id, (current) => (current.kind === "shown_car" && current.route === "ask" ? { ...current, answer: null } : current));
-      void askAboutCar(turn.listingIds[0], turn.text, userRef.current).then((answer) => fill({ answer }));
+      const stillCurrent = () => !accountSignal?.aborted && activeAccount.current === user?.id;
+      void askAboutCar(turn.listingIds[0], turn.text, user, stillCurrent).then((answer) => fill({ answer }));
     } else {
       void readComparedCars(turn.listingIds).then((comparison) => fill({ comparison }));
     }
-  }, [updateTurn]);
+  }, [updateTurn, user, accountSignal]);
 }
 
 function shownCarTurnOf({ route, listingIds, words, turnId }: CarTurn): ShownCarTurn | null {
