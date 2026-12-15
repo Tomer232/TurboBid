@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from tb_common.vehicle_catalog import vehicle_catalog
+
 from listing.models import (
     DriveTechnology,
     Fuel,
@@ -528,6 +530,27 @@ SPEC_MAPPED_SOURCE = {
 }
 
 
+# Spec 063A: `flag` reads any non-zero number as true, which the car card relies on. The
+# catalog evidence needs strict 1 or 0, so a mapped flag column with any other value is kept
+# under this `extra` entry, source name -> raw value, and reads as invalid there.
+INVALID_FLAGS_EXTRA = "_invalid_flags"
+_STRICT_FLAG_VALUES = frozenset({"0", "1"})
+
+
+def invalid_flag_values(r: Row) -> dict[str, str]:
+    """The mapped flag columns of this row whose value is present but not exactly 0 or 1.
+    The registry's own unknown codes are no value at all, as a blank is."""
+    unknown = vehicle_catalog().unknown_tokens
+    sources = ("automatic_ind", *SAFETY_FLAGS.values())
+    return {
+        source: raw
+        for source in sources
+        if (raw := text(r.get(source))) is not None
+        and raw not in _STRICT_FLAG_VALUES
+        and " ".join(raw.split()) not in unknown
+    }
+
+
 def model_specs_row(r: Row, s: LoadStats, today: date) -> tuple | None:
     key = _model_key(r, s)
     if key is None:
@@ -536,6 +559,8 @@ def model_specs_row(r: Row, s: LoadStats, today: date) -> tuple | None:
     gearbox = None if automatic is None else (Gearbox.automatic if automatic else Gearbox.manual)
     safety = {name: flag(r.get(src), name, s) for name, src in SAFETY_FLAGS.items()}
     extra = {k: v for k, v in r.items() if k not in SPEC_MAPPED_SOURCE and text(v) is not None}
+    if invalid := invalid_flag_values(r):
+        extra[INVALID_FLAGS_EXTRA] = invalid
     drive_technology_he = text(r.get("technologiat_hanaa_nm"))
     if drive_technology_he is not None and drive_technology_he not in DRIVE_TECHNOLOGY_FROM_HE:
         s.unmapped["drive_technology"][drive_technology_he] += 1
