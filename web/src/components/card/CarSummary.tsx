@@ -10,7 +10,7 @@ import { CardOpening } from "./CardOpening";
  * to the car page, and it shows when that page is slow to open (061E U4.5). */
 export function CardName({ listing }: { listing: ListingOut }) {
   return (
-    <h3 className="type-card-title mt-1 wrap-anywhere">
+    <h3 data-car-identity className="type-card-title mt-1 wrap-anywhere">
       <Link href={`/listings/${listing.id}`} className="no-underline group-hover:text-brand after:absolute after:inset-0">
         <BuyerListingName listing={listing} />
         <CardOpening />
