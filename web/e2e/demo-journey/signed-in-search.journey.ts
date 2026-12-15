@@ -194,8 +194,13 @@ test("065T T2 @drafts-on: cheapest family car, body and door evidence, tie and r
   await expect(resultChips(page, "sort")).toHaveCount(1);
   await expect(resultChips(page, "sort")).toContainText(SORT_CHIP.he);
   await expect(understoodChips(page, "sort")).toHaveCount(1);
-  await expect(resultChips(page, "family")).toHaveCount(1);
-  await expect(resultChips(page, "min_seats")).toContainText("5");
+  // S3 combines the applied five-seat floor with the family criterion in both panels.
+  const familyLabel = "רכב משפחתי, לפחות 5 מושבים";
+  await expect(resultChips(page)).toHaveCount(2);
+  await expect(resultChips(page, "family")).toHaveText(familyLabel);
+  await expect(understoodChips(page, "family")).toHaveText(familyLabel);
+  await expect(resultChips(page, "min_seats")).toHaveCount(0);
+  await expect(understoodChips(page, "min_seats")).toHaveCount(0);
   for (const [index, car] of FAMILY_ORDER.entries()) {
     const card = ui.cards(page, familyCardId(index)).first();
     await expect(card).toContainText(car.price.toLocaleString("en-US"));
@@ -207,10 +212,10 @@ test("065T T2 @drafts-on: cheapest family car, body and door evidence, tie and r
   // Removing cheapest first keeps the family condition and drops only the sort.
   await resultChips(page, "sort").getByRole("button").click();
   await expect.poll(() => finds.length).toBe(2);
-  expect(finds[1].text).toContain(FAMILY_CHIP.he);
-  expect(finds[1].text).not.toContain(SORT_CHIP.he);
+  expect(finds[1]).toEqual({ text: FAMILY_CHIP.he });
   await expect(resultChips(page, "sort")).toHaveCount(0);
-  await expect(resultChips(page, "family")).toHaveCount(1);
+  await expect(resultChips(page)).toHaveCount(1);
+  await expect(resultChips(page, "family")).toHaveText(familyLabel);
 
   expect(await shownOrder(page)).toEqual([4, 3, 1, 2].map(familyCardId));
   expect(finds).toHaveLength(2);
