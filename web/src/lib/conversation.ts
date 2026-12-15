@@ -2,11 +2,10 @@ import type { AuctionAnswer, FindChoice, FindFilters, FindGuidance, FindOut, Lis
 import { isPersonalImport } from "./car";
 import type { FindSummary } from "./find-summary";
 
-/** What the chat bar on the current page talks about (§5). A search refines the results on
- * screen, if any; a car takes questions unless it is closed or the buyer's own (§6), and `own`
- * tells the two apart (059C CC-5). */
+/** What the chat bar on the current page talks about (§5): a search, or a car that takes
+ * questions unless it is closed or the buyer's own (§6), and `own` tells the two apart (059C CC-5). */
 export type Subject =
-  | { kind: "search"; refining: boolean }
+  | { kind: "search" }
   | { kind: "listing"; listingId: string; title: string; canAsk: boolean; own?: boolean };
 
 /** The public facts of a car the buyer opened, kept for a private comparison (§7). A null value

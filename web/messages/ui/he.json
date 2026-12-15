@@ -206,7 +206,6 @@
     "buyer_message": "כתבת:",
     "reply": "תשובה:",
     "asking_about": "שואלים על <foreign>{title}</foreign>",
-    "refining": "מצמצמים את התוצאות שעל המסך",
     "cannot_ask": "אי אפשר לשאול כאן על הרכב הזה.",
     "manage_listing": "ניהול המודעה שלך",
     "browse_live": "למכרזים הפעילים",
@@ -1579,8 +1578,7 @@
     "unavailable": "הבדיקה אחרי מה לעקוב לא זמינה כרגע. כדאי לנסות שוב בעוד רגע.",
     "failed": "לא הצלחנו לבדוק את זה. כדאי לנסות שוב.",
     "retry": "ניסיון נוסף",
-    "watch_this_search": "מעקב אחרי החיפוש הזה",
-    "watch_this_search_hint": "קבלו הודעה במהלך הביקור כשרכב חדש כמו אלה עולה למכירה."
+    "watch_this_search": "מעקב אחרי החיפוש הזה"
   },
   "document_facts": {
     "groups": {

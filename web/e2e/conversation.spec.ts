@@ -371,7 +371,8 @@ for (const locale of LOCALES) {
       await expect(conversation(page)).toBeVisible();
       await expect(conversation(page).locator("#chat-bar")).toBeVisible();
       await expect(chatInput(page)).toHaveCount(1);
-      await expect(contextLine(page)).toHaveText(words(locale).refining);
+      // Tomer, 16 Dec 2026: no "refining" line above the bar.
+      await expect(contextLine(page)).toHaveCount(0);
       await expect(page.locator("main [data-filter]")).toHaveCount(2);
       await expectNothingSerious(page);
       await expectOnlyItsOwnLanguage(page, locale);
