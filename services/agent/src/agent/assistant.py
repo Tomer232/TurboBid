@@ -448,9 +448,9 @@ def answer_of_run(state: AssistantState, facts: list[FactIn], question: str) -> 
             return not_provided(asked_document_type)
         return not_provided(suggested_document_type)
     # 050 package 4: a sentence that fell for a number its evidence does not hold leaves part
-    # of the question unanswered, so the seller is asked for it; so does a no-accident claim
-    # no source can make (056E E3).
-    if final.outcome == "partly_answered" or checked.dropped_unbacked_numbers or unanswered_claim:
+    # of the question unanswered, so the seller is asked for it; so do a detail beyond a
+    # catalog flag (063B) and a no-accident claim no source can make (056E E3).
+    if final.outcome == "partly_answered" or checked.dropped_unbacked_claims or unanswered_claim:
         return AnswerOut(
             outcome=AnswerOutcome.partly_answered,
             sentences=sentences,

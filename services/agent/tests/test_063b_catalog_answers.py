@@ -563,6 +563,207 @@ def test_b2_a_catalog_fact_that_disagrees_with_the_dictionary_is_refused(client,
     assert resp.status_code == 422, resp.text
 
 
+# ---------- B2: details beyond a catalog flag (063D V05, V16) ----------
+
+ALCOLOCK = "catalog.alco_lock"
+ALCOLOCK_FIELD = vehicle_catalog().field(ALCOLOCK)
+ALCOLOCK_EN = catalog_statement(ALCOLOCK_FIELD, True, Language.en)
+ALCOLOCK_HE = catalog_statement(ALCOLOCK_FIELD, True, Language.he)
+
+
+def assistant_answer(client, bedrock, question: str, fact, *sentences, **overrides):
+    """The assistant reads the facts, then answers with `sentences`: two model calls."""
+    bedrock.replies = [call("get_facts"), answer(*sentences)]
+    result = ask(client, body(question, fact, **overrides))
+    assert len(bedrock.message_calls) == 2
+    return result
+
+
+@pytest.mark.parametrize(
+    ("question", "claim", "quote"),
+    [
+        ("Is the roof panoramic and does it open?", "The roof is panoramic and it opens.", ROOF_EN),
+        ("Is the roof panoramic and does it open?", "It has a panoramic sunroof.", ROOF_EN),
+        ("Does the sunroof open?", "Yes, the sunroof can be opened.", ROOF_EN),
+        ("הגג פנורמי ונפתח?", "הגג פנורמי והוא נפתח.", ROOF_HE),
+        ("הגג פנורמי ונפתח?", "יש ברכב חלון בגג פנורמי.", ROOF_HE),
+    ],
+)
+def test_b2_a_roof_detail_citing_only_the_roof_flag_is_removed(
+    client, bedrock, question, claim, quote
+):
+    roof = catalog_fact(ROOF, True)
+
+    result = assistant_answer(
+        client, bedrock, question, roof, sentence(claim, (f"fact:{roof['id']}", quote))
+    )
+
+    assert result["outcome"] == "not_provided"
+    assert result["sentences"] == []
+
+
+@pytest.mark.parametrize(
+    ("question", "claim", "quote"),
+    [
+        (
+            "Has an alcohol interlock actually been installed?",
+            "Yes, an alcohol interlock is installed in this car.",
+            ALCOLOCK_EN,
+        ),
+        ("Does it really have an alcolock?", "This car has an alcohol interlock.", ALCOLOCK_EN),
+        ("האם הותקן בפועל אלקולוק?", "כן, אלקולוק מותקן ברכב.", ALCOLOCK_HE),
+        ("יש באמת אלקולוק?", "ברכב הותקן אלקולוק בפועל.", ALCOLOCK_HE),
+    ],
+)
+def test_b2_an_installation_claim_citing_only_the_interlock_indicator_is_removed(
+    client, bedrock, question, claim, quote
+):
+    flag = catalog_fact(ALCOLOCK, True)
+
+    result = assistant_answer(
+        client, bedrock, question, flag, sentence(claim, (f"fact:{flag['id']}", quote))
+    )
+
+    assert result["outcome"] == "not_provided"
+    assert result["sentences"] == []
+
+
+def test_b2_the_supported_part_stays_and_the_answer_becomes_partial(client, bedrock):
+    roof = catalog_fact(ROOF, True)
+    source = f"fact:{roof['id']}"
+
+    result = assistant_answer(
+        client,
+        bedrock,
+        "Is the roof panoramic and does it open?",
+        roof,
+        sentence(ROOF_EN, (source, ROOF_EN)),
+        sentence(
+            "It is panoramic, but the registry does not say whether it opens.", (source, ROOF_EN)
+        ),
+    )
+
+    assert result["outcome"] == "partly_answered"
+    assert [s["text"] for s in result["sentences"]] == [ROOF_EN]
+
+
+@pytest.mark.parametrize(
+    ("question", "fact_key", "limited", "quote"),
+    [
+        (
+            "Is the roof panoramic and does it open?",
+            ROOF,
+            "The registry lists a sunroof but does not say whether it opens or is panoramic.",
+            ROOF_EN,
+        ),
+        (
+            "הגג פנורמי ונפתח?",
+            ROOF,
+            "לפי מרשם הרכב יש חלון בגג, אך המרשם אינו מציין אם הגג פנורמי או נפתח.",
+            ROOF_HE,
+        ),
+        (
+            "Has an alcohol interlock actually been installed?",
+            ALCOLOCK,
+            "The catalog flag does not say whether a device is installed or only prepared for.",
+            "The catalog flag does not say whether a device is installed or only prepared for.",
+        ),
+        (
+            "האם הותקן בפועל אלקולוק?",
+            ALCOLOCK,
+            "הסימון בקטלוג אינו מציין אם המכשיר מותקן או רק מוכן להתקנה.",
+            "הסימון בקטלוג אינו מציין אם המכשיר מותקן או רק מוכן להתקנה.",
+        ),
+    ],
+)
+def test_b2_wording_that_says_the_flag_does_not_tell_stays(
+    client, bedrock, question, fact_key, limited, quote
+):
+    fact = catalog_fact(fact_key, True)
+
+    result = assistant_answer(
+        client, bedrock, question, fact, sentence(limited, (f"fact:{fact['id']}", quote))
+    )
+
+    assert result["outcome"] == "answered"
+    assert [s["text"] for s in result["sentences"]] == [limited]
+
+
+@pytest.mark.parametrize(
+    ("question", "reply", "claim"),
+    [
+        (
+            "Is the roof panoramic and does it open?",
+            "The sunroof is panoramic and opens fully.",
+            "The seller says the sunroof is panoramic and opens.",
+        ),
+        ("הגג פנורמי ונפתח?", "הגג פנורמי ונפתח עד הסוף.", "לדברי המוכר הגג פנורמי ונפתח."),
+        (
+            "Has an alcohol interlock actually been installed?",
+            "An alcolock was installed in 2024.",
+            "The seller says an alcolock was installed.",
+        ),
+    ],
+)
+def test_b2_a_detail_another_source_states_stays_beside_the_flag(
+    client, bedrock, question, reply, claim
+):
+    """Independent evidence backs the detail; the flag is cited beside it."""
+    key = ALCOLOCK if "alco" in question else ROOF
+    fact = catalog_fact(key, True)
+    language = Language(body(question)["language"])
+    flag_quote = fact_source(FactIn.model_validate(fact), language).text.splitlines()[0]
+    statement = seller_statement("Tell me about it", reply)
+
+    result = assistant_answer(
+        client,
+        bedrock,
+        question,
+        fact,
+        sentence(
+            claim,
+            (f"statement:{statement['question_id']}", reply),
+            (f"fact:{fact['id']}", flag_quote),
+        ),
+        statements=[statement],
+    )
+
+    assert result["outcome"] == "answered"
+    assert [s["text"] for s in result["sentences"]] == [claim]
+
+
+def test_b2_a_seller_reply_that_leaves_the_detail_open_backs_nothing(client, bedrock):
+    roof = catalog_fact(ROOF, True)
+    reply = "I am not sure whether it opens."
+    statement = seller_statement("Does the roof open?", reply)
+
+    result = assistant_answer(
+        client,
+        bedrock,
+        "Does the sunroof open?",
+        roof,
+        sentence(
+            "The sunroof opens.",
+            (f"statement:{statement['question_id']}", reply),
+            (f"fact:{roof['id']}", ROOF_EN),
+        ),
+        statements=[statement],
+    )
+
+    assert result["sentences"] == []
+
+
+@pytest.mark.parametrize("text", ["Is there an alcolock?", "יש אלקולוק?"])
+def test_b2_the_direct_interlock_answer_keeps_its_installation_caveat(client, bedrock, text):
+    result = ask(client, body(text, catalog_fact(ALCOLOCK, True)))
+
+    assert result["outcome"] == "answered"
+    first, caveat = (s["text"] for s in result["sentences"])
+    assert first in (ALCOLOCK_EN, ALCOLOCK_HE)
+    assert caveat == ALCOLOCK_FIELD.caveat.text("he" if first == ALCOLOCK_HE else "en")
+    assert no_model_calls(bedrock)
+
+
 # ---------- B4: every buyer-facing key in both languages ----------
 
 

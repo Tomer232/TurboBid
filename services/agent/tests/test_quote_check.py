@@ -288,7 +288,7 @@ def test_050_a_number_its_evidence_holds_stands(text: str, source: Source, quote
     checked = check(text, source, quote)
 
     assert [s.text for s in checked.sentences] == [text]
-    assert not checked.dropped_unbacked_numbers
+    assert not checked.dropped_unbacked_claims
 
 
 @pytest.mark.parametrize(
@@ -329,7 +329,7 @@ def test_050_a_number_its_evidence_does_not_hold_falls(
     checked = check(text, source, quote)
 
     assert checked.sentences == []
-    assert checked.dropped_unbacked_numbers
+    assert checked.dropped_unbacked_claims
 
 
 def test_050_a_quote_miss_or_an_invented_source_is_not_a_number_conflict() -> None:
@@ -343,7 +343,7 @@ def test_050_a_quote_miss_or_an_invented_source_is_not_a_number_conflict() -> No
     checked = checked_sentences(proposed, SOURCES, FACTS)
 
     assert checked.sentences == []
-    assert not checked.dropped_unbacked_numbers
+    assert not checked.dropped_unbacked_claims
 
 
 def test_050_any_backing_citation_is_enough() -> None:
