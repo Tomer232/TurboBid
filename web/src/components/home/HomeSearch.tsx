@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { ReturnLink } from "@/components/auth/ReturnLink";
@@ -16,12 +17,14 @@ import {
 import { ComparisonReply } from "@/components/conversation/TurnReply";
 import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
+import { SELL_QUERY } from "@/components/header/MainNav";
 import { useMarkSelling } from "@/components/header/useSelling";
 import { SellChat } from "@/components/sell-chat/SellChat";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { canAttachDocuments, SellChatMemory, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
+import { useRouter } from "@/i18n/navigation";
 import { findCars } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { FindFilters, FindOut, Problem, UserOut } from "@/lib/api/types";
@@ -66,8 +69,6 @@ interface MountedHomeBar {
   setText: Dispatch<SetStateAction<string>>;
   setFinding: (finding: boolean) => void;
   setNotice: (notice: Notice) => void;
-  /** Opens the sell chat with the words a search found to be about selling. */
-  sellWith: (words: string, typed: string) => Promise<void>;
 }
 
 /** 059J J4: what the home bar holds for one visit to the home page. A language switch remounts
@@ -137,11 +138,24 @@ function composerFor(visit: object | null, activeView: number): HomeComposer {
   return composer;
 }
 
+/** 065A: whether the address asks for the sell view. Buy or the logo pressed in the sell view
+ * starts a new view before the address drops `?sell`; that address no longer counts. */
+function useSellAddress(activeView: number): boolean {
+  const asked = useSearchParams().has(SELL_QUERY);
+  const [spent, setSpent] = useState({ activeView, asked: false });
+  let current = spent;
+  if (spent.activeView !== activeView) current = { activeView, asked };
+  else if (spent.asked && !asked) current = { activeView, asked: false };
+  if (current !== spent) setSpent(current);
+  return asked && !current.asked;
+}
+
 /** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
  * sell view, its notices and the browsing view's own state (an open panel, a later page). */
 export function HomeSearch({ children }: { children: ReactNode }) {
   const { activeView } = useConversation();
-  return <HomeView key={activeView}>{children}</HomeView>;
+  const sellAddress = useSellAddress(activeView);
+  return <HomeView key={activeView} sellAddress={sellAddress}>{children}</HomeView>;
 }
 
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
@@ -150,8 +164,9 @@ export function HomeSearch({ children }: { children: ReactNode }) {
  * the bar then talks to it. Both live in the page only, so a reload brings the browsing view
  * back. Spec 049: each search is a turn of the buyer's conversation; a short message refines
  * the search on screen, and a search brought back from the history shows against today's cars. */
-function HomeView({ children }: { children: ReactNode }) {
+function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress: boolean }) {
   const t = useTranslations();
+  const router = useRouter();
   const { user, setUser } = useSession();
   const sessionLoading = user === undefined;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -207,9 +222,22 @@ function HomeView({ children }: { children: ReactNode }) {
     setNotice({ kind: "returned" });
   }
 
+  /** 065A: a search still on its way no longer changes the page once the sell view opens. */
   function openSellView() {
+    composer.activeSearch = null;
     setSearch(null);
     setSelling(true);
+  }
+
+  /** 065A: Sell opens the sell view, signed out too; words found to be about selling are its
+   * first message, sent once. */
+  function startSelling(words: string | null) {
+    if (words) {
+      void sellWith(words, words);
+      return;
+    }
+    openSellView();
+    if (!user) setNotice({ kind: "sign_in", text: "" });
   }
 
   /** SW-11: on a refusal the typed text stays in the bar; the chat keeps its draft. After back
@@ -237,15 +265,29 @@ function HomeView({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => composer.keep(text, finding, selling), [composer, text, finding, selling]);
-  // A search on its way reaches this bar's latest `sellWith`, as `useSearchRestorer` does.
-  const latestSellWith = useRef(sellWith);
+  useEffect(() => composer.attach({ setText, setFinding, setNotice }), [composer, setNotice]);
+
+  // A Sell on its way reaches this bar's latest functions, as `useSearchRestorer` does.
+  const latest = useRef({ startSelling, leaveSellView, selling });
   useEffect(() => {
-    latestSellWith.current = sellWith;
+    latest.current = { startSelling, leaveSellView, selling };
   });
   useEffect(
-    () => composer.attach({ setText, setFinding, setNotice, sellWith: (words, typed) => latestSellWith.current(words, typed) }),
-    [composer, setNotice],
+    () => conversation.workspace.subscribe((event) => {
+      if (event.kind === "sell") latest.current.startSelling(event.words);
+    }),
+    [conversation.workspace],
   );
+
+  // 065A: `?sell` opens the sell view once the session is known; Back off that address closes it.
+  const sellAddressSeen = useRef(false);
+  useEffect(() => {
+    if (sessionLoading) return;
+    const { selling: open, startSelling: start, leaveSellView: leave } = latest.current;
+    if (sellAddress && !open) start(null);
+    else if (!sellAddress && sellAddressSeen.current && open) leave();
+    sellAddressSeen.current = sellAddress;
+  }, [sellAddress, sessionLoading]);
 
   function restore(action: SearchAction) {
     if (finding) return;
@@ -257,7 +299,9 @@ function HomeView({ children }: { children: ReactNode }) {
     }
   }
 
-  /** `continued`: the words a typed refinement adds to, which may be an open question's. */
+  /** `continued`: the words a typed refinement adds to, which may be an open question's.
+   * 065A: a submitted turn is announced before it is added, while the page still shows the view
+   * the buyer sent from; adding it opens the conversation. */
   async function find(
     words: string,
     mode: "typed" | "choice" | "restore" | "remove",
@@ -276,8 +320,13 @@ function HomeView({ children }: { children: ReactNode }) {
       searchText, previousMatch, filters: null, count: null,
     };
     const submitted = mode === "typed" || mode === "choice";
-    if (submitted) conversation.addTurn(turn);
+    if (submitted) {
+      conversation.workspace.emit({ kind: "submit", turnId: turn.id, viewGeneration: conversation.activeView, words });
+      conversation.addTurn(turn);
+    }
     composer.activeSearch = turn.id;
+    // A second Enter before the bar re-renders locked must not send the search again.
+    composer.finding = true;
     // HR-3: after the logo, a late reply settles its turn and changes nothing else.
     const viewIsCurrent = conversation.claimActiveView();
     const stillActive = () => composer.activeSearch === turn.id && viewIsCurrent();
@@ -317,7 +366,7 @@ function HomeView({ children }: { children: ReactNode }) {
     // Spec 049 §7: the sell chat keeps its own messages, apart from the buyer's.
     conversation.removeTurn(turn.id);
     if (mode !== "typed" || !stillActive()) return;
-    await composer.bar?.sellWith(words, text);
+    conversation.workspace.emit({ kind: "sell", words });
   }
 
   function submit() {
@@ -326,6 +375,8 @@ function HomeView({ children }: { children: ReactNode }) {
 
   /** The bar's text, or a suggestion's words, which take exactly the same path (061E U4.1). */
   function submitWords(typed: string) {
+    // 065A: an empty bar sends nothing, and a search on its way is not sent twice.
+    if (typed.trim() === "" || composer.finding) return;
     setNotice(null);
     const found = textProblem(typed, FIND_LIMITS);
     if (found) {
@@ -342,8 +393,9 @@ function HomeView({ children }: { children: ReactNode }) {
       compare(words);
       return;
     }
-    if (selling) void afterSellStep(sell.sendMessage(words), words);
-    else if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words));
+    if (selling) {
+      if (canSell(words)) void afterSellStep(sell.sendMessage(words), words);
+    } else if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words));
     else void find(words, "typed", null);
   }
 
@@ -372,14 +424,19 @@ function HomeView({ children }: { children: ReactNode }) {
     void afterSellStep(sell.sendPhoto(file, words), words);
   }
 
-  function backToAllAuctions() {
+  function leaveSellView() {
     composer.activeSearch = null;
     setSearch(null);
     setSelling(false);
     sell.reset();
     setText("");
     setNotice(null);
+  }
+
+  function backToAllAuctions() {
+    leaveSellView();
     inputRef.current?.focus();
+    if (sellAddress) router.replace("/");
   }
 
   function removeFilter(filter: string) {

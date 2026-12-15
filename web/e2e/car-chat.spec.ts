@@ -366,7 +366,8 @@ for (const locale of LOCALES) {
       await page.waitForLoadState("networkidle");
       await toggle(page).click();
       await expect(conversation(page)).toBeVisible();
-      await page.locator("header").getByRole("link", { name: (CATALOGUE[locale].header as Record<string, string>).closed }).click();
+      // 065A: closed auctions are a link on the home page's list.
+      await page.locator("main").getByRole("link", { name: (CATALOGUE[locale].header as Record<string, string>).closed }).click();
       await page.locator(`main a[href$="/listings/${LISTING_IDS.sold}"]`).first().click();
       await expect(page).toHaveURL(new RegExp(`${LISTING_IDS.sold}$`));
       await expect(conversation(page)).toBeVisible();

@@ -166,14 +166,18 @@ test.describe("AC-2 (SH-1, SH-2): the header", () => {
     });
   }
 
-  test("1,280px: the three links, the current one marked", async ({ page }) => {
+  test("1,280px, 065A: Sell and Buy, the current one marked; closed auctions from the list", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/en?status=closed");
+    await page.goto("/en");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link")).toHaveText(["Auctions", "Sell a car", "Closed auctions"]);
-    await expect(nav.getByRole("link", { name: "Closed auctions" })).toHaveAttribute("aria-current", "page");
-    await expect(nav.getByRole("link", { name: "Auctions", exact: true })).not.toHaveAttribute("aria-current");
+    await expect(nav.getByRole("link")).toHaveText(["Sell", "Buy"]);
+    await expect(nav.getByRole("link", { name: "Buy" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "Sell" })).not.toHaveAttribute("aria-current");
     await expect(page.getByRole("button", { name: "Menu" })).toBeHidden();
+
+    await page.getByRole("link", { name: "Closed auctions" }).click();
+    await expect(page).toHaveURL("/en?status=closed");
+    await expect(nav.getByRole("link", { name: "Buy" })).not.toHaveAttribute("aria-current");
   });
 
   test("390px: a menu button holds the links", async ({ page }) => {
@@ -185,8 +189,8 @@ test.describe("AC-2 (SH-1, SH-2): the header", () => {
     await expect(page.locator("header").getByRole("link", { name: "English" })).toBeVisible();
     await expect(page.locator("header").getByRole("link", { name: "כניסה" })).toBeVisible();
     await page.getByRole("button", { name: "תפריט" }).click();
-    await expect(nav.getByRole("link")).toHaveText(["מכירות", "מכירת רכב", "מכירות שהסתיימו"]);
-    await expect(nav.getByRole("link", { name: "מכירות", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link")).toHaveText(["מכירה", "קנייה"]);
+    await expect(nav.getByRole("link", { name: "קנייה" })).toHaveAttribute("aria-current", "page");
   });
 });
 

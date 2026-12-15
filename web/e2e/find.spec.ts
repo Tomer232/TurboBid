@@ -27,8 +27,9 @@ function chips(page: Page) {
   return page.locator("main [data-filter]");
 }
 
+/** 065A: the first search opens the conversation, which holds the bar and its thin card. */
 function alert(page: Page) {
-  return page.locator("main").getByRole("alert");
+  return page.locator("#chat-bar").locator("xpath=..").getByRole("alert");
 }
 
 test("AC-14: Find replaces the masthead, the rows and the list with the results; Back brings them back", async ({ page }) => {
@@ -169,8 +170,8 @@ test.describe("spec 058: every match, five first", () => {
 const STATES = [
   { name: "results", text: "family car", shown: "main [data-filter]" },
   { name: "no result", text: "nothing like this", shown: "main [data-filter]" },
-  { name: "429", text: "over the limit", shown: 'main [role="alert"]' },
-  { name: "503", text: "agent is down", shown: 'main [role="alert"]' },
+  { name: "429", text: "over the limit", shown: '[data-testid="conversation"] [role="alert"]' },
+  { name: "503", text: "agent is down", shown: '[data-testid="conversation"] [role="alert"]' },
 ];
 
 test.describe("AC-17 (I-13): home after a search, in both locales", () => {

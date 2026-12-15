@@ -342,14 +342,15 @@ for (const locale of LOCALES) {
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
     });
 
-    test("§1, §2, §7: refinements keep the search, the second turn opens the chat column, and a search comes back", async ({ page }) => {
+    test("§1, §2, §7, 065A A1: refinements keep the search, the first search opens the chat column, and a search comes back", async ({ page }) => {
       const finds = recordPosts(page, (path) => path === "/api/listing/listings/find");
       const [sports, under80, automatic, manualToo] = SEARCHES[locale];
       await openHome(page, locale);
 
       await send(page, sports);
-      await expect(conversation(page)).toHaveCount(0);
+      await expect(conversation(page)).toBeVisible();
       await expect(page.locator("#chat-bar")).toHaveCount(1);
+      await expect(page.locator("main [data-filter]")).toHaveCount(1);
 
       await send(page, under80);
       await expect(conversation(page)).toBeVisible();
@@ -562,7 +563,9 @@ for (const locale of LOCALES) {
       await openHome(page, locale);
       await send(page, SEARCHES[locale][0]);
       await send(page, SEARCHES[locale][1]);
-      await page.locator("header").getByRole("link", { name: CATALOGUE[locale].header.closed }).click();
+      // 065A: closed auctions are a link on the home page's list, under the results.
+      await page.getByRole("button", { name: CATALOGUE[locale].find.back }).click();
+      await page.locator("main").getByRole("link", { name: CATALOGUE[locale].header.closed }).click();
       await expect(conversation(page)).toHaveCount(0);
       await page.locator(`main a[href$="/listings/${LISTING_IDS.sold}"]`).first().click();
       await expect(conversation(page)).toContainText(words(locale).cannot_ask);
@@ -580,9 +583,13 @@ for (const locale of LOCALES) {
       const finds = recordPosts(page, (path) => path.endsWith("/listings/find"));
       await send(page, SEARCHES[locale][0]);
       await chatInput(page).fill("draft");
+      // 065A: the first turn opens the conversation with its results on their pane; the mark shows the chat.
+      await expect(historyButton(page)).toHaveAccessibleName(words(locale).show_chat);
+      await historyButton(page).tap();
+      await expect(conversation(page).locator("li[data-turn]")).toHaveCount(1);
       const label = locale === "he" ? "הצגת השיחה (הודעה אחת)" : "Show conversation (1 message)";
-      for (const action of ["open", "reopen"]) {
-        if (action === "reopen") await conversation(page).getByRole("button", { name: words(locale).collapse }).tap();
+      for (let round = 0; round < 2; round++) {
+        await conversation(page).getByRole("button", { name: words(locale).collapse }).tap();
         await expect(historyButton(page)).toHaveAccessibleName(label);
         await expect(historyButton(page)).toHaveAttribute("type", "button");
         await expect(historyButton(page)).toHaveCSS("width", "44px");

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FindFilters, FindOut } from "@/lib/api/types";
+import { FIND_LIMITS } from "@/lib/question-text";
 import { asCard, endingSoonListing, findAnswer } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
 import { HomeSearch } from "./HomeSearch";
@@ -73,6 +74,8 @@ describe("CB-7: temporary composer errors", () => {
   it("cancels the timer on close and unmount", () => {
     vi.useFakeTimers();
     const { unmount } = renderHome();
+    // Over the limit: a temporary error that sends nothing.
+    fireEvent.change(bar(), { target: { value: "x".repeat(FIND_LIMITS.max + 1) } });
     const form = bar().closest("form")!;
     const initial = vi.getTimerCount();
     fireEvent.submit(form);
@@ -114,13 +117,15 @@ describe("the chat bar on home (CB-2, CB-4 to CB-8)", () => {
     expect(screen.getByRole("link", { name: "Skip to the search bar" })).toHaveAttribute("href", "#chat-bar");
   });
 
-  it("AC-7 (CB-5): an empty text is not sent and its reason shows in the thin card", async () => {
+  it("065A A1: an empty text is not sent and changes nothing", async () => {
     const fetch = stubFetch(jsonResponse(200, findAnswer(NOW, "en")));
     renderHome();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Find" })));
+    await userEvent.type(bar(), "   {Enter}");
 
     expect(fetch).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Fill in this field.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("");
   });
 
   it("AC-7 (CB-6): a pending request disables the button and shows the loading line", async () => {
