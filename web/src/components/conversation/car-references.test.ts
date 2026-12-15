@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { VisibleCars } from "@/components/card/visible-cars";
 import { CarReferences, keepsExploration, type CarTurn } from "./car-references";
 import type { TurnView } from "./turn-views";
@@ -89,5 +89,55 @@ describe("065H: the handoff of car turns to 065I and 065J", () => {
   it("keeps the exploration on home and car pages only, in either language", () => {
     expect(["/", "/he", "/en/listings/abc", "/listings/abc"].every(keepsExploration)).toBe(true);
     expect(["/account", "/he/sell", "/listings/abc/edit"].some(keepsExploration)).toBe(false);
+  });
+});
+
+describe("065H: photo colours of shown cars the buyer never opened", () => {
+  const kiaFacts = (photo: string | null) => ({
+    listings: [{ id: KIA, names: ["KIA", "קיה"], year: 2021, colour_he: "אדום", price: 60_000, conflicting_photo_colour: photo }],
+  });
+
+  it("reads them only when the words name a colour and would go to the shown cars", () => {
+    const references = new CarReferences(new WorkspaceEvents());
+    expect(references.colourEvidenceToRead("t1", "is the blue car automatic?", viewWithKia("t1"), [])).toEqual([KIA]);
+    expect(references.colourEvidenceToRead("t2", "is the first car automatic?", viewWithKia("t2"), [])).toEqual([]);
+    expect(references.colourEvidenceToRead("t3", "find me a blue car", viewWithKia("t3"), [])).toEqual([]);
+  });
+
+  it("asks which car is meant when the photos disagree with the registry", async () => {
+    const references = new CarReferences(new WorkspaceEvents());
+    const read = vi.fn(async () => kiaFacts("blue"));
+    expect(await references.readColourEvidence([KIA], read)).toBe(true);
+    expect(read).toHaveBeenCalledWith([KIA]);
+
+    expect(references.colourEvidenceToRead("t1", "is the blue car automatic?", viewWithKia("t1"), [])).toEqual([]);
+    const decision = references.route("t1", "is the blue car automatic?", viewWithKia("t1"), []);
+    expect(decision).toMatchObject({ route: "clarify", clarification: { reason: "colour_conflict", intent: "ask" }, listingIds: [KIA] });
+  });
+
+  it("drops a car the listing service no longer shows", async () => {
+    const references = new CarReferences(new WorkspaceEvents());
+    await references.readColourEvidence([KIA], async () => ({ listings: [] }));
+    const decision = references.route("t1", "is the red car automatic?", viewWithKia("t1"), []);
+    expect(decision.route).not.toBe("ask");
+    expect(decision.listingIds).not.toContain(KIA);
+  });
+
+  it("falls back to the cards' registry colours when the read fails", async () => {
+    const references = new CarReferences(new WorkspaceEvents());
+    expect(await references.readColourEvidence([KIA], async () => Promise.reject(new Error("offline")))).toBe(true);
+    const decision = references.route("t1", "is the red car automatic?", viewWithKia("t1"), []);
+    expect(decision).toMatchObject({ route: "ask", listingIds: [KIA] });
+  });
+
+  it("drops a read that returns after Buy", async () => {
+    const workspace = new WorkspaceEvents();
+    const references = new CarReferences(workspace);
+    let answer: (facts: ReturnType<typeof kiaFacts>) => void = () => {};
+    const reading = references.readColourEvidence([KIA], () => new Promise((resolve) => (answer = resolve)));
+    workspace.emit({ kind: "buy", viewGeneration: 2 });
+    answer(kiaFacts("blue"));
+    expect(await reading).toBe(false);
+    expect(references.colourEvidenceToRead("t1", "is the blue car automatic?", viewWithKia("t1"), [])).toEqual([KIA]);
   });
 });

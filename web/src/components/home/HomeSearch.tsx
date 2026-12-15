@@ -62,7 +62,8 @@ type Notice =
   | { kind: "return_expired" }
   | { kind: "comparison"; turn: ComparisonTurn }
   /** 065H: which shown car the buyer means, asked before anything is sent about it. */
-  | { kind: "reference"; decision: RoutingDecision; view: TurnView };
+  | { kind: "reference"; decision: RoutingDecision; view: TurnView }
+  | { kind: "reading_cars" };
 
 /** 061 D-4, 056E E16: a follow-up the server could not search comes back as a question with no
  * cars. The cars of the last search stay under it, with that search's filters, until a choice
@@ -99,6 +100,8 @@ class HomeComposer {
   /** 065H: the words of a car turn just handed on, until the buyer types again, so a second
    * Enter before the bar clears does not send it twice. */
   sentCarTurn: string | null = null;
+  /** 065H: a turn waits for the photo colours of the cars on screen; nothing else is sent meanwhile. */
+  readingCars = false;
   /** The bar on screen, or null between a remount's two bars. */
   bar: MountedHomeBar | null = null;
 
@@ -433,7 +436,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   /** The bar's text, or a suggestion's words, which take exactly the same path (061E U4.1). */
   function submitWords(typed: string) {
     // 065A: an empty bar sends nothing, and a search on its way is not sent twice.
-    if (typed.trim() === "" || composer.finding || typed.trim() === composer.sentCarTurn) return;
+    if (typed.trim() === "" || composer.finding || composer.readingCars || typed.trim() === composer.sentCarTurn) return;
     setNotice(null);
     const found = textProblem(typed, FIND_LIMITS);
     if (found) {
@@ -460,6 +463,30 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
       return;
     }
     const view = turnView(turnId);
+    const unread = view ? references.colourEvidenceToRead(turnId, words, view, conversation.viewedCars) : [];
+    if (view && unread.length > 0) {
+      void routeAfterReading(unread, turnId, words, view);
+      return;
+    }
+    routeSent(turnId, words, view);
+  }
+
+  /** 065H: the words name a colour, and some cards on screen show only their registry colour.
+   * Their photo colours are read first, in one request, so a conflict is asked about. */
+  async function routeAfterReading(unread: string[], turnId: string, words: string, view: TurnView) {
+    composer.readingCars = true;
+    composer.sentCarTurn = words;
+    setText("");
+    setNotice({ kind: "reading_cars" });
+    const current = await references.readColourEvidence(unread);
+    composer.readingCars = false;
+    composer.sentCarTurn = null;
+    if (!current) return;
+    setNotice(null);
+    routeSent(turnId, words, view);
+  }
+
+  function routeSent(turnId: string, words: string, view: TurnView | null) {
     const decision = view && references.route(turnId, words, view, conversation.viewedCars);
     if (decision && view && sendCarTurn(decision, view)) return;
     // Find and sell turns started a new exploration already; Find still decides a sale (spec 024).
@@ -669,6 +696,8 @@ function NoticeText({ notice, onGoogleSignIn, onChooseCar }: NoticeTextProps) {
       return <p role="alert">{t("conversation.comparison_unclear")}</p>;
     case "comparison":
       return <ComparisonReply turn={notice.turn} />;
+    case "reading_cars":
+      return <p role="status">{t("references.reading")}</p>;
     case "reference":
       return (
         <ReferenceChoice

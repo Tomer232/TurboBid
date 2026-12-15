@@ -12,6 +12,8 @@ export interface CarFacts {
   /** The registry colour the listing states, when it states one. */
   colour: string | null;
   price: number;
+  /** 065H: the card's public cover photo, for a choice between cars; absent before 065H. */
+  coverUrl?: string | null;
 }
 
 export interface Bounds {
@@ -75,6 +77,7 @@ export function carFacts(listing: ListingOut, name: string): CarFacts {
     year: "year" in car ? (car.year ?? null) : null,
     colour: "colour_he" in car ? (car.colour_he ?? null) : null,
     price: listing.current_price ?? listing.starting_price,
+    coverUrl: listing.photos[0]?.url ?? null,
   };
 }
 

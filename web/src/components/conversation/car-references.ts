@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { visibleFacts } from "@/lib/api/listing-browser";
+import type { VisibleFactsOut } from "@/lib/api/types";
 import type { ComparedCar } from "@/lib/conversation";
-import type { PublicCarFacts } from "@/lib/references/resolve-cars";
+import { readReference } from "@/lib/references/car-words";
+import { isListingId, type PublicCarFacts } from "@/lib/references/resolve-cars";
 import {
   INITIAL_REFERENCE_STATE,
   chooseListing,
@@ -13,6 +16,7 @@ import {
   type ReferenceState,
   type RoutingDecision,
 } from "@/lib/references/route-turn";
+import { MOST_VISIBLE_CARS } from "@/components/card/visible-cars";
 import { useConversation } from "./ConversationProvider";
 import type { TurnView } from "./turn-views";
 import type { WorkspaceEvents } from "./workspace-events";
@@ -45,6 +49,10 @@ export class CarReferences {
   private state: ReferenceState = INITIAL_REFERENCE_STATE;
   private readonly handlers = new Map<CarIntent, CarTurnHandler>();
   private readonly followers = new Set<CarTurnFollower>();
+  /** Facts the listing service gave for shown cars the buyer never opened, this exploration. */
+  private readFacts = new Map<string, PublicCarFacts>();
+  /** Counts explorations, so a read that returns after the next one began is dropped. */
+  private exploration = 0;
 
   constructor(workspace: WorkspaceEvents) {
     workspace.subscribe((event) => {
@@ -59,7 +67,44 @@ export class CarReferences {
 
   /** Routes the turn sent with `view` and keeps what it settled for the next one. */
   route(turnId: string, words: string, view: TurnView, viewedCars: readonly ComparedCar[]): RoutingDecision {
-    return this.settle(routeTurn(this.state, { turnId, words, view, facts: factsOf(viewedCars) }));
+    return this.settle(routeTurn(this.state, { turnId, words, view, facts: this.factsOf(viewedCars) }));
+  }
+
+  /** The shown cars whose photo colour is unknown, when the words name a colour and would be
+   * routed to shown cars: a card states only its registry colour, so a conflict with its photos
+   * would go unseen. Empty when there is nothing worth reading. */
+  colourEvidenceToRead(turnId: string, words: string, view: TurnView, viewedCars: readonly ComparedCar[]): string[] {
+    if (readReference(words).colours.length === 0) return [];
+    const facts = this.factsOf(viewedCars);
+    const { route } = routeTurn(this.state, { turnId, words, view, facts }).decision;
+    if (route === "find" || route === "sell") return [];
+    const unread = view.visible.occurrences
+      .filter(({ listingId, colour }) => colour !== null && isListingId(listingId) && !facts.has(listingId))
+      .map(({ listingId }) => listingId);
+    return [...new Set(unread)].slice(0, MOST_VISIBLE_CARS);
+  }
+
+  /** Reads the public facts of `listingIds` once. A listing the service leaves out is no longer
+   * live, and a failed read leaves the cards' own facts. False when Buy, a search or leaving the
+   * page ended the exploration meanwhile, so the turn waiting on it is dropped. */
+  async readColourEvidence(listingIds: readonly string[], read: (ids: string[]) => Promise<VisibleFactsOut> = visibleFacts): Promise<boolean> {
+    const exploration = this.exploration;
+    let listings: VisibleFactsOut["listings"] | null = null;
+    try {
+      ({ listings } = await read([...listingIds]));
+    } catch {
+      // The cards' registry colours still resolve the turn.
+    }
+    if (exploration !== this.exploration) return false;
+    if (!listings) return true;
+    const returned = new Map(listings.map((listing) => [listing.id, listing]));
+    for (const listingId of listingIds) {
+      const listing = returned.get(listingId);
+      this.readFacts.set(listingId, listing
+        ? { listingId, aliases: listing.names, photoColour: listing.conflicting_photo_colour }
+        : { listingId, aliases: [], photoColour: null, live: false });
+    }
+    return true;
   }
 
   /** The buyer clicked one of a clarification's cars; `available` are the cars still live on the page. */
@@ -76,16 +121,32 @@ export class CarReferences {
   /** Buy, Sell, a search or leaving for another part of the site. */
   startOver(reason: EndReason): void {
     this.state = startExploration(this.state);
+    this.forgetReadFacts();
     this.endFor(reason);
   }
 
   private settle(routed: { decision: RoutingDecision; state: ReferenceState }): RoutingDecision {
     const { route } = routed.decision;
     this.state = routed.state;
+    if (route === "find" || route === "sell") this.forgetReadFacts();
     // Buy, the other way a new exploration starts, ended it already when it was pressed.
     if (route === "find" || route === "sell") this.endFor(route === "sell" ? "sell" : "search");
     for (const follower of this.followers) follower.followDecision?.(routed.decision);
     return routed.decision;
+  }
+
+  private forgetReadFacts(): void {
+    this.exploration += 1;
+    this.readFacts = new Map();
+  }
+
+  /** Facts read for this exploration, with those of the cars the buyer opened over them. */
+  private factsOf(viewedCars: readonly ComparedCar[]): Map<string, PublicCarFacts> {
+    const facts = new Map(this.readFacts);
+    for (const car of viewedCars) {
+      facts.set(car.listingId, { listingId: car.listingId, aliases: car.names, photoColour: car.conflictingPhotoColour ?? null });
+    }
+    return facts;
   }
 
   private endFor(reason: EndReason): void {
@@ -174,15 +235,6 @@ export function useCarTurnFollower(follower: CarTurnFollower): void {
     }),
     [references],
   );
-}
-
-/** What the cars the buyer opened add to their cards: their names in both languages and a
- * photo colour their colour check found in conflict with the registry. */
-function factsOf(viewedCars: readonly ComparedCar[]): Map<string, PublicCarFacts> {
-  return new Map(viewedCars.map((car) => [
-    car.listingId,
-    { listingId: car.listingId, aliases: car.names, photoColour: car.conflictingPhotoColour ?? null },
-  ]));
 }
 
 /** Home and car pages keep the exploration; any other page ends it. */

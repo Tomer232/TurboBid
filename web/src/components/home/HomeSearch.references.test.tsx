@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -16,15 +16,18 @@ import { HomeSearch } from "./HomeSearch";
 
 const NOW = Date.parse("2026-12-15T10:00:00Z");
 const FIND_PATH = "/api/listing/listings/find";
+const FACTS_PATH = "/api/listing/listings/visible-facts";
 const TOYOTA = "00000000-0000-4000-8000-000000000001";
 const MITSUBISHI = "00000000-0000-4000-8000-000000000002";
 const MAZDA = "00000000-0000-4000-8000-000000000003";
 
 let fetch: MockInstance<typeof globalThis.fetch>;
 const removals: (() => void)[] = [];
+/** The photo colour each listing's last review found in conflict with its registry colour. */
+let conflictingPhotoColours: Record<string, string> = {};
 
 /** A card on screen as 065G registers it; jsdom lays nothing out, so each says where it is. */
-function showCard(listingId: string, name: string, colour: string, left: number) {
+function showCard(listingId: string, name: string, colour: string, left: number, coverUrl: string | null = null) {
   const card = document.createElement("article");
   card.innerHTML = "<div data-car-photo></div><h3 data-car-identity></h3>";
   card.dataset.listing = listingId;
@@ -35,7 +38,7 @@ function showCard(listingId: string, name: string, colour: string, left: number)
   removals.push(registerVisibleCar(listingId, {
     root: { current: card },
     section: "row",
-    facts: { listingId, name, year: 2019, colour, price: 80_000 },
+    facts: { listingId, name, year: 2019, colour, price: 80_000, coverUrl },
     slide: null,
   }));
 }
@@ -81,8 +84,27 @@ function findCalls(): number {
   return fetch.mock.calls.filter(([url]) => String(url).endsWith(FIND_PATH)).length;
 }
 
+/** The ids each visible-facts request asked for. */
+function factsRequests(): string[][] {
+  return fetch.mock.calls
+    .filter(([url]) => String(url).endsWith(FACTS_PATH))
+    .map(([, init]) => JSON.parse(String(init?.body)).listing_ids);
+}
+
+/** The listing service's public facts: every asked-for car is live, with its photo conflict if any. */
+function visibleFactsAnswer(init?: RequestInit): Response {
+  const ids: string[] = JSON.parse(String(init?.body)).listing_ids;
+  return jsonResponse(200, {
+    listings: ids.map((id) => ({
+      id, names: [], year: 2019, colour_he: null, price: 80_000, conflicting_photo_colour: conflictingPhotoColours[id] ?? null,
+    })),
+  });
+}
+
 beforeEach(() => {
-  fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, findAnswer(NOW, "he")));
+  conflictingPhotoColours = {};
+  fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) =>
+    String(url).endsWith(FACTS_PATH) ? visibleFactsAnswer(init) : jsonResponse(200, findAnswer(NOW, "he")));
   // Each point lands on the card under it, by its place on the row.
   document.elementFromPoint = (x: number) =>
     [...document.querySelectorAll<HTMLElement>("article[data-listing]")].find((card) => {
@@ -139,6 +161,44 @@ describe("065H: home turns about shown cars", () => {
 
     expect(taken).toEqual([expect.objectContaining({ route: "bid", listingIds: [MAZDA], words: "תציע על הכחול" })]);
     expect(screen.queryByRole("list", { name: "רכבים מתאימים" })).toBeNull();
+  });
+
+  it("asks which car is meant when an unopened card's photos show the colour its registry does not", async () => {
+    showCard(MAZDA, "MAZDA 3 2020", "אדום", 0, "/api/v1/listings/mazda/photos/cover");
+    conflictingPhotoColours = { [MAZDA]: "כחול" };
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    await userEvent.type(bar(), "לרכב הכחול יש אורות אוטומטיים?{Enter}");
+
+    const choices = await screen.findByRole("list", { name: "רכבים מתאימים" });
+    expect(factsRequests()).toEqual([[TOYOTA, MITSUBISHI, MAZDA]]);
+    expect(taken).toEqual([]);
+    expect(findCalls()).toBe(0);
+    expect(choices).toHaveTextContent("MAZDA 3 2020");
+    const mazda = screen.getByRole("button", { name: /MAZDA 3 2020/ });
+    expect(mazda.querySelector("img")).toHaveAttribute("src", "/api/listing/listings/mazda/photos/cover");
+    expect(screen.getByRole("button", { name: /TOYOTA COROLLA 2019/ }).querySelector("img")).toBeNull();
+  });
+
+  it("asks the listing service nothing when the words name no colour", async () => {
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    await userEvent.type(bar(), "כמה מושבים יש למיצובישי?{Enter}");
+
+    expect(taken).toEqual([expect.objectContaining({ route: "ask", listingIds: [MITSUBISHI] })]);
+    expect(factsRequests()).toEqual([]);
+  });
+
+  it("answers from the cards' own colours when the listing service fails", async () => {
+    fetch.mockImplementation(async (url) =>
+      String(url).endsWith(FACTS_PATH) ? jsonResponse(503, { code: "unavailable" }) : jsonResponse(200, findAnswer(NOW, "he")));
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    await userEvent.type(bar(), "לרכב הכחול יש אורות אוטומטיים?{Enter}");
+
+    await waitFor(() => expect(taken).toEqual([expect.objectContaining({ route: "ask", listingIds: [TOYOTA] })]));
+    expect(factsRequests()).toHaveLength(1);
+    expect(findCalls()).toBe(0);
   });
 
   it("a search for a blue car still goes to Find, once", async () => {

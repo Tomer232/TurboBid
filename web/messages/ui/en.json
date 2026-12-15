@@ -1580,6 +1580,7 @@
     "no_match": "No car on the screen fits that description, so nothing was sent. Try naming it another way.",
     "overflow": "Too many cars are showing to be sure which one you mean. Narrow the search or name the car.",
     "colour_conflict": "The photos and the registry disagree on this car’s colour. Is this the car you mean?",
-    "unavailable": "That car is no longer among the results. Choose another one."
+    "unavailable": "That car is no longer among the results. Choose another one.",
+    "reading": "Checking the cars on screen…"
   }
 }

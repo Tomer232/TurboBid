@@ -43,6 +43,7 @@ import type {
   TranslationPart,
   UnreadCountOut,
   UserOut,
+  VisibleFactsOut,
 } from "./types";
 import { uploadFile } from "./upload";
 
@@ -337,6 +338,21 @@ export function getAwaitingReplies(): Promise<AwaitingReplyList> {
 }
 
 // ---------- find me a car (FC-1) ----------
+
+/** 065H: how long a colour reference waits for the shown cars' public colour evidence before it
+ * is resolved from their cards alone. */
+export const VISIBLE_FACTS_TIMEOUT_MS = 1_500;
+
+/** 065H: the public facts of up to 32 shown cars, in one request. */
+export function visibleFacts(listingIds: readonly string[]): Promise<VisibleFactsOut> {
+  return withDeadline(VISIBLE_FACTS_TIMEOUT_MS, (signal) =>
+    apiRequest<VisibleFactsOut>(`${BASE}/listings/visible-facts`, {
+      method: "POST",
+      ...jsonBody({ listing_ids: listingIds }),
+      signal,
+    }),
+  );
+}
 
 export function findCars(text: string): Promise<FindOut> {
   return apiRequest(`${BASE}/listings/find`, { method: "POST", ...jsonBody({ text }) });

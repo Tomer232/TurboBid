@@ -1423,6 +1423,48 @@ class ListingIdsOut(BaseModel):
     listing_ids: list[uuid.UUID]
 
 
+# ---------- shown cars (065H) ----------
+
+MOST_VISIBLE_FACTS = 32
+
+
+class VisibleFactsIn(RequestModel):
+    listing_ids: list[uuid.UUID] = Field(
+        min_length=1,
+        max_length=MOST_VISIBLE_FACTS,
+        description="065H: 1 to 32 distinct listings the buyer has on screen",
+    )
+
+    @field_validator("listing_ids")
+    @classmethod
+    def _distinct(cls, value: list[uuid.UUID]) -> list[uuid.UUID]:
+        if len(set(value)) != len(value):
+            raise ValueError("listing ids must be distinct")
+        return value
+
+
+class VisibleFactOut(BaseModel):
+    """The public facts a buyer may refer to a shown car by, beyond its card."""
+
+    id: uuid.UUID
+    names: list[str] = Field(
+        description="Make and model as the registry writes them, both languages"
+    )
+    year: int | None
+    colour_he: str | None = Field(description="The registry colour")
+    price: int = Field(description="Current bid, or the starting price with no bids, in whole NIS")
+    conflicting_photo_colour: str | None = Field(
+        description="The colour the listing's photo review read, only where that review found "
+        "it in conflict with the registry colour"
+    )
+
+
+class VisibleFactsOut(BaseModel):
+    """Only listings live now; any other id is left out."""
+
+    listings: list[VisibleFactOut]
+
+
 class HealthOut(BaseModel):
     status: Literal["ok"]
 
