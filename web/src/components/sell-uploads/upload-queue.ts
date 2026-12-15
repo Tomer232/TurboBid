@@ -47,6 +47,8 @@ export interface UploadQueueOptions {
   revision: DraftRevision;
   /** The files a resumed draft already holds. */
   storedFiles: StoredDraftFile[];
+  /** The km a resumed draft's meter photos gave, when its km came from them. */
+  resumedMeterKm: number | null;
 }
 
 interface QueuedFile {
@@ -93,8 +95,8 @@ export class UploadQueue {
   private galleryOrder: string[];
   private orderSaving = false;
   private refusedOrder: string[] | null = null;
-  /** Whether the seller selected any file here; resumed files alone never settle. */
-  private selectedAny = false;
+  /** Whether the seller added or removed a file here; resumed files alone never settle. */
+  private changedHere = false;
   /** The reading last signalled; undefined before the first. */
   private signalled: number | null | undefined = undefined;
 
@@ -131,7 +133,7 @@ export class UploadQueue {
 
   add(files: File[]): void {
     for (const file of files) this.items.push(this.selected(file));
-    this.selectedAny ||= files.length > 0;
+    this.changedHere ||= files.length > 0;
     this.changed();
     this.inspectNext();
   }
@@ -174,6 +176,7 @@ export class UploadQueue {
     if (!item) return;
     const { stage } = item.entry;
     if (stage === "removing") return;
+    this.changedHere = true;
     if (stage === "uploading") {
       item.removeRequested = true;
       this.update(item, { stage: "removing" });
@@ -194,7 +197,8 @@ export class UploadQueue {
     return {
       entry: {
         key: this.nextKey++, name: file.original_filename, stage: "stored", destination: file.purpose, hold: null,
-        inspectionFailed: false, progress: null, problem: null, meterKm: null, fileId: file.id,
+        inspectionFailed: false, progress: null, problem: null, fileId: file.id,
+        meterKm: file.purpose === "odometer" ? this.options.resumedMeterKm : null,
       },
       file: null, role: file.role, operation: null, inspecting: false, removeRequested: false,
     };
@@ -372,7 +376,7 @@ export class UploadQueue {
   /** The conversation asks for the km once files settle without a reading. Later, only a
    * changed reading is signalled again: a meter added, removed or contradicted. */
   private signalSettled(): void {
-    if (!this.selectedAny || this.items.some((item) => UNSETTLED.includes(item.entry.stage))) return;
+    if (!this.changedHere || this.items.some((item) => UNSETTLED.includes(item.entry.stage))) return;
     const reading = this.reading();
     if (reading === this.signalled) return;
     this.signalled = reading;

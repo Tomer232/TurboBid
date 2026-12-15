@@ -948,6 +948,8 @@ export interface DraftFileOut {
   status: string;
   position: number;
   original_filename: string;
+  /** 059G: what the gallery review saw in a photo; `none` for evidence. */
+  role: "reference" | "exterior" | "detail" | "none";
 }
 
 /** PD-4: the owner's private draft. It carries no plate: the browser keeps the one it started. */

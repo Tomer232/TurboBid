@@ -132,6 +132,9 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     await requests.answerLast(`${DRAFTS}/${DRAFT_ID}`, jsonResponse(200, draftOut(2, { starting_price: 45_000, duration: "7d" })), "PATCH");
     expect(screen.getByText(intakeText("he").saved)).toBeInTheDocument();
     expect(requests.to("/api/listing/listings/find")).toHaveLength(1);
+    // 065D: with the photos asked for and the draft saved, files go straight into it.
+    const uploads = MESSAGES.he.sell_uploads as Record<string, string>;
+    expect(screen.getByRole("button", { name: uploads.add })).toBeInTheDocument();
   });
 
   it("keeps the conversation through a language switch", async () => {

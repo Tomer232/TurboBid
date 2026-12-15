@@ -1,6 +1,7 @@
 import { changeSellDraft, getSellDraft, startSellDraft } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { Duration, ListingDestinationOut, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
+import { newOperationId, type DraftRevision, type Written } from "@/components/sell-uploads/draft-revision";
 
 /** The terms the seller conversation collects for one car. */
 export interface IntakeTerms {
@@ -11,6 +12,9 @@ export interface IntakeTerms {
 }
 
 export type TermField = keyof IntakeTerms;
+
+/** Terms to save; null clears one, as when the meter a reading came from is removed. */
+export type TermChange = { [Field in TermField]?: IntakeTerms[Field] | null };
 
 export const TERM_FIELDS: TermField[] = ["starting_price", "mileage", "reserve_price", "duration"];
 
@@ -40,15 +44,6 @@ const FIELD_OF_CODE: Record<string, TermField> = {
   mileage_below_registry: "mileage",
 };
 
-/** A version 4 UUID; `crypto.randomUUID` needs a secure context, which a demo address may lack. */
-export function newOperationId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 function isRetryable(problem: Problem): boolean {
   return problem.status === 0 || problem.status >= 500 || problem.status === 429;
 }
@@ -56,16 +51,23 @@ function isRetryable(problem: Problem): boolean {
 /** 065B: the private draft of one car, written one request at a time (PD-2, PD-3). Each request
  * carries an operation ID that a retry reuses, so a lost answer never saves twice; a stale
  * revision reloads the draft and sends the unsaved terms again. Once stopped (another car, or
- * the seller left), late answers change nothing. */
-export class DraftWrites {
+ * the seller left), late answers change nothing. 065D's file writes take their turn here too,
+ * between term changes, so neither sends a revision the other has already used. */
+export class DraftWrites implements DraftRevision {
   intakeId: string | null = null;
   private revision = 0;
-  private unsaved: IntakeTerms = {};
+  private unsaved: TermChange = {};
   private inFlight: SellDraftPatchIn | null = null;
   private startOperation: string | null = null;
   private starting = false;
   private conflicts = 0;
   private stopped = false;
+  /** A term change, with any reload it needs, is on its way. */
+  private patching = false;
+  private fileWriting = false;
+  private fileWrites: Promise<unknown> = Promise.resolve();
+  /** A file write waiting for the term change on its way. */
+  private waitingFile: (() => void) | null = null;
 
   constructor(
     readonly plate: string,
@@ -107,7 +109,7 @@ export class DraftWrites {
   }
 
   /** Terms to save; a later value for a field replaces one not sent yet. */
-  queue(change: IntakeTerms): void {
+  queue(change: TermChange): void {
     if (this.stopped) return;
     this.unsaved = { ...this.unsaved, ...change };
     void this.flush();
@@ -116,9 +118,65 @@ export class DraftWrites {
   /** Sends the failed request again, with its operation ID. */
   retry(): void {
     if (this.stopped) return;
-    if (!this.intakeId) void this.start();
-    else if (this.inFlight) void this.send(this.inFlight);
-    else void this.flush();
+    // A file being written goes first; the failed change follows it at the new revision.
+    if (this.fileWriting) void this.fileWrites.then(() => this.retry());
+    else if (!this.intakeId) void this.start();
+    else if (this.inFlight) {
+      const change = this.inFlight;
+      void this.patch(() => this.send(change));
+    } else void this.flush();
+  }
+
+  /** 065D: one file write, after the term change on its way and before the next one. A stale
+   * revision reloads the draft and sends the write again with the new one. */
+  write<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {
+    const turn = this.fileWrites.then(() => this.fileTurn(send));
+    this.fileWrites = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async fileTurn<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {
+    if (this.patching) await new Promise<void>((resume) => (this.waitingFile = resume));
+    this.fileWriting = true;
+    try {
+      return await this.sendFile(send, 0);
+    } finally {
+      this.fileWriting = false;
+      void this.flush();
+    }
+  }
+
+  private async sendFile<T>(send: (expectedRevision: number) => Promise<Written<T>>, conflicts: number): Promise<T> {
+    try {
+      const written = await send(this.revision);
+      this.revision = written.revision;
+      return written.value;
+    } catch (error) {
+      if (this.stopped || problemOf(error).code !== "draft_changed" || conflicts >= MOST_CONFLICTS) throw error;
+      const found = await getSellDraft(this.intakeId!);
+      if (this.stopped) throw error;
+      if (found.kind === "listing") {
+        this.end({ kind: "destination", destination: found });
+        throw error;
+      }
+      this.revision = found.revision;
+      this.report({ kind: "saved", draft: found });
+      return this.sendFile(send, conflicts + 1);
+    }
+  }
+
+  /** One term change on its way, with any reload it needs. A waiting file write goes next. */
+  private async patch(run: () => Promise<void>): Promise<void> {
+    this.patching = true;
+    try {
+      await run();
+    } finally {
+      this.patching = false;
+      const resume = this.waitingFile;
+      this.waitingFile = null;
+      if (resume) resume();
+      else await this.flush();
+    }
   }
 
   private refuseStart(problem: Problem): void {
@@ -134,10 +192,11 @@ export class DraftWrites {
   }
 
   private async flush(): Promise<void> {
-    if (this.stopped || !this.intakeId || this.inFlight || Object.keys(this.unsaved).length === 0) return;
+    if (this.stopped || !this.intakeId || this.inFlight || this.patching || this.fileWriting) return;
+    if (Object.keys(this.unsaved).length === 0) return;
     const change = { ...this.unsaved, expected_revision: this.revision, operation_id: newOperationId() };
     this.inFlight = change;
-    await this.send(change);
+    await this.patch(() => this.send(change));
   }
 
   private async send(change: SellDraftPatchIn): Promise<void> {
@@ -148,7 +207,6 @@ export class DraftWrites {
       this.conflicts = 0;
       this.acknowledge(change, draft);
       this.report({ kind: "saved", draft });
-      await this.flush();
     } catch (error) {
       if (this.stopped || this.inFlight !== change) return;
       await this.recover(problemOf(error));
@@ -188,7 +246,6 @@ export class DraftWrites {
     if (field) delete unsaved[field];
     this.unsaved = field ? unsaved : {};
     this.report({ kind: "refused", field, problem });
-    void this.flush();
   }
 
   private async reloadAfterConflict(problem: Problem): Promise<void> {
@@ -201,7 +258,6 @@ export class DraftWrites {
       if (found.kind === "listing") return this.end({ kind: "destination", destination: found });
       this.revision = found.revision;
       this.report({ kind: "saved", draft: found });
-      await this.flush();
     } catch (error) {
       if (!this.stopped) this.report({ kind: "failed", problem: problemOf(error) });
     }

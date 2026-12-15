@@ -104,9 +104,21 @@ class FakeDraft {
 let server: FakeDraft;
 let settled: (number | null)[];
 
-function queueFor(options: { storedFiles?: StoredDraftFile[]; lowestKm?: number | null; revision?: number } = {}) {
+interface QueueSetup {
+  storedFiles?: StoredDraftFile[];
+  resumedMeterKm?: number | null;
+  lowestKm?: number | null;
+  revision?: number;
+}
+
+function queueFor(options: QueueSetup = {}) {
   const revision = new SerialDraftRevision(options.revision ?? server.revision, async () => server.revision);
-  const queue = new UploadQueue({ draftId: DRAFT, revision, storedFiles: options.storedFiles ?? [] });
+  const queue = new UploadQueue({
+    draftId: DRAFT,
+    revision,
+    storedFiles: options.storedFiles ?? [],
+    resumedMeterKm: options.resumedMeterKm ?? null,
+  });
   queue.follow(options.lowestKm ?? null, (reading) => settled.push(reading));
   return queue;
 }
@@ -394,6 +406,22 @@ describe("065D: files that cannot be identified never default to the gallery", (
 });
 
 describe("065D: revisions and resumed drafts", () => {
+  it("after a reload counts the resumed meter's km, until that meter is removed", async () => {
+    const photo: StoredDraftFile = { id: "id-photo", purpose: "gallery", position: 1, original_filename: "photo.jpg", role: "none" };
+    const meterFile: StoredDraftFile = { id: "id-meter", purpose: "odometer", position: 1, original_filename: "meter.jpg", role: "none" };
+    server.revision = 3;
+    const queue = queueFor({ storedFiles: [photo, meterFile], resumedMeterKm: 88_000 });
+
+    queue.remove(byName(queue, "photo.jpg").key);
+    await settle();
+    expect(settled).toEqual([88_000]);
+
+    queue.remove(byName(queue, "meter.jpg").key);
+    await settle();
+    expect(settled).toEqual([88_000, null]);
+    expect(queue.entries()).toEqual([]);
+  });
+
   it("reloads a stale revision and sends the upload again with a new operation", async () => {
     server.inspections.set("photo.jpg", PHOTO);
     server.revision = 4;

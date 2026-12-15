@@ -7,6 +7,7 @@ import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
 import { ChatLineItem, TurboBidLine } from "@/components/sell-chat/ChatLines";
 import { useRevealNewest } from "@/components/sell-chat/useRevealNewest";
+import { DraftUploads } from "@/components/sell-uploads/DraftUploads";
 import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { Link } from "@/i18n/navigation";
 import type { ListingDestinationOut } from "@/lib/api/types";
 import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
 import { cn } from "@/lib/utils";
-import type { IntakeEntry, IntakeLine, SaveState } from "./seller-intake";
+import { registryKm, type IntakeEntry, type IntakeLine, type SaveState } from "./seller-intake";
 import type { SellerIntakeConversation } from "./useSellerIntake";
 
 // Each line of the log comes into view below the sticky desktop header (77px), as in the sell chat.
@@ -96,6 +97,24 @@ function SaveStatus({ save, onRetry }: { save: SaveState; onRetry: () => void })
   );
 }
 
+/** 065D: once photos are asked for and the draft is saved, the files go straight into it. One
+ * queue per draft: another car mounts a new one. */
+function IntakeUploads({ intake }: { intake: SellerIntakeConversation }) {
+  const { photosAsked, intakeId, draftRevision, files, readingSource, terms, car, filesSettled } = intake;
+  if (!photosAsked || !intakeId || !draftRevision) return null;
+  return (
+    <DraftUploads
+      key={intakeId}
+      draftId={intakeId}
+      revision={draftRevision}
+      storedFiles={files}
+      resumedMeterKm={readingSource === "meter" ? (terms.mileage ?? null) : null}
+      lowestKm={registryKm(car)}
+      onSettled={filesSettled}
+    />
+  );
+}
+
 interface SellerIntakeViewProps {
   intake: SellerIntakeConversation;
   onBack: () => void;
@@ -121,6 +140,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
           ))}
         </ol>
       </div>
+      <IntakeUploads intake={intake} />
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
       <div ref={endRef} aria-hidden="true" />
     </div>

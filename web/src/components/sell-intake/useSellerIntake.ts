@@ -20,6 +20,7 @@ export function useSellerIntake(intake: SellerIntake) {
     start: (words: string | null) => intake.start(words),
     submit: (words: string) => intake.submit(words),
     filesSettled: (reading: number | null) => intake.filesSettled(reading),
+    draftRevision: intake.draftRevision(),
     retrySave: () => intake.retrySave(),
     leave: () => intake.leave(),
   };

@@ -436,3 +436,94 @@ describe("065B review: early guest terms and a refused price after the draft sta
     expect(priceQuestions(intake)).toBe(1);
   });
 });
+
+describe("065D: km from a meter photo, and file writes beside the conversation's saves", () => {
+  async function pricedCar() {
+    const server = serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    return Object.assign(intake, { server });
+  }
+
+  function mileageQuestions(intake: SellerIntake): number {
+    return topics(intake.state.entries).filter((topic) => topic === "ask:mileage").length;
+  }
+
+  it("clears and saves away km whose meter was removed, then asks for them once", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(88_000);
+    await settle();
+    expect(intake.server.terms().mileage).toBe(88_000);
+
+    intake.filesSettled(null);
+    intake.filesSettled(null);
+    await settle();
+
+    expect(intake.state.terms.mileage).toBeUndefined();
+    expect(intake.state.readingSource).toBeNull();
+    expect(intake.server.terms().mileage).toBeNull();
+    expect(mileageQuestions(intake)).toBe(1);
+  });
+
+  it("keeps typed km when a meter disagrees or is removed", async () => {
+    const intake = await pricedCar();
+    await intake.submit("95,000 ק״מ");
+    intake.filesSettled(88_000);
+    intake.filesSettled(null);
+    await settle();
+
+    expect(intake.state.terms.mileage).toBe(95_000);
+    expect(intake.server.terms().mileage).toBe(95_000);
+    expect(mileageQuestions(intake)).toBe(0);
+  });
+
+  it("after a reload still knows the km came from the meter, so removing it clears them", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(88_000);
+    await settle();
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state).toMatchObject({ readingSource: "meter", terms: { mileage: 88_000 } });
+
+    reloaded.filesSettled(null);
+    await settle();
+    expect(reloaded.state.terms.mileage).toBeUndefined();
+    expect(intake.server.terms().mileage).toBeNull();
+  });
+
+  it("sends a file write after the save on its way, at the revision that save left", async () => {
+    const intake = await pricedCar();
+    const gate = deferred<void>();
+    const save = api.changeSellDraft.getMockImplementation()!;
+    api.changeSellDraft.mockImplementationOnce(async (id: string, change: SellDraftPatchIn) => {
+      await gate.promise;
+      return save(id, change);
+    });
+    await intake.submit("50,000 ₪");
+    const revisions: number[] = [];
+    const written = intake.draftRevision()!.write(async (expected) => {
+      revisions.push(expected);
+      intake.server.bump();
+      return { revision: expected + 1, value: "file" };
+    });
+    await settle();
+    expect(revisions).toEqual([]);
+
+    gate.resolve();
+    await expect(written).resolves.toBe("file");
+    const afterSave = ((await api.changeSellDraft.mock.results.at(-1)!.value) as SellDraftOut).revision;
+    expect(revisions).toEqual([afterSave]);
+
+    await intake.submit("52,000 ₪");
+    await settle();
+    expect(api.changeSellDraft).toHaveBeenLastCalledWith(
+      DRAFT_ID,
+      expect.objectContaining({ starting_price: 52_000, expected_revision: afterSave + 1 }),
+    );
+    expect(intake.server.terms().starting_price).toBe(52_000);
+  });
+});

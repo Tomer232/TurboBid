@@ -1,8 +1,9 @@
 import { apiRequest, jsonBody } from "@/lib/api/request";
+import type { DraftFileOut } from "@/lib/api/types";
 import { uploadFile } from "@/lib/api/upload";
 
 /** Where a draft file is kept: only `gallery` can ever be shown to buyers. */
-export type DraftFilePurpose = "gallery" | "odometer" | "document";
+export type DraftFilePurpose = DraftFileOut["purpose"];
 
 /** 065C: what one file is, read privately before anything is stored. Never the plate itself. */
 export interface FileInspectionOut {
@@ -14,13 +15,7 @@ export interface FileInspectionOut {
 }
 
 /** 059G DF-2: the fields of a stored draft file that the upload queue reads. */
-export interface StoredDraftFile {
-  id: string;
-  purpose: DraftFilePurpose;
-  position: number;
-  original_filename: string;
-  role: "reference" | "exterior" | "detail" | "none";
-}
+export type StoredDraftFile = Pick<DraftFileOut, "id" | "purpose" | "position" | "original_filename" | "role">;
 
 export interface DraftFileUploadOut {
   file: StoredDraftFile;
