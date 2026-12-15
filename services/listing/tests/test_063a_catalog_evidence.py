@@ -32,7 +32,6 @@ from listing.catalog_evidence import (
     catalog_predicate,
     catalog_snapshot,
     catalog_value_subquery,
-    display_value,
     listing_catalog_evidence,
     unrecognized_columns,
 )
@@ -50,6 +49,7 @@ from registry_testkit import load
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 from tb_common.vehicle_catalog import CatalogError, vehicle_catalog
+from tb_common.vehicle_questions import display_value
 
 TODAY = datetime.now(UTC).date()
 STALE_DAYS = 3

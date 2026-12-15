@@ -50,7 +50,6 @@ from tb_common.vehicle_catalog import (
     FILTER_OPERATIONS,
     CatalogError,
     CatalogField,
-    Language,
     vehicle_catalog,
 )
 
@@ -573,22 +572,3 @@ def unrecognized_columns(db: Session) -> dict[str, int]:
     names = select(func.jsonb_object_keys(ModelSpec.extra).label("name")).subquery()
     rows = db.execute(select(names.c.name, func.count()).group_by(names.c.name)).all()
     return {name: count for name, count in rows if name not in known}
-
-
-def display_value(field: CatalogField, value: Any, language: Language) -> str:
-    """A known value as a buyer reads it, with its unit when the unit is verified."""
-    if isinstance(value, bool):
-        yes_no = {"en": ("yes", "no"), "he": ("כן", "לא")}[language]
-        return yes_no[0] if value else yes_no[1]
-    if field.domain.kind == "enum":
-        return field.value_label(value, language)
-    unit = UNIT_LABELS.get(field.unit or "", {}).get(language)
-    return f"{value} {unit}" if unit else str(value)
-
-
-UNIT_LABELS = {
-    "cc": {"en": "cc", "he": 'סמ"ק'},
-    "kg": {"en": "kg", "he": 'ק"ג'},
-    "hp": {"en": "hp", "he": 'כ"ס'},
-    "V": {"en": "V", "he": "וולט"},
-}

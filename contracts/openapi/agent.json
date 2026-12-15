@@ -429,6 +429,66 @@
         "title": "CardSearchResults",
         "type": "object"
       },
+      "CatalogFactIn": {
+        "additionalProperties": false,
+        "description": "Spec 063B: the fact is the Ministry model catalog's value for this listing's exact\nmodel key, read from the catalog load of `catalog_date`.",
+        "properties": {
+          "catalog_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Date"
+          },
+          "explicit": {
+            "title": "Explicit",
+            "type": "boolean"
+          },
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "policy": {
+            "enum": [
+              "T",
+              "N",
+              "B",
+              "R"
+            ],
+            "title": "Policy",
+            "type": "string"
+          },
+          "revision": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Revision",
+            "type": "string"
+          },
+          "source_field": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source Field",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "source_field",
+          "policy",
+          "catalog_date",
+          "revision",
+          "explicit"
+        ],
+        "title": "CatalogFactIn",
+        "type": "object"
+      },
       "ChunkKind": {
         "enum": [
           "document",
@@ -964,6 +1024,16 @@
               }
             ],
             "title": "As Of"
+          },
+          "catalog": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CatalogFactIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "document_id": {
             "anyOf": [
