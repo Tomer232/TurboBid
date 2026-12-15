@@ -35,12 +35,13 @@ from agent.schemas import (
 
 ROOF = "catalog.halon_bagg_ind"
 _CLAUSE = re.compile(r"[,;.!\n]")
-# A new phrase starts at a connective, so each one keeps its own negation. "Or" does not
-# start one: its two sides are one alternative.
+# A new phrase starts at a connective, so each one keeps its own negation.
 _PHRASE = re.compile(
     r"\s(?=(?:and|with|but|plus|also|while)\b)|\s(?=(?:עם|אבל|וגם|ועם|ובלי|וללא|ולא|ו(?=[א-ת]{2})))",
     re.I,
 )
+# ...except right after "or": the two sides of an alternative stay one phrase.
+_AFTER_ALTERNATIVE = re.compile(r"(?<![\w])(?:or|either|או)\s*$", re.I)
 _NEGATION = re.compile(
     r"(?<![\w])(?:no|not|without|don'?t|doesn'?t|never|except|ו?בלי|ו?ללא|ו?לא|אין)(?![\w])",
     re.I,
@@ -75,9 +76,42 @@ def _reading(key: str, constraints: FindConstraints, preferences: FindPreference
 
 
 def _phrases(text: str) -> list[str]:
+    """The newest line's phrases, each naming its own equipment with its own modifiers. A
+    question stays whole: what it asks about is never a requirement either way."""
     lines = [line for line in text.splitlines() if line.strip()]
-    clauses = _CLAUSE.split(lines[-1] if lines else "")
-    return [phrase for clause in clauses for phrase in _PHRASE.split(clause) if phrase.strip()]
+    phrases = []
+    for clause in _CLAUSE.split(lines[-1] if lines else ""):
+        if _QUESTION.search(clause):
+            phrases.append(clause)
+        else:
+            phrases += _with_lead_words(_split_at_connectives(clause))
+    return [phrase for phrase in phrases if phrase.strip()]
+
+
+def _split_at_connectives(clause: str) -> list[str]:
+    parts, start = [], 0
+    for boundary in _PHRASE.finditer(clause):
+        if not _AFTER_ALTERNATIVE.search(clause[start : boundary.start()]):
+            parts.append(clause[start : boundary.start()])
+            start = boundary.end()
+    return [*parts, clause[start:]]
+
+
+def _with_lead_words(parts: list[str]) -> list[str]:
+    """Words before a phrase's equipment ("preferably", "either", "עדיף") belong to it: a
+    part that names no equipment joins the next one."""
+    phrases, lead = [], ""
+    for part in parts:
+        if _names_equipment(part):
+            phrases.append(f"{lead}{part}")
+            lead = ""
+        else:
+            lead += f"{part} "
+    return [*phrases, lead] if lead else phrases
+
+
+def _names_equipment(text: str) -> bool:
+    return any(field.policy == "B" for field in mentioned_fields(text).fields)
 
 
 def _disagrees(phrase: str, reading: _Reading) -> bool:

@@ -379,6 +379,53 @@ def test_the_prompt_carries_the_vocabulary_and_the_cache_its_revision():
             },
             True,
         ),
+        # A modifier before the first equipment keeps applying to it (EN and HE).
+        (
+            "Preferably with a sunroof",
+            {"prefer": {"catalog": [group(alternative(ROOF, "eq", True))]}},
+            False,
+        ),
+        ("Preferably with a sunroof", {"catalog": [group(alternative(ROOF, "eq", True))]}, True),
+        ("עדיף עם גג שמש", {"prefer": {"catalog": [group(alternative(ROOF, "eq", True))]}}, False),
+        ("עדיף עם גג שמש", {"catalog": [group(alternative(ROOF, "eq", True))]}, True),
+        # ...and later features keep their own polarity.
+        (
+            "Preferably with a sunroof and no reverse camera",
+            {
+                "prefer": {"catalog": [group(alternative(ROOF, "eq", True))]},
+                "catalog": [group(alternative(CAMERA, "eq", False))],
+            },
+            False,
+        ),
+        (
+            "Preferably with a sunroof and no reverse camera",
+            {"prefer": {"catalog": [group(alternative(ROOF, "eq", True))]}},
+            True,
+        ),
+        # A question is never a requirement.
+        ("Do you have cars with a sunroof?", {}, False),
+        (
+            "Do you have cars with a sunroof?",
+            {"catalog": [group(alternative(ROOF, "eq", True))]},
+            True,
+        ),
+        ("יש לכם רכבים עם גג שמש?", {}, False),
+        # Both sides of an alternative are one OR group.
+        (
+            "Either with a sunroof or with a reverse camera",
+            {"catalog": [group(alternative(ROOF, "eq", True), alternative(CAMERA, "eq", True))]},
+            False,
+        ),
+        (
+            "Either with a sunroof or with a reverse camera",
+            {"catalog": [group(alternative(CAMERA, "eq", True))]},
+            True,
+        ),
+        (
+            "או עם גג שמש או עם מצלמת רוורס",
+            {"catalog": [group(alternative(ROOF, "eq", True), alternative(CAMERA, "eq", True))]},
+            False,
+        ),
         # Only the newest line is checked: an earlier turn's roof was made optional.
         (
             "Also a sunroof\nNow make the roof optional",
