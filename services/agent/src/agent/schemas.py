@@ -887,6 +887,9 @@ class ListingTextSpecs(BaseModel):
     airbags: StrictInt | None = None
     safety_systems: list[ShortText] = Field(default_factory=list, max_length=50)
     drive_technology_he: ShortText | None = None
+    # 065E: the model catalog's roof window and drive, as listing-service read them.
+    sunroof: StrictBool | None = None
+    drivetrain: Literal["four_wheel", "two_wheel"] | None = None
 
 
 class ListingTextCar(BaseModel):
@@ -934,12 +937,6 @@ class ListingTextCar(BaseModel):
         return None if value == 0 else value
 
 
-class ListingTextIn(RequestModel):
-    car: ListingTextCar
-    mileage: Annotated[StrictInt, Field(ge=0, le=999_999, description="km, as the seller typed")]
-    today: date = Field(description="Today in Israel; the car's age is counted to it")
-
-
 class LocalizedText(BaseModel):
     he: str
     en: str
@@ -948,6 +945,44 @@ class LocalizedText(BaseModel):
 class ListingTextOut(BaseModel):
     title: LocalizedText
     description: LocalizedText
+
+
+# 065E: listing-service's own limits on a title, a description and a seller's request.
+LISTING_TITLE_MAX_LENGTH = 120
+LISTING_DESCRIPTION_MAX_LENGTH = 5000
+LISTING_TEXT_INSTRUCTION_MAX_LENGTH = 300
+
+
+class ListingTextTitle(RequestModel):
+    he: Annotated[StrictStr, Field(max_length=LISTING_TITLE_MAX_LENGTH)]
+    en: Annotated[StrictStr, Field(max_length=LISTING_TITLE_MAX_LENGTH)]
+
+
+class ListingTextDescription(RequestModel):
+    he: Annotated[StrictStr, Field(max_length=LISTING_DESCRIPTION_MAX_LENGTH)]
+    en: Annotated[StrictStr, Field(max_length=LISTING_DESCRIPTION_MAX_LENGTH)]
+
+
+class ListingTextCurrent(RequestModel):
+    title: ListingTextTitle
+    description: ListingTextDescription
+
+
+class ListingTextEdit(RequestModel):
+    """065E: the seller's request and the copy they see now, when there is one. Both are
+    data, never facts."""
+
+    instruction: Annotated[
+        StrictStr, Field(min_length=1, max_length=LISTING_TEXT_INSTRUCTION_MAX_LENGTH)
+    ]
+    current: ListingTextCurrent | None = None
+
+
+class ListingTextIn(RequestModel):
+    car: ListingTextCar
+    mileage: Annotated[StrictInt, Field(ge=0, le=999_999, description="km, as the seller typed")]
+    today: date = Field(description="Today in Israel; the car's age is counted to it")
+    edit: ListingTextEdit | None = None
 
 
 # Spec 040 TR-4: a question is at most 500 characters and a reply 1,000.
