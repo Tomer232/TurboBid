@@ -29,6 +29,7 @@
     "unread_count": "{count, plural, one {# unread notification} other {# unread notifications}}",
     "count_limit": "99+",
     "count_unavailable": "Notifications, unread count unavailable",
+    "just_listed_count": "{count, plural, one {# car just listed} other {# cars just listed}}",
     "unread": "Unread",
     "show_more": "Show more",
     "retry": "Retry",
@@ -112,11 +113,9 @@
     "opening_price": "Opening price",
     "no_photo": "No photo",
     "spoken_single": "Just listed: {name}",
-    "spoken_count": "{count, plural, one {# new listing} other {# new listings}}. Open Just listed to see them.",
-    "list_trigger": "Just listed, {count, plural, =0 {no cars} one {# car} other {# cars}}",
+    "spoken_count": "{count, plural, one {# new listing} other {# new listings}}. Open Notifications to see them.",
     "list_label": "Cars first published in the last 30 minutes that are still live",
     "list_empty": "No new listings in the last 30 minutes.",
-    "close_list": "Close Just listed",
     "close_entry": "Remove {name} from this list",
     "mode_label": "New-listing banners",
     "modes": {
@@ -1618,5 +1617,15 @@
       "skipped": "Skipped",
       "removing": "Removing"
     }
+  },
+  "references": {
+    "choices": "Cars that fit",
+    "several_match": "Which car do you mean? Nothing was sent yet.",
+    "no_target": "Which car do you mean? Nothing was sent yet.",
+    "no_match": "No car on the screen fits that description, so nothing was sent. Try naming it another way.",
+    "overflow": "Too many cars are showing to be sure which one you mean. Narrow the search or name the car.",
+    "colour_conflict": "The photos and the registry disagree on this car’s colour. Is this the car you mean?",
+    "unavailable": "That car is no longer among the results. Choose another one.",
+    "reading": "Checking the cars on screen…"
   }
 }

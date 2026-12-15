@@ -4,7 +4,7 @@ import { Ltr } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { photoSource } from "@/lib/api/listing-browser";
 import { isMatchFactsV1, type ListingLiveEvent } from "@/lib/live/events";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 
 const THUMB =
   "relative grid h-12 w-16 flex-none place-items-center overflow-hidden rounded-[2px] bg-surface-3 text-center text-ink-muted";
@@ -12,7 +12,7 @@ const THUMB =
 /** "Audi Q3 · 2024": the public title in the page's language, with the model year when the
  * title does not already carry it. */
 export function publicationName(event: ListingLiveEvent, locale: string): string {
-  const title = inLocale(event.title, locale);
+  const title = titleInLocale(event.title, locale);
   const year = isMatchFactsV1(event.match) ? event.match.year : null;
   return year === null || title.includes(String(year)) ? title : `${title} · ${year}`;
 }

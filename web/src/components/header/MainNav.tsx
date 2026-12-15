@@ -75,7 +75,7 @@ function NavLinks({ current }: { current: Section | null }) {
             href={href}
             aria-current={section === current ? "page" : undefined}
             className={cn(
-              "touch-target relative border-b-2 border-transparent py-1.75 font-semibold whitespace-nowrap text-ink-soft no-underline hover:border-line hover:text-ink",
+              "touch-target relative border-b-2 border-transparent py-1.75 font-bold whitespace-nowrap text-ink-soft no-underline hover:border-line hover:text-ink",
               CURRENT_LINK,
               open && "max-md:py-2.5",
             )}

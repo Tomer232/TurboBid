@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { StrictMode, useEffect, useRef, type ReactNode } from "react";
 import { vi } from "vitest";
+import { NotificationBell } from "@/components/header/NotificationBell";
 import { SessionContext } from "@/components/session/SessionProvider";
 import { TIME_ZONE } from "@/i18n/format";
 import { MESSAGES } from "@/i18n/messages";
@@ -11,7 +12,6 @@ import { LiveFeed, type Feed } from "@/lib/live/feed";
 import { FakeEventSource, FakeTab, control, listingLiveEvent } from "@/lib/live/testkit";
 import type { TabWatch } from "@/lib/watch/watch";
 import { AnnouncementsProvider, useAnnouncements } from "./AnnouncementsProvider";
-import { JustListedMenu } from "./JustListedMenu";
 import { NewListingBanner } from "./NewListingBanner";
 import { newTabChoices, type TabChoices } from "./tab-choices";
 
@@ -31,6 +31,10 @@ const TITLES: Record<string, { he: string; en: string }> = {
 };
 
 let cursor = 40;
+
+// A signed-in visitor's bell also reads their notifications (065L): none, in these tests.
+const MY_NOTIFICATIONS = "/api/listing/users/me/notifications";
+const NO_NOTIFICATIONS = { items: [], page: 1, page_size: 1, total: 0, unread_count: 0 };
 
 /** A `listing.live` payload for one of the cars above, as the stream sends it. */
 export function published(listingId: string, overrides: Record<string, unknown> = {}) {
@@ -57,11 +61,13 @@ export function recentBody(items: object[], overrides: Record<string, unknown> =
   };
 }
 
-/** Stubs fetch: every call must be a GET of the recent publications, answered in turn. */
+/** Stubs fetch: every call must be a GET of the recent publications, answered in turn, or a
+ * read of the signed-in visitor's notifications. */
 export function stubRecentPublications(...bodies: object[]) {
   const queue = [...bodies];
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
+    if (url.startsWith(MY_NOTIFICATIONS)) return Response.json(NO_NOTIFICATIONS);
     if (!url.startsWith("/api/listing/live/publications") || (init?.method ?? "GET") !== "GET") {
       throw new Error(`unexpected request ${init?.method ?? "GET"} ${url}`);
     }
@@ -93,6 +99,7 @@ export function servePublications(live: ReturnType<typeof published>[] = []): Pu
   const server: PublicationsServer = { live, prunedThrough: 0, requests: [], gate: null, failures: 0 };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = new URL(String(input), "http://localhost");
+    if (url.pathname === MY_NOTIFICATIONS) return Response.json(NO_NOTIFICATIONS);
     if (url.pathname !== "/api/listing/live/publications" || (init?.method ?? "GET") !== "GET") {
       throw new Error(`unexpected request ${init?.method ?? "GET"} ${url}`);
     }
@@ -201,7 +208,7 @@ function App({
           tabChoices={harness.tabChoices}
         >
           {watch && <ApprovedWatch watch={watch} />}
-          <JustListedMenu />
+          <NotificationBell />
           <NewListingBanner />
           {children}
         </AnnouncementsProvider>

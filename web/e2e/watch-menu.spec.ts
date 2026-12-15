@@ -10,10 +10,10 @@ import { BUYER_ACCOUNT, resetApi, SELLER_ACCOUNT, submitSignIn } from "./helpers
 
 const COPY = {
   en: {
-    trigger: /^Just listed/,
-    cars: (count: number) => `Just listed, ${count} ${count === 1 ? "car" : "cars"}`,
+    trigger: /notification/i,
+    cars: (count: number) => new RegExp(`, ${count} ${count === 1 ? "car" : "cars"} just listed$`),
     banner: "New listing",
-    close: "Close Just listed",
+    close: "Close notifications",
     all: "All new listings",
     matches: "Matches only",
     mute: "Mute",
@@ -40,10 +40,10 @@ const COPY = {
     signOut: "Sign out",
   },
   he: {
-    trigger: /^עלה למכירה/,
-    cars: (count: number) => `עלה למכירה, ${count === 1 ? "רכב אחד" : `${count} רכבים`}`,
+    trigger: /התרא/,
+    cars: (count: number) => new RegExp(`, ${count === 1 ? "רכב אחד עלה" : `${count} רכבים עלו`} למכירה$`),
     banner: "מודעה חדשה",
-    close: "סגירת ״עלה למכירה״",
+    close: "סגירת ההתראות",
     all: "כל המודעות החדשות",
     matches: "רק התאמות",
     mute: "השתקה",

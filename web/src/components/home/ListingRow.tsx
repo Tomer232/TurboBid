@@ -34,7 +34,7 @@ export function ListingRow({ title, sort, listings, listQuery }: ListingRowProps
         <ul className={listingGrid("row", listings.length)}>
           {listings.slice(0, ROW_LENGTH).map((listing) => (
             <li key={listing.id}>
-              <ListingCard listing={listing} />
+              <ListingCard listing={listing} section="row" />
             </li>
           ))}
         </ul>

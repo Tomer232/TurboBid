@@ -2,7 +2,7 @@
 
 import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, Pause, Play, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
@@ -13,6 +13,7 @@ import { CoverPhoto } from "@/components/card/CoverPhoto";
 import { PriceAnnouncement } from "@/components/card/PriceAnnouncement";
 import { PulsingPrice } from "@/components/card/PulsingPrice";
 import { useHeldCards, useLiveCard } from "@/components/card/useLiveCard";
+import { useVisibleCar } from "@/components/card/useVisibleCar";
 import { CHAT_INPUT_ID } from "@/components/chat/chat-ids";
 import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
@@ -300,6 +301,9 @@ function AuctionFigures({ listing, pulseKey, onTipOpenChange }: AuctionFiguresPr
 interface CarOnSaleProps {
   listing: ListingOut;
   hold: (reason: HoldReason, held: boolean) => void;
+  /** 065G: the carousel, which holds this car's photo and name line, and which slide shows. */
+  carousel: RefObject<HTMLElement | null>;
+  slide: { index: number; count: number };
 }
 
 /** A plain click opens the car in this tab: from then on the masthead keeps that car (RC-2). */
@@ -310,10 +314,11 @@ function opensHere(event: MouseEvent): boolean {
 /** RV-3: the current car's name and year (the page's h1), its facts, its price and time left.
  * RC-2: the name is the car's one link, stretched over the whole masthead, photo included.
  * 056 Demo G: its price and time left follow the live feed. */
-function CarOnSale({ listing: snapshot, hold }: CarOnSaleProps) {
+function CarOnSale({ listing: snapshot, hold, carousel, slide }: CarOnSaleProps) {
   const t = useTranslations();
   const { listing, pulse, announcedPrice, announces } = useLiveCard(snapshot);
   const title = useBuyerListingTitle(listing);
+  useVisibleCar({ root: carousel, section: "carousel", listing, name: title, slide });
   const [name, year] = splitYear(title, listing);
 
   return (
@@ -322,7 +327,7 @@ function CarOnSale({ listing: snapshot, hold }: CarOnSaleProps) {
         <span className="rule-dash" aria-hidden="true" />
         {t("masthead.on_sale")}
       </p>
-      <h1 className={HEADLINE}>
+      <h1 data-car-identity className={HEADLINE}>
         <Link
           href={`/listings/${listing.id}`}
           data-listing={listing.id}
@@ -436,6 +441,7 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
   return (
     <div
       data-masthead-photo
+      data-car-photo
       className="pointer-events-none relative z-2 aspect-5/3 min-w-0 overflow-hidden bg-surface-2 @container/photo max-lg:order-first"
     >
       <div className="absolute inset-0 grid place-items-center text-ink">
@@ -524,10 +530,12 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
   const carousel = useCarousel(ids, () => returnIndex(ids));
   const listing = cars[carousel.index];
   const carPressGuard = useCarPressGuard();
+  const section = useRef<HTMLElement>(null);
   useEffect(forgetAskedListing, []);
 
   return (
     <section
+      ref={section}
       aria-roledescription={listing ? t("carousel") : undefined}
       aria-label={listing ? t("on_sale") : undefined}
       aria-labelledby={listing ? undefined : "masthead-title"}
@@ -542,7 +550,15 @@ export function Masthead({ listings }: { listings: ListingOut[] }) {
         {/* RC-2, RC-4: keyed by the car, so when the car on show changes (a turn, its end, a refresh)
             its link is a new element: a press begun on the old car opens nothing, and the old
             car's open tips close and release their hold. */}
-        {listing ? <CarOnSale key={listing.id} listing={listing} hold={carousel.hold} /> : <BrandHeadline />}
+        {listing ? (
+          <CarOnSale
+            key={listing.id}
+            listing={listing}
+            hold={carousel.hold}
+            carousel={section}
+            slide={{ index: carousel.index, count: cars.length }}
+          />
+        ) : <BrandHeadline />}
         <Actions listing={listing} onAsk={carousel.pause} />
       </div>
       {listing && <CarPhotos listings={cars} carousel={carousel} />}

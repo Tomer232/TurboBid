@@ -260,6 +260,23 @@ export interface ListingOut extends ListingFields {
   badges: BadgeColourOut[];
 }
 
+/** 065H: a shown car's public facts beyond its card, from `POST /listings/visible-facts`. */
+export interface VisibleFactOut {
+  id: string;
+  /** Make and model as the registry writes them, in both languages. */
+  names: string[];
+  year: number | null;
+  colour_he: string | null;
+  price: number;
+  /** The photo review's colour, only where it conflicts with the registry colour. */
+  conflicting_photo_colour: string | null;
+}
+
+/** Only listings live now: an id left out is closed, removed or unknown. */
+export interface VisibleFactsOut {
+  listings: VisibleFactOut[];
+}
+
 /** Spec 060 RI-2: a registry colour family, named by the `colours` catalogue. */
 export type ColourFamily =
   | "white" | "black" | "grey" | "silver" | "blue" | "red" | "green"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CarCard } from "./api/types";
 import { buyerListingTitle } from "./buyer-listing";
+import { displayTitle, titleInLocale } from "./localized-text";
 
 const car: CarCard = {
   make_en: "Audi",
@@ -86,5 +87,42 @@ describe("059E AT-3, AT-6: the stored title for automatic and edited languages",
     } as const;
     expect(buyerListingTitle(listing, "en")).toBe("Imported vehicle");
     expect(buyerListingTitle(listing, "he")).toBe("רכב ביבוא אישי");
+  });
+});
+
+describe("065L: a demo listing's simulated stage marker stays out of its title", () => {
+  const marked = { en: "KIA NIRO 2022 · Demo S3/3", he: "KIA NIRO 2022 · הדמיה S0/3" };
+
+  it.each(["en", "he"] as const)("shows the car's name alone in %s", (locale) => {
+    const listing = { car, title: marked, title_source: { he: "automatic", en: "automatic" } } as const;
+    expect(buyerListingTitle(listing, locale)).toBe("KIA NIRO 2022");
+  });
+
+  it("strips the marker from a personal import's stored title too", () => {
+    const personalImport = { plate: "", status: "personal_import" as const };
+    expect(buyerListingTitle({ car: personalImport, title: marked }, "he")).toBe("KIA NIRO 2022");
+  });
+});
+
+describe("065L: displayTitle removes only the exact trailing marker", () => {
+  it.each([
+    ["KIA NIRO 2022 · Demo S1/3", "KIA NIRO 2022"],
+    ["קיה נירו 2022 · הדמיה S2/3", "קיה נירו 2022"],
+  ])("%s reads as %s", (stored, shown) => {
+    expect(displayTitle(stored)).toBe(shown);
+  });
+
+  it.each([
+    "KIA NIRO 2022 · Demo S4/3",
+    "KIA NIRO 2022 · Demo S1/3 garage kept",
+    "Demo S1/3 KIA NIRO",
+    "KIA NIRO 2022 Demo S1/3",
+    "KIA NIRO 2022 · demo s1/3",
+  ])("keeps the seller's own text %s", (stored) => {
+    expect(displayTitle(stored)).toBe(stored);
+  });
+
+  it("picks the reader's language before stripping", () => {
+    expect(titleInLocale({ en: "Audi Q3 · Demo S0/3", he: "אאודי Q3 · הדמיה S0/3" }, "he")).toBe("אאודי Q3");
   });
 });

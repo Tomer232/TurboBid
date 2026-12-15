@@ -17,7 +17,7 @@ const MOCK_API_URL = `http://127.0.0.1:${MOCK_API_PORT}`;
 
 const COPY = {
   en: {
-    cars: (count: number) => (count === 0 ? "Just listed, no cars" : count === 1 ? "Just listed, 1 car" : `Just listed, ${count} cars`),
+    cars: (count: number) => (count === 0 ? "Notifications" : new RegExp(`, ${count} ${count === 1 ? "car" : "cars"} just listed$`)),
     banner: "New listing",
     summary: "New since you last looked",
     newListings: (count: number) => `${count} new listings`,
@@ -25,11 +25,11 @@ const COPY = {
     dismiss: "Dismiss",
     list: "Cars first published in the last 30 minutes that are still live",
     view: "View",
-    unread: "2 unread notifications",
+    unread: /^2 unread notifications(,|$)/,
     otherLanguage: "עברית",
   },
   he: {
-    cars: (count: number) => (count === 0 ? "עלה למכירה, אין רכבים" : count === 1 ? "עלה למכירה, רכב אחד" : `עלה למכירה, ${count} רכבים`),
+    cars: (count: number) => (count === 0 ? "התראות" : new RegExp(`, ${count === 1 ? "רכב אחד עלה" : `${count} רכבים עלו`} למכירה$`)),
     banner: "מודעה חדשה",
     summary: "חדש מאז שהסתכלת",
     newListings: (count: number) => `${count} מודעות חדשות`,
@@ -37,7 +37,7 @@ const COPY = {
     dismiss: "סגירה",
     list: "רכבים שעלו למכירה ב־30 הדקות האחרונות ועדיין במכירה",
     view: "לצפייה",
-    unread: "2 התראות שלא נקראו",
+    unread: /^2 התראות שלא נקראו(,|$)/,
     otherLanguage: "English",
   },
 } as const;
@@ -54,7 +54,7 @@ function newCar(n: number) {
 }
 
 function trigger(page: Page) {
-  return page.locator("header").getByRole("button", { name: /^(Just listed|עלה למכירה),/ });
+  return page.locator("header").getByRole("button", { name: /notification|התרא/i });
 }
 
 function banner(page: Page, locale: Locale) {
@@ -315,7 +315,7 @@ for (const locale of LOCALES) {
       await request.post(`${MOCK_API_URL}/__notifications`, { data: { userId: BUYER_ACCOUNT.id, count: 2, unread: 2 } });
       await signIn(page, BUYER_ACCOUNT, locale);
       await arrive(page, request, locale);
-      const bell = page.locator("header").getByRole("button", { name: COPY[locale].unread, exact: true });
+      const bell = page.locator("header").getByRole("button", { name: COPY[locale].unread });
       await expect(bell).toBeVisible();
       const writes = recordWrites(page);
 
@@ -327,7 +327,7 @@ for (const locale of LOCALES) {
 
       await page.reload();
       await oneStream(request);
-      await expect(page.locator("header").getByRole("button", { name: COPY[locale].unread, exact: true })).toBeVisible();
+      await expect(page.locator("header").getByRole("button", { name: COPY[locale].unread })).toBeVisible();
       expect(writes).toEqual([]);
       expect(await (await request.get(`${MOCK_API_URL}/__notification_reads`)).json()).toEqual([]);
     });

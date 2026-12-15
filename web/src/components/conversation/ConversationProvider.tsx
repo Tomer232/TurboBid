@@ -27,6 +27,7 @@ import {
   type Subject,
   type Turn,
 } from "@/lib/conversation";
+import { resetTurnViews } from "./turn-views";
 import { useQuestionSource, type QuestionSource } from "./useQuestionSource";
 import { WorkspaceEvents } from "./workspace-events";
 
@@ -77,8 +78,9 @@ export interface Conversation extends QuestionSource {
   /** The home page's way of showing a restored search, while it shows. */
   searchRestorerRef: RefObject<((turn: SearchAction) => void) | null>;
   /** §7: compares the last two cars opened, as a new turn. `inChat` is true when the open
-   * conversation shows it (on a narrow screen, on the chat pane); false when the page should. */
-  compare: (text: string) => { turn: ComparisonTurn; inChat: boolean };
+   * conversation shows it (on a narrow screen, on the chat pane); false when the page should.
+   * 065G: `announce` sends the submit signal first, as home does for every turn it sends. */
+  compare: (text: string, announce?: boolean) => { turn: ComparisonTurn; inChat: boolean };
   /** 059C CC-1, CC-2: opens this listing's conversation once its page registers it as the subject. */
   requestListingChat: (listingId: string) => void;
   /** CC-2: changes each time a requested listing conversation opens with a composer to focus. */
@@ -279,8 +281,9 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     setHistory((current) => ({ ...current, viewedCars: withViewedCar(current.viewedCars, car) }));
   }, []);
   const compare = useCallback(
-    (text: string) => {
+    (text: string, announce = false) => {
       const turn: ComparisonTurn = { kind: "comparison", id: newTurnId(), text, cars: lastTwoCars(history.viewedCars) };
+      if (announce) workspace.emit({ kind: "submit", turnId: turn.id, viewGeneration: activeViewRef.current, words: text });
       // CC-4 with 059A HR-1: an explicit open shows the comparison in chat; a logo collapse does not hide it.
       const collapsedByBuyer = history.collapsed === true && !history.collapsedByLogo;
       const inChat = history.collapsed === false
@@ -289,7 +292,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       if (inChat && !wide) setPane("chat");
       return { turn, inChat };
     },
-    [history, subject, addTurn, wide, setPane],
+    [history, subject, addTurn, wide, setPane, workspace],
   );
   // CC-3: on a narrow screen, a car's conversation opened from Ask shows the chat first.
   const openListingChat = useCallback((listingId: string) => {
@@ -308,6 +311,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     setHistory((current) => ({ ...current, collapsed: true, collapsedByLogo: true }));
     setPaneOfRoute({ route: pathname, pane: "page" });
     setActiveView(activeViewRef.current);
+    // 065G: on any page, not only while home and its listener are mounted.
+    resetTurnViews();
     workspace.emit({ kind: "buy", viewGeneration: activeViewRef.current });
   }, [pathname, cancelListingChat, workspace]);
   const claimActiveView = useCallback(() => {

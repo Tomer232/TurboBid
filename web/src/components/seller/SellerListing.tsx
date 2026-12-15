@@ -8,7 +8,7 @@ import { LiveAuctionFigures, LiveFiguresNotice } from "@/components/me/LiveAucti
 import { Link } from "@/i18n/navigation";
 import type { Problem, SellerListingDetailOut, SellerListingDocumentOut } from "@/lib/api/types";
 import type { FeedStatus } from "@/lib/live/feed";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { CheckProgress } from "./CheckProgress";
 import { DocumentRefreshProblem } from "./DocumentRefreshProblem";
 import { ListingFiles } from "./ListingFiles";
@@ -65,7 +65,7 @@ export function SellerListing({
     <>
       <div className="flex flex-wrap items-center gap-2 gap-x-4">
         <h1 dir="auto" className="type-h1 foreign wrap-anywhere">
-          {inLocale(listing.title, locale)}
+          {titleInLocale(listing.title, locale)}
         </h1>
         <StatusPill status={auctionStatus} />
       </div>

@@ -45,6 +45,7 @@ from listing import (
     sell_chat,
     seller_drafts,
     users,
+    visible_facts,
 )
 from listing.agent_client import AgentClient
 from listing.badge_catalogue_upgrade import refresh_badge_catalogue
@@ -190,6 +191,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(draft_file_inspection.router, prefix=API_PREFIX)
     app.include_router(draft_completion.router, prefix=API_PREFIX)
     app.include_router(listings.router, prefix=API_PREFIX)
+    app.include_router(visible_facts.router, prefix=API_PREFIX)
     app.include_router(badge_action_routes.router, prefix=API_PREFIX)
     app.include_router(auction.router, prefix=API_PREFIX)
     app.include_router(documents.router, prefix=API_PREFIX)

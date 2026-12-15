@@ -20,6 +20,8 @@ interface AuctionListProps {
   /** The list's filters and sort, without the page. */
   query: string;
   emptyMessage: string;
+  /** 065G: told the loaded cars, every page included, each time they change, and none on unmount. */
+  onListed?: (listingIds: readonly string[]) => void;
 }
 
 /** The cards of `pages` in page order. Pages read at different moments can overlap after the
@@ -34,7 +36,7 @@ function cardsOf(pages: ListingPage[]): ListingOut[] {
 
 /** HM-7: the cards, 12 a page; the next page loads as the end of the list comes near, with a
  * status line while it loads and an end line after the last page. */
-export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }: AuctionListProps) {
+export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage, onListed }: AuctionListProps) {
   const t = useTranslations("browse");
   const currentFirstPage = useCurrentPage(pageQuery(new URLSearchParams(query), 1).toString(), serverFirstPage);
   const firstPage = "code" in currentFirstPage ? serverFirstPage : currentFirstPage;
@@ -44,6 +46,12 @@ export function AuctionList({ firstPage: serverFirstPage, query, emptyMessage }:
   const laterPages = useLaterPages(query, depth);
   const loadedPages = [firstPage, ...laterPages];
   const listings = cardsOf(loadedPages);
+  const listedIds = listings.map((listing) => listing.id).join(" ");
+  useEffect(() => {
+    if (!onListed) return;
+    onListed(listedIds ? listedIds.split(" ") : []);
+    return () => onListed([]);
+  }, [listedIds, onListed]);
   // The last page loaded is the newest read, so its total is the list's.
   const total = loadedPages[loadedPages.length - 1].total;
   const totalsDiffer = loadedPages.some((loaded) => loaded.total !== total);

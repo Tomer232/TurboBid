@@ -10,25 +10,25 @@ const MOCK_API_URL = `http://127.0.0.1:${MOCK_API_PORT}`;
 
 const COPY = {
   en: {
-    trigger: /^Just listed/,
-    oneCar: "Just listed, 1 car",
+    trigger: /notification/i,
+    oneCar: /, 1 car just listed$/,
     banner: "New listing",
     list: "Cars first published in the last 30 minutes that are still live",
     view: (name: string) => `View ${name}`,
     mute: "Mute",
-    close: "Close Just listed",
-    unread: "2 unread notifications",
+    close: "Close notifications",
+    unread: /^2 unread notifications(,|$)/,
     otherLanguage: "עברית",
   },
   he: {
-    trigger: /^עלה למכירה/,
-    oneCar: "עלה למכירה, רכב אחד",
+    trigger: /התרא/,
+    oneCar: /, רכב אחד עלה למכירה$/,
     banner: "מודעה חדשה",
     list: "רכבים שעלו למכירה ב־30 הדקות האחרונות ועדיין במכירה",
     view: (name: string) => `לצפייה ב־${name}`,
     mute: "השתקה",
-    close: "סגירת ״עלה למכירה״",
-    unread: "2 התראות שלא נקראו",
+    close: "סגירת ההתראות",
+    unread: /^2 התראות שלא נקראו(,|$)/,
     otherLanguage: "English",
   },
 } as const;
@@ -256,7 +256,7 @@ test.describe("056H H1, H4: a publication while on the site", () => {
       await page.goto(`/${locale}`);
       await page.waitForLoadState("networkidle");
       await streamReady(page);
-      const bell = page.locator("header").getByRole("button", { name: COPY[locale].unread, exact: true });
+      const bell = page.locator("header").getByRole("button", { name: COPY[locale].unread });
       await expect(bell).toBeVisible();
       const writes = recordWrites(page);
       await page.locator("header").getByRole("link", { name: COPY[locale].otherLanguage, exact: true }).focus();
