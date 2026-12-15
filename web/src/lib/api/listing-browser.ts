@@ -250,30 +250,46 @@ export const ASK_TIMEOUT_MS = 40_000;
  * been stored, so the bar checks the published list before the buyer asks again. */
 export const ANSWER_UNCONFIRMED = { status: 0, code: "answer_unconfirmed", request_id: null } as const;
 
-export async function askQuestion(listingId: string, text: string): Promise<QuestionOut | AuctionAnswer> {
+/** Spec 063B: how long the bar waits for the published list when it checks a reply that never
+ * came. Past it the outcome stays unknown. */
+export const RECONCILE_TIMEOUT_MS = 8_000;
+
+/** `call` with an abort signal, settled by `timeoutMs` at the latest, even when the call ignores
+ * the signal: past the deadline it rejects with `ANSWER_UNCONFIRMED`. */
+async function withDeadline<T>(timeoutMs: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
       reject(new ApiError({ ...ANSWER_UNCONFIRMED }));
-    }, ASK_TIMEOUT_MS);
+    }, timeoutMs);
   });
   try {
-    const asked = apiRequest<QuestionOut | AuctionAnswer>(`${listingPath(listingId)}/questions`, {
-      method: "POST",
-      ...jsonBody({ text, accept_auction: true }),
-      signal: controller.signal,
-    });
-    return await Promise.race([asked, timedOut]);
+    return await Promise.race([call(controller.signal), timedOut]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** The newest published questions of a listing (QA-9). */
-export function listQuestions(listingId: string): Promise<QuestionPage> {
-  return apiRequest(`${listingPath(listingId)}/questions`, { cache: "no-store" });
+export function askQuestion(listingId: string, text: string): Promise<QuestionOut | AuctionAnswer> {
+  return withDeadline(ASK_TIMEOUT_MS, (signal) =>
+    apiRequest<QuestionOut | AuctionAnswer>(`${listingPath(listingId)}/questions`, {
+      method: "POST",
+      ...jsonBody({ text, accept_auction: true }),
+      signal,
+    }),
+  );
+}
+
+/** The newest published questions of a listing (QA-9), with the server's clock when it answered
+ * (its `Date` header, null when absent), within `RECONCILE_TIMEOUT_MS`. */
+export async function listRecentQuestions(listingId: string): Promise<{ page: QuestionPage; serverNow: number | null }> {
+  const { body, headers } = await withDeadline(RECONCILE_TIMEOUT_MS, (signal) =>
+    apiExchange<QuestionPage>(`${listingPath(listingId)}/questions`, { cache: "no-store", signal }),
+  );
+  const serverNow = Date.parse(headers.get("Date") ?? "");
+  return { page: body, serverNow: Number.isFinite(serverNow) ? serverNow : null };
 }
 
 export function replyToQuestion(questionId: string, text: string): Promise<QuestionOut> {

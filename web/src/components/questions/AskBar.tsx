@@ -10,7 +10,7 @@ import { newTurnId, useConversation } from "@/components/conversation/Conversati
 import { ComparisonReply } from "@/components/conversation/TurnReply";
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
-import { ANSWER_UNCONFIRMED, askQuestion, listQuestions } from "@/lib/api/listing-browser";
+import { ANSWER_UNCONFIRMED, askQuestion, listRecentQuestions } from "@/lib/api/listing-browser";
 import { ApiError, problemOf } from "@/lib/api/request";
 import type { AuctionAnswer, Problem, QuestionOut, UserOut } from "@/lib/api/types";
 import { comparisonIntent, type ComparisonTurn, type QuestionTurn } from "@/lib/conversation";
@@ -63,13 +63,36 @@ function isShowableReply(asked: unknown, listingId: string): asked is QuestionOu
   return sentences.length > 0 && sentences.every((sentence) => typeof sentence?.text === "string" && sentence.text.trim() !== "");
 }
 
-/** Spec 063B: after a reply that never came, the question may still have been stored. The
- * buyer's newest published question with the same words, if there is one: the list is newest
- * first, and an earlier question with the same words was answered from the same sources. */
-async function storedQuestion(listingId: string, askerId: string, text: string): Promise<QuestionOut | null> {
+/** How close to the send an identical question may sit before the two cannot be told apart. */
+const CLOCK_MARGIN_MS = 2_000;
+
+/** Spec 063B: after a reply that never came, the question may still have been stored. The one
+ * published question this attempt can have made: same car, same asker, same words, showable, and
+ * stamped by the server after the send. The send's time on the server's clock is its `Date` minus
+ * the time measured here since the send, so a skewed device clock does not matter. An identical
+ * question stamped up to `CLOCK_MARGIN_MS` before that, which may be an earlier one, makes the
+ * attempt ambiguous; so do two candidates, a missing `Date`, an unshowable reply or a list that
+ * does not come in time. Each gives null, and the outcome stays unconfirmed. */
+async function storedQuestion(
+  listingId: string,
+  askerId: string,
+  text: string,
+  sentAt: number,
+): Promise<QuestionOut | null> {
   try {
-    const page = await listQuestions(listingId);
-    return page.items.find((listed) => listed.asker_id === askerId && listed.text === text) ?? null;
+    const { page, serverNow } = await listRecentQuestions(listingId);
+    if (serverNow === null || !Array.isArray(page?.items)) return null;
+    const sentOnServer = serverNow - (performance.now() - sentAt);
+    // `Date` counts whole seconds, so the server's real time is up to a second past it.
+    const latest = serverNow + 1_000;
+    const nearSend = page.items.filter((listed) => {
+      const createdAt = Date.parse(listed?.created_at);
+      return listed?.asker_id === askerId && listed.text === text && createdAt >= sentOnServer - CLOCK_MARGIN_MS;
+    });
+    const [only] = nearSend;
+    const createdAt = Date.parse(only?.created_at);
+    const attributable = nearSend.length === 1 && createdAt >= sentOnServer && createdAt <= latest;
+    return attributable && isShowableReply(only, listingId) ? only : null;
   } catch {
     return null;
   }
@@ -307,6 +330,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     };
     conversation.addTurn(turn);
     setPending(true);
+    const sentAt = performance.now();
     // From here on the bar on screen may be a remounted one, or none: `composer.deliver`.
     let delivered = false;
 
@@ -346,7 +370,7 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
     } catch (error) {
       const problem = problemOf(error);
       const unknownOutcome = problem.code === ANSWER_UNCONFIRMED.code || problem.code === "network_error";
-      const stored = unknownOutcome && askerId ? await storedQuestion(listingId, askerId, turn.text) : null;
+      const stored = unknownOutcome && askerId ? await storedQuestion(listingId, askerId, turn.text, sentAt) : null;
       if (stored) {
         showQuestion(stored);
         delivered = true;
