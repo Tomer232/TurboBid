@@ -4,6 +4,7 @@ import { LISTING_IDS } from "../test/fixtures.mjs";
 import { BUYER_ACCOUNT, LOCALES, openSignedIn, resetApi, signIn } from "./helpers";
 import {
   BRAKED_TOWING,
+  FAMILY_LABEL,
   FAMILY_SIGNALS,
   ROOF_LABEL,
   ROOF_PREFERRED,
@@ -16,6 +17,7 @@ import {
   v01Reply,
   v02Reply,
   v03Reply,
+  v03WithoutFamilyReply,
   v03WithoutRoofReply,
   v07Reply,
   v08Reply,
@@ -180,32 +182,48 @@ for (const locale of LOCALES) {
     test.use({ viewport: DESKTOP });
 
     test("V01→V02→V03: earlier criteria carry, the roof goes required then optional; results and history agree", async ({ page }, testInfo) => {
-      const texts = await routeFind(page, (_, n) => ok([v01Reply, v02Reply, v03Reply, v03WithoutRoofReply][n - 1](locale)));
+      const replies = [v01Reply, v02Reply, v03Reply, v03WithoutRoofReply, v03WithoutFamilyReply];
+      const texts = await routeFind(page, (_, n) => ok(replies[n - 1](locale)));
+      const family = text(locale, "find.chips.family_seats").replace("{count}", "5");
+      const obsolete = locale === "en" ? "Family car: five seats or more." : "רכב משפחתי: חמישה מושבים או יותר.";
       await page.goto(`/${locale}`);
       await page.waitForLoadState("networkidle");
 
       await chatInput(page).fill(V.V01[locale]);
       await timedSubmit(page, testInfo, `V01 ${locale}`, text(locale, "find.finding"));
       expect(texts[0]).toBe(V.V01[locale]);
-      await expect(removableChip(page, "min_seats")).toBeVisible();
+      await expect(removableChip(page, "family")).toHaveText(family);
+      await expect(removableChip(page, "min_seats")).toHaveCount(0);
       for (const signal of FAMILY_SIGNALS) await expect(removableChip(page, signalKey(signal))).toBeVisible();
-      await expect(page.locator("main")).toContainText(v01Reply(locale).notices![0]);
+      const accessNotice = v01Reply(locale).notices![0];
+      const notice = conversation(page).getByText(accessNotice, { exact: true });
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toBeVisible();
+      await expect(page.locator("main")).not.toContainText(accessNotice);
+      await expect(page.locator("body")).not.toContainText(obsolete);
       await expect(page.locator("main")).toContainText(v01Reply(locale).results[0].why);
 
       await send(page, V.V02[locale]);
       expect(texts[1]).toBe(`${V.V01[locale]}\n${V.V02[locale]}`);
+      await expect(removableChip(page, "family")).toHaveText(family);
+      await expect(page.locator("main")).toContainText(v02Reply(locale).results[0].why);
       await expect(removableChip(page, ROOF_REQUIRED)).toBeVisible();
       await expect(removableChip(page, "max_price")).toBeVisible();
       for (const signal of FAMILY_SIGNALS) await expect(removableChip(page, signalKey(signal))).toBeVisible();
 
       await send(page, V.V03[locale]);
       expect(texts[2]).toBe(`${V.V01[locale]}\n${V.V02[locale]}\n${V.V03[locale]}`);
+      await expect(removableChip(page, "family")).toHaveText(family);
       await expect(removableChip(page, ROOF_PREFERRED)).toBeVisible();
       await expect(removableChip(page, ROOF_REQUIRED)).toHaveCount(0);
       await expect(removableChip(page, "max_price")).toBeVisible();
 
       // The read-only history keeps each turn as it was understood.
       await expect(searchTurns(page)).toHaveCount(3);
+      for (const turn of [0, 1, 2]) {
+        await expect(historyChip(page, turn, "family")).toHaveText(family);
+        for (const signal of FAMILY_SIGNALS) await expect(historyChip(page, turn, signalKey(signal))).toBeVisible();
+      }
       await expect(historyChip(page, 1, ROOF_REQUIRED)).toBeVisible();
       await expect(historyChip(page, 2, ROOF_PREFERRED)).toBeVisible();
       await expect(historyChip(page, 2, ROOF_REQUIRED)).toHaveCount(0);
@@ -219,9 +237,27 @@ for (const locale of LOCALES) {
       expect(texts[3]).toContain("600,000");
       for (const { label } of v03WithoutRoofReply(locale).criteria!) expect(texts[3]).toContain(label);
       await expect(removableChip(page, ROOF_PREFERRED)).toHaveCount(0);
+      await expect(removableChip(page, "family")).toHaveText(family);
       await expect(removableChip(page, "max_price")).toBeVisible();
       await expect(searchTurns(page)).toHaveCount(3);
       await expect(historyChip(page, 2, ROOF_PREFERRED)).toBeVisible();
+
+      await removableChip(page, "family").locator("button").click();
+      await expect(removableChip(page, "family")).toHaveCount(0);
+      await expect(removableChip(page, "min_seats")).toHaveCount(0);
+      expect(texts).toHaveLength(5);
+      expect(texts[4]).not.toContain(FAMILY_LABEL[locale]);
+      expect(texts[4]).not.toContain(ROOF_LABEL[locale]);
+      expect(texts[4]).toContain("600,000");
+      await expect(removableChip(page, "max_price")).toBeVisible();
+      for (const { key, label } of v03WithoutFamilyReply(locale).criteria!) {
+        expect(texts[4]).toContain(label);
+        await expect(removableChip(page, key)).toHaveText(label);
+      }
+      await expect(searchTurns(page)).toHaveCount(3);
+      await expect(historyChip(page, 2, "family")).toHaveText(family);
+      await expect(historyChip(page, 2, ROOF_PREFERRED)).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(obsolete);
     });
 
     for (const settles of ["success", "failure"] as const) {
@@ -333,7 +369,7 @@ for (const locale of LOCALES) {
 
     for (const failure of ["timeout", "empty"] as const) {
       test(`Find ${failure}: a visible end, the bar free, nothing broadened`, async ({ page }) => {
-        const texts = await routeFind(page, () => (failure === "timeout" ? "abort" : ok({ ...v02Reply(locale), results: [] })));
+        const texts = await routeFind(page, () => (failure === "timeout" ? "abort" : ok({ ...v02Reply(locale), total_matches: 0, results: [] })));
         await page.goto(`/${locale}`);
         await page.waitForLoadState("networkidle");
         await send(page, V.V02[locale]);
