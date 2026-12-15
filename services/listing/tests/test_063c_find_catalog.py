@@ -25,7 +25,7 @@ from listing.find_criteria import Search, criteria_of
 from listing.models import Dataset, Listing, ModelSpec
 from listing.schemas import FindConstraints, FindFilters, FindPreferences
 from listing_testkit import sign_up
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 from tb_common.find_catalog import group_id
 
@@ -258,26 +258,94 @@ def test_c1_reasons_quote_only_retrieved_values(client, agent, cars):
     assert not any(word in text.lower() for text in why.values() for word in ("fun", "safe"))
 
 
+PERFORMANCE_ROOF = {
+    "filters": {"max_price": 600_000, "min_seats": 5},
+    "constraints": {"catalog": [ROOF_GROUP]},
+    "preferences": {"signals": ["performance"]},
+}
+
+
+def set_catalog_power(engine, listing_id: str, horsepower: int | None) -> None:
+    """A catalog refresh of the car's model row; the listing's saved card is left as it was."""
+    with Session(engine) as db:
+        car = db.get(Listing, uuid.UUID(listing_id)).car
+        spec = db.scalars(select(ModelSpec).where(ModelSpec.model_code == car["model_code"])).one()
+        spec.horsepower = horsepower
+        db.commit()
+
+
 def test_c1_the_ranking_check_fails_on_a_swapped_pair(client, agent, cars, engine):
-    """The tie-break is horsepower, not trust: raising the 150 hp car's trust still leaves
-    it behind, and giving it more power moves it ahead."""
-    interpret(
-        agent,
-        "en",
-        filters={"max_price": 600_000},
-        constraints={"catalog": [ROOF_GROUP]},
-        preferences={"signals": ["performance"]},
-    )
+    """The tie-break is the catalog's current horsepower, not trust and not the listing's
+    saved copy: a refresh of the catalog row alone reorders the cars, and the reason quotes
+    the new value."""
+    interpret(agent, "en", **PERFORMANCE_ROOF)
     set_trust(engine, cars["suv_150hp_at_budget"], 1_000)
     ranked = names_of(find_cars(client, "fun, with a sunroof, up to 600k"), cars)
     assert ranked.index("suv_207hp") < ranked.index("suv_150hp_at_budget")
 
     with Session(engine) as db:
-        listing = db.get(Listing, uuid.UUID(cars["suv_150hp_at_budget"]))
-        listing.car = {**listing.car, "specs": {**listing.car["specs"], "horsepower": 400}}
-        db.commit()
-    ranked = names_of(find_cars(client, "fun, with a sunroof, up to 600k again"), cars)
+        saved = dict(db.get(Listing, uuid.UUID(cars["suv_150hp_at_budget"])).car)
+    set_catalog_power(engine, cars["suv_150hp_at_budget"], 400)
+    body = find_cars(client, "fun, with a sunroof, up to 600k again")
+    ranked = names_of(body, cars)
     assert ranked.index("suv_150hp_at_budget") < ranked.index("suv_207hp")
+    why = next(
+        r["why"] for r in body["results"] if r["listing"]["id"] == cars["suv_150hp_at_budget"]
+    )
+    assert "400 hp" in why and "150 hp" not in why
+    with Session(engine) as db:
+        assert db.get(Listing, uuid.UUID(cars["suv_150hp_at_budget"])).car == saved
+
+
+def test_c1_a_stale_or_missing_catalog_row_gives_no_power(client, agent, cars, engine):
+    """Without current evidence no horsepower ranks or explains a car: a stale load leaves
+    the trust order, and a car whose catalog row has no power is never ranked by its old
+    listing copy."""
+    family = {"max_price": 600_000, "min_seats": 5}  # leaves out the sporty MX-5
+    interpret(agent, "en", filters=family, preferences={"signals": ["performance"]})
+    set_catalog_power(engine, cars["suv_207hp"], None)
+    ranked = names_of(find_cars(client, "fun up to 600k"), cars)
+    assert ranked.index("suv_150hp_at_budget") < ranked.index("suv_207hp")
+
+    catalog_loaded(engine, days_ago=STALE_DAYS + 1)
+    body = find_cars(client, "fun up to 600k, stale")
+    assert names_of(body, cars)[0] == "suv_150hp_at_budget"  # the highest trust rank
+    assert not any(" hp" in item["why"] for item in body["results"])
+
+
+def test_c1_power_and_evidence_cost_no_query_per_car(client, agent, cars, engine, add_vehicle):
+    """The catalog power and evidence are read for all candidates at once: more cars do not
+    mean more statements."""
+    interpret(agent, "en", **PERFORMANCE_ROOF)
+
+    def statements(text: str) -> int:
+        count = 0
+
+        def counted(*_args: Any) -> None:
+            nonlocal count
+            count += 1
+
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            find_cars(client, text)
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+        return count
+
+    before = statements("fun, with a sunroof, up to 600k: count")
+    for number in range(3):
+        extra = live_car(
+            client,
+            engine,
+            add_vehicle,
+            f"40001{number:02d}",
+            merkav=SUV,
+            price=100_000 + number,
+            horsepower=200,
+            commercial_name="KAROQ",
+        )
+        with_catalog(engine, extra, {}, halon_bagg_ind="1", mispar_dlatot="5")
+    assert statements("fun, with a sunroof, up to 600k: count again") == before
 
 
 # ---------- C2: hard catalog groups ----------
@@ -306,6 +374,10 @@ def test_c2_alternatives_in_a_group_are_or_and_groups_are_and(db, clock, cars):
         "suv_207hp",
         "suv_150hp_at_budget",
     }
+    either_drive = group(condition(DRIVE, "eq", ["4X2", "4X4"]))
+    assert eligible(db, clock, cars, constraints={"catalog": [either_drive]}) == {"suv_207hp"}
+    both = [either_drive, group(condition(DRIVE, "eq", "4X4"))]
+    assert eligible(db, clock, cars, constraints={"catalog": both}) == {"suv_207hp"}
     four_by_four = group(condition(DRIVE, "eq", ["4X4"]))
     assert eligible(db, clock, cars, constraints={"catalog": [parking, four_by_four]}) == {
         "suv_207hp"
@@ -340,6 +412,40 @@ def test_c2_eligible_cars_past_the_200_cap_are_found(db, clock, cars, engine):
         db, clock, cars, filters={"max_price": 300_000}, constraints={"catalog": [ROOF_GROUP]}
     )
     assert found == {"four_seat_sports", "coupe_like_sedan"}
+
+
+def test_c2_one_piece_of_evidence_earns_one_point(db, clock, cars, engine):
+    """A camera meets "prefer a camera" and parking (camera or reverse braking) once; reverse
+    braking alone still earns parking its point; the reasons name what earned each."""
+    camera = group(condition(CAMERA, "eq", True))
+    search = Search(
+        filters=FindFilters(max_price=600_000),
+        constraints=FindConstraints(catalog=[ROOF_GROUP]),
+        preferences=FindPreferences(catalog=[camera], signals=["parking"]),
+    )
+    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    points = {candidate.id: candidate.preference for candidate in found}
+    assert points[uuid.UUID(cars["suv_207hp"])] == 1  # camera only
+    assert points[uuid.UUID(cars["suv_150hp_at_budget"])] == 1  # reverse braking only
+    assert points[uuid.UUID(cars["suv_unknown_power"])] == 0
+    with_catalog(engine, cars["suv_207hp"], {"reverse_auto_braking": True})
+    found = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+    assert {c.id: c.preference for c in found}[uuid.UUID(cars["suv_207hp"])] == 2
+
+
+def test_c2_reasons_name_each_point_once(client, agent, cars):
+    interpret(
+        agent,
+        "en",
+        filters={"max_price": 600_000},
+        constraints={"catalog": [ROOF_GROUP]},
+        preferences={"catalog": [group(condition(CAMERA, "eq", True))], "signals": ["parking"]},
+    )
+    body = find_cars(client, "sunroof, prefer a camera, easy parking, up to 600k")
+    names = {listing_id: name for name, listing_id in cars.items()}
+    why = {names[item["listing"]["id"]]: item["why"] for item in body["results"]}
+    assert why["suv_207hp"].count("camera") == 1
+    assert "braking" in why["suv_150hp_at_budget"].lower()
 
 
 # ---------- C3: questions, empty results and watches ----------

@@ -30,6 +30,7 @@ from listing.catalog_evidence import (
     CatalogSnapshot,
     catalog_evidence_for_listings,
     catalog_snapshot,
+    catalog_value_subquery,
 )
 from listing.clock import Clock, ClockFn
 from listing.db import run_with_session
@@ -42,7 +43,7 @@ from listing.find_guidance import (
     relaxable_keys,
 )
 from listing.find_watch import selling_watch, watch_of
-from listing.find_why import ListingFacts, catalog_keys, why_line
+from listing.find_why import HORSEPOWER, ListingFacts, catalog_keys, why_line
 from listing.guest_quota import (
     GuestLimits,
     Purpose,
@@ -174,8 +175,10 @@ class Candidate:
 
 
 def catalog_snapshot_for(db: Session, search: Search, stale_days: int) -> CatalogSnapshot | None:
-    """The catalog load, read only when the search uses catalog evidence (063C)."""
-    return catalog_snapshot(db, stale_days) if search.uses_catalog else None
+    """The catalog load, read only when the search uses catalog evidence, the performance
+    signal's horsepower included (063C)."""
+    needed = search.uses_catalog or wants_performance(search)
+    return catalog_snapshot(db, stale_days) if needed else None
 
 
 def candidates_in_trust_order(
@@ -195,6 +198,9 @@ def candidates_in_trust_order(
     if published:
         red = or_(badge_matches("seller", "red", True), badge_matches("car", "red", True))
         extra = [red.label("red"), Publication.revision]
+    if wants_performance(search) and snapshot is not None:
+        # The catalog's current horsepower, never the listing's saved copy (063A freshness).
+        extra.append(catalog_value_subquery(HORSEPOWER, snapshot).label("power"))
     query = (
         listings_with_sellers(ListingStatus.live.value, search.filters, published)
         .with_only_columns(Listing.id, Listing.ends_at, Listing.car, preference, *extra)
@@ -219,12 +225,6 @@ def wants_performance(search: Search) -> bool:
     return "performance" in search.signals
 
 
-def known_horsepower(car: dict[str, Any]) -> int | None:
-    """The listing's horsepower when it is a known positive whole number."""
-    value = (car.get("specs") or {}).get("horsepower")
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
-
-
 def candidate_of(row: Any, search: Search) -> Candidate:
     """A row with its performance point and power when performance was asked for: a
     reviewed performance variant (048 sports rules) earns the point, and known horsepower
@@ -232,7 +232,7 @@ def candidate_of(row: Any, search: Search) -> Candidate:
     preference, power = row.preference, 0
     if wants_performance(search):
         preference += sporty_model(row.car, SportsRequest.sports) is not None
-        power = known_horsepower(row.car) or 0
+        power = getattr(row, "power", None) or 0
     return Candidate(
         id=row.id,
         ends_at=row.ends_at,

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import httpx
@@ -20,9 +21,10 @@ from find_testkit import FakeFindAgent, inventory, live_car
 from listing.agent_client import AgentClient
 from listing.find_criteria import Criterion, Search, request_text
 from listing.find_guidance import relaxable_keys
-from listing.models import FindRequest
+from listing.models import Dataset, FindRequest
 from listing.schemas import FindConstraints, FindFilters
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 __all__ = ["inventory"]  # the fixture, imported for pytest
 
@@ -491,11 +493,14 @@ def test_reliability_and_safety_are_explained_in_hebrew(client, agent, inventory
     ],
 )
 def test_a_fun_wish_ranks_automatics_by_performance_and_says_so(
-    client, agent, inventory, language, text, disclosure
+    client, agent, inventory, engine, language, text, disclosure
 ):
     """048 B066 under ADR 016 (spec 063C): fun is a performance preference, not a gate.
     Every automatic stays eligible, a manual never joins, the known horsepower orders
     equally preferred cars, and the applied signal is disclosed, not reported unused."""
+    with Session(engine) as db:  # a fresh catalog load: horsepower is read from it
+        db.add(Dataset(name="model_specs", resource_id="made-up", data_date=date.today()))
+        db.commit()
     interpret(
         agent,
         language,

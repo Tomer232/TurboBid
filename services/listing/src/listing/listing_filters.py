@@ -24,7 +24,7 @@ from sqlalchemy import (
     or_,
     select,
 )
-from tb_common.find_catalog import SIGNALS, group_id, signal_conditions
+from tb_common.find_catalog import SIGNALS, condition_id, signal_conditions
 
 from listing.badge_rules import GREEN, RED
 from listing.catalog_evidence import CatalogSnapshot, catalog_predicate
@@ -316,19 +316,27 @@ def catalog_conditions(
     return [any_of_condition(group.model_dump()["any_of"], snapshot) for group in groups]
 
 
-def scored_groups(preferences: FindPreferences) -> list[tuple[str, Alternatives]]:
-    """The preference groups and signals that earn a point each, as (name, alternatives):
-    explicit groups first, then signals in the dictionary's order. Identical evidence is
-    counted once. The performance signal is scored in Python by the sports model rules."""
-    groups = [(f"group:{g.id}", g.model_dump()["any_of"]) for g in preferences.catalog or []]
+def scored_groups(preferences: FindPreferences) -> list[Alternatives]:
+    """The alternatives that can earn each preference group or signal its point: explicit
+    groups first, then signals in the dictionary's order. An alternative an earlier group
+    already lists is left out of later ones, so one piece of evidence earns one point: a
+    reverse camera meets "prefer a camera" and not also parking, which reverse braking
+    alone can still earn. The performance signal is scored in Python by the sports rules."""
+    groups = [g.model_dump()["any_of"] for g in preferences.catalog or []]
     requested = set(preferences.signals or [])
-    for signal in SIGNALS:
-        if signal in requested and signal != "performance":
-            groups.append((f"signal:{signal}", signal_conditions(signal)))
-    counted: dict[str, tuple[str, Alternatives]] = {}
-    for name, alternatives in groups:
-        counted.setdefault(group_id(alternatives), (name, alternatives))
-    return list(counted.values())
+    groups += [signal_conditions(s) for s in SIGNALS if s in requested and s != "performance"]
+    counted: set[str] = set()
+    scored = []
+    for alternatives in groups:
+        fresh = [a for a in alternatives if _alternative_id(a) not in counted]
+        counted.update(_alternative_id(a) for a in alternatives)
+        if fresh:
+            scored.append(fresh)
+    return scored
+
+
+def _alternative_id(alternative: dict[str, Any]) -> str:
+    return condition_id(alternative["key"], alternative["op"], alternative["value"])
 
 
 def preference_conditions(
@@ -368,8 +376,7 @@ def preference_score(
     conditions = preference_conditions(preferences, published)
     if snapshot is not None:
         conditions += [
-            any_of_condition(alternatives, snapshot)
-            for _name, alternatives in scored_groups(preferences)
+            any_of_condition(alternatives, snapshot) for alternatives in scored_groups(preferences)
         ]
     if not conditions:
         return literal(0)
