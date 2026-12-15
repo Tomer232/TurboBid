@@ -61,6 +61,12 @@ class FamilyFit:
         return (int(BODY_TYPE in keys), int(DOORS in keys), int(SEATS in keys))
 
     @property
+    def suitable(self) -> bool:
+        """Whether the catalog shows a family body. Rear doors alone do not count, since
+        five-door city minis have them too; without size data a hatchback stays out."""
+        return any(fact.key == BODY_TYPE for fact in self.facts)
+
+    @property
     def reasons(self) -> tuple[CatalogEvidence, ...]:
         """The facts a card states. Seats are left out: the seat filter already shows them."""
         return tuple(fact for fact in self.facts if fact.key != SEATS)

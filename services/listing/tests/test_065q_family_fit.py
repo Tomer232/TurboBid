@@ -105,6 +105,22 @@ def test_a_hatchback_body_alone_is_no_family_evidence():
 
 
 @pytest.mark.parametrize(
+    ("row", "suitable"),
+    [
+        pytest.param(FAMILY_SEDAN, True, id="sedan"),
+        pytest.param(evidence(body="mpv"), True, id="MPV, little else known"),
+        pytest.param(FIVE_DOOR_HATCH, False, id="five-door hatchback: could be a city mini"),
+        pytest.param(evidence(doors=5, seats=5), False, id="doors and seats, no body"),
+        pytest.param(evidence(), False, id="nothing known"),
+    ],
+)
+def test_only_a_family_body_makes_a_car_suitable(row, suitable):
+    """Q1, Q2: the suitable tier comes first in every order, cheapest included, so a cheap
+    city mini can never lead a family search on price or badges."""
+    assert family_fit(row).suitable is suitable
+
+
+@pytest.mark.parametrize(
     ("row", "expected"),
     [
         pytest.param(FAMILY_SUV, (1, 1, 1), id="SUV"),
