@@ -48,11 +48,13 @@ CONSTRAINT_FACTS = {
         "km": "{km} km",
         "horsepower": "{count} hp",
         "battery_electric": "Battery electric",
+        "lower_priced": "{price}, in the lower half of these matches",
     },
     "he": {
         "km": "{km} ק״מ",
         "horsepower": "{count} כ״ס",
         "battery_electric": "חשמלית מלאה",
+        "lower_priced": "{price}, בחצי הזול של ההתאמות",
     },
 }
 
@@ -69,6 +71,8 @@ class ListingFacts:
     mileage: int | None = None  # the listed odometer reading, km
     # 063C: the model's catalog evidence for the keys the search names, by key.
     catalog: dict[str, CatalogEvidence] = field(default_factory=dict)
+    # 065F: the car earned the affordability point among the cars meeting the request.
+    lower_priced: bool = False
 
 
 def why_line(
@@ -82,8 +86,9 @@ def why_line(
     """For a sports car or hot hatch request, the registry model that makes the car one;
     then the facts that satisfy each filter that was set, in F-1's order, and each further
     constraint; then the catalog facts behind each catalog condition and each preference or
-    signal the car meets (063C); then, with fewer than two facts, the reason the listing's
-    first green badge gives first."""
+    signal the car meets (063C) and its price when it earned the affordability point
+    (065F); then, with fewer than two facts, the reason the listing's first green badge
+    gives first."""
     parts = [] if sports is None else [sporty_model_fact(language, sports, facts.car)]
     parts += filter_facts(language, filters, facts)
     if constraints is not None:
@@ -91,6 +96,9 @@ def why_line(
     if preferences is not None and "performance" in (preferences.signals or []):
         parts += performance_facts(language, sports, facts.car, facts.catalog)
     parts += catalog_facts(language, constraints, preferences, facts.catalog)
+    if facts.lower_priced:
+        price = format_price(language, facts.price)
+        parts.append(CONSTRAINT_FACTS[language]["lower_priced"].format(price=price))
     parts = list(dict.fromkeys(parts))
     if len(parts) < MIN_FILTER_FACTS:
         reason = best_badge_reason(language, facts.badges)

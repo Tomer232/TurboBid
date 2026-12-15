@@ -19,10 +19,10 @@ from tb_common.vehicle_catalog import (
 
 pytestmark = pytest.mark.nodb
 
-# The pinned content of revision 063A.1. Changing the dictionary means a new revision, so
-# parser caches and stored answers can tell the two apart.
-REVISION = "063A.1"
-REVISION_DIGEST = "56302727bf2c2ec4a78a85c944237187089aded48075e60eaa5966a282955723"
+# The pinned content of revision 063A.2 (065F added two signals). Changing the dictionary
+# means a new revision, so parser caches and stored answers can tell the two apart.
+REVISION = "063A.2"
+REVISION_DIGEST = "216f9938ba393f7f2a4a02980e0e0577c2579e3efee7cd7026773a3dd57ff5f3"
 
 # docs/specs/063/fields.md, frozen by hand: number, exact source name, policy and labels.
 # Independent of the dictionary file and of the import fixtures.
@@ -362,7 +362,16 @@ def test_a4_raw_equipment_entries_route_to_the_normalized_counts():
 def test_a6_signals_use_dictionary_keys_only():
     catalog = vehicle_catalog()
     signals = {signal.id for signal in catalog.signals}
-    assert signals == {"family_access", "larger_body", "performance", "parking", "night", "highway"}
+    assert signals == {
+        "family_access",
+        "larger_body",
+        "performance",
+        "parking",
+        "night",
+        "highway",
+        "compact",
+        "affordability",
+    }
     for signal in catalog.signals:
         for condition in signal.any_of:
             assert condition.op in catalog.field(condition.key).operations

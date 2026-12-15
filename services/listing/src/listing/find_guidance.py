@@ -73,7 +73,6 @@ CHOICES = {
         "remove": "Without: {condition}",
         "automatic": "automatic",
         "manual": "manual",
-        "hatchback": "hatchback",
     },
     "he": {
         "price": "מחיר עד {price}",
@@ -86,7 +85,6 @@ CHOICES = {
         "remove": "בלי: {condition}",
         "automatic": "אוטומטית",
         "manual": "ידנית",
-        "hatchback": "האצ׳בק",
     },
 }
 DISTANCE_UNITS = {
@@ -102,8 +100,8 @@ EXPLANATIONS = {
         # Only a family preference reaches the visitor: a required one is read as seats.
         "family": "A family car means at least 5 seats here, and a seat count can only be a "
         "requirement. Ask for at least 5 seats to apply it.",
-        "city": "A city car has no agreed definition in the listing data. Say which body type "
-        "you need.",
+        # 065F: a city car is read as the small car preference before it could get here.
+        "city": "A city car has no agreed definition in the listing data.",
         "luxury": "Luxury has no agreed definition in the listing data. Name the makes or "
         "trims you mean.",
         "economy": "The listings have no comparable fuel consumption figures.",
@@ -135,7 +133,7 @@ EXPLANATIONS = {
         "safety": "אין במודעות דירוג בטיחות, ועדיין אי אפשר לחפש לפי מערכות בטיחות.",
         "family": "״רכב משפחתי״ הוא כאן רכב עם לפחות 5 מושבים, ומספר מושבים יכול להיות רק "
         "דרישה. כדי להחיל אותו, בקשו לפחות 5 מושבים.",
-        "city": "ל״רכב עירוני״ אין הגדרה מוסכמת בנתוני המודעות. איזה מרכב צריך?",
+        "city": "ל״רכב עירוני״ אין הגדרה מוסכמת בנתוני המודעות.",
         "luxury": "ל״רכב יוקרה״ אין הגדרה מוסכמת בנתוני המודעות. אילו יצרנים או רמות גימור?",
         "economy": "אין במודעות נתוני צריכת דלק שאפשר להשוות.",
         "driving_enjoyment": "אי אפשר לבדוק מהמודעות כמה כיף לנהוג ברכב. אילו דגמים יש בראש?",
@@ -166,6 +164,7 @@ NOTICES = {
         "mileage": "Mileage is the reading the seller listed.",
         "catalog": "Equipment and specifications come from the Ministry of Transport catalog "
         "for the model and year: standard equipment, not a check of the individual car.",
+        "partial": "No car here meets every preference. Each card lists the ones it meets.",
     },
     "he": {
         "family_seats": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים "
@@ -175,6 +174,7 @@ NOTICES = {
         "mileage": "הקילומטראז׳ הוא הקריאה שהמוכר ציין.",
         "catalog": "האבזור והמפרט לקוחים מקטלוג משרד התחבורה לדגם ולשנה: אבזור סטנדרטי, לא "
         "בדיקה של הרכב הספציפי.",
+        "partial": "אף רכב כאן לא עומד בכל ההעדפות. בכל כרטיס מופיעות ההעדפות שהוא עומד בהן.",
     },
 }
 
@@ -195,6 +195,10 @@ SIGNAL_NOTICES = {
         "higher.",
         "highway": "Long trips rank cars with adaptive cruise control or active lane keeping "
         "higher. Comfort is not checked.",
+        "compact": "“Small” ranks hatchbacks higher. The listings have no length or width, so "
+        "size is not measured.",
+        "affordability": "A student budget ranks cars priced in the lower half of these matches "
+        "higher. No budget was assumed, and running costs are not checked.",
     },
     "he": {
         "family_access": "״משפחתי״ מדרג גבוה יותר גם רכבים עם ארבע דלתות או יותר. מספר "
@@ -208,6 +212,10 @@ SIGNAL_NOTICES = {
         "night": "נהיגת לילה מדרגת גבוה יותר רכבים עם אורות גבוהים אוטומטיים או תאורה אוטומטית.",
         "highway": "נסיעות ארוכות מדרגות גבוה יותר רכבים עם בקרת שיוט אדפטיבית או שמירה "
         "אקטיבית על נתיב. הנוחות לא נבדקה.",
+        "compact": "״קטן״ מדרג גבוה יותר רכבי האצ׳בק. במודעות אין אורך או רוחב, ולכן הגודל "
+        "לא נמדד.",
+        "affordability": "תקציב סטודנט מדרג גבוה יותר רכבים שמחירם בחצי הזול של ההתאמות. לא "
+        "הונח תקציב, ועלויות האחזקה לא נבדקו.",
     },
 }
 BRAKED_TOWING = "catalog.kosher_grira_im_blamim"
@@ -297,11 +305,6 @@ def _distance(language: str, amount: int, unit: str) -> str:
     return DISTANCE_UNITS[language][unit].format(n=_number(language, amount))
 
 
-def _unsupported_suggestions(language: str, topics: set[str]) -> list[str]:
-    """Measurable replacements the visitor may choose (048 B073); never applied."""
-    return [CHOICES[language]["hatchback"]] if "city" in topics else []
-
-
 def clarification(search: Search, wanted: FindFiltersResult) -> FindClarification | None:
     """048 S4, S5: one question when two readings change which cars are eligible, or when a
     requirement cannot be checked. Nothing is searched meanwhile."""
@@ -319,7 +322,7 @@ def clarification(search: Search, wanted: FindFiltersResult) -> FindClarificatio
     if not required:
         return None
     question = " ".join(EXPLANATIONS[language][topic] for topic in dict.fromkeys(required))
-    choices = _choices(language, _unsupported_suggestions(language, set(required)), kept, "")
+    choices: list[FindChoice] = []
     without = request_text(language, kept, wanted.query)
     # Searching "without it" would keep both sides of a contradiction.
     if kept and without is not None and "contradiction" not in required:
@@ -333,9 +336,11 @@ def notices(
     unsupported: list[UnsupportedRequest],
     has_results: bool,
     family_seats_added: bool,
+    partial: bool = False,
 ) -> list[str]:
     """How a family car was read and the ignored preferences, shown even with no cars, then,
-    when cars are shown, caveats about the evidence the conditions used."""
+    when cars are shown, whether they only meet some preferences (065F) and caveats about
+    the evidence the conditions used."""
     words = NOTICES[language]
     found = [words["family_seats"]] if family_seats_added else []
     found += [SIGNAL_NOTICES[language][signal] for signal in search.signals]
@@ -346,6 +351,8 @@ def notices(
     ]
     if not has_results:
         return found
+    if partial:
+        found.append(words["partial"])
     keys = {criterion.key for criterion in criteria_of(search, language)}
     if keys & {"max_price", "min_price", "prefer.max_price"}:
         found.append(words["auction_price"])

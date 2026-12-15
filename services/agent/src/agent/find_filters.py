@@ -105,8 +105,9 @@ SYSTEM_PROMPT = (
     + "\n"
     + json.dumps(CONDITION_SCHEMA, separators=(",", ":"))
 )
-# A remembered parse is valid for one prompt and one dictionary revision only (063C).
-PARSER_VERSION = f"063C.1/{vehicle_catalog().revision}"
+# A remembered parse is valid for one prompt, one set of signals and one dictionary
+# revision only (063C, 065F).
+PARSER_VERSION = f"065F.1/{vehicle_catalog().revision}"
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

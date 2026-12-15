@@ -160,7 +160,7 @@ def test_a1_a_complete_row_is_known_in_every_projected_field(engine, registry_fi
     assert evidence["catalog.kamut_CO2"].value == "0.1234"  # precision kept as text
     one = evidence[ROOF]
     assert one.scope == ModelScope(MAKE, _model(1), YEAR, "P")
-    assert (one.source, one.catalog_date, one.revision) == ("halon_bagg_ind", TODAY, "063A.1")
+    assert (one.source, one.catalog_date, one.revision) == ("halon_bagg_ind", TODAY, "063A.2")
 
 
 def test_a1_unknown_future_columns_stay_inert_and_counted(engine, registry_files, template, db):

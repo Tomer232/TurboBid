@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from babel.numbers import format_decimal
+from tb_common.find_catalog import COMPUTED_SIGNALS
 from tb_common.vehicle_catalog import CatalogField, vehicle_catalog
 from tb_common.vehicle_questions import UNIT_LABELS
 
@@ -183,7 +184,7 @@ class Search:
     @property
     def uses_catalog(self) -> bool:
         """Whether any condition or preference reads catalog evidence in SQL."""
-        sql_signals = set(self.signals) - {"performance"}
+        sql_signals = set(self.signals) - COMPUTED_SIGNALS
         return bool(self.constraints.catalog or self.preferences.catalog or sql_signals)
 
 

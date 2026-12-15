@@ -28,7 +28,7 @@ def test_all_pairs_and_independent_signed_probes() -> None:
     pairs = cases()
     assert list(pairs) == [f"B{i:03}" for i in range(1, 101)]
     assert sum(map(len, pairs.values())) == 115
-    assert len(probes()) == 82
+    assert len(probes()) == 83
     for key, turns in pairs.items():
         assert all(turn.en and turn.he for turn in turns)
         target = turns[-1]
@@ -285,7 +285,8 @@ def test_edited_criteria_and_grouped_disjunction(recording: Any) -> None:
 
 def test_b066_counts_an_applied_performance_disclosure(recording: Any) -> None:
     """063C, ADR 016: the B066 notice is an applied preference, apart from the family
-    interpretation and from unsupported preferences, each with its own denominator."""
+    interpretation and from unsupported preferences, each with its own denominator. 065F
+    adds B073's small car notice (ADR 017) to the applied preferences."""
     from search.cases import cases
     from search.recording import Recording
     from search.runner import run
@@ -306,7 +307,7 @@ def test_b066_counts_an_applied_performance_disclosure(recording: Any) -> None:
     assert disclosure_stage("notice:family") == "family_interpretation"
     assert disclosure_stage("notice:enjoyment") == "unsupported_preference"  # legacy recordings
     overall = run(Recording())["overall"]["en"]
-    assert overall["applied_preference"]["total"] == 1
+    assert overall["applied_preference"]["total"] == 2
     assert overall["family_interpretation"]["total"] == 1
     assert overall["unsupported_preference"]["total"] == 0
 

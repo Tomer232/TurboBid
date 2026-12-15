@@ -2077,11 +2077,13 @@
                     "performance",
                     "parking",
                     "night",
-                    "highway"
+                    "highway",
+                    "compact",
+                    "affordability"
                   ],
                   "type": "string"
                 },
-                "maxItems": 6,
+                "maxItems": 8,
                 "minItems": 1,
                 "type": "array"
               },
@@ -2089,7 +2091,7 @@
                 "type": "null"
               }
             ],
-            "description": "Spec 063C: reviewed soft signals, one point each",
+            "description": "Specs 063C, 065F: reviewed soft signals, one point each",
             "title": "Signals"
           }
         },

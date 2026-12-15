@@ -9,6 +9,8 @@ For "sports car under 80k" return:
 For "רכב ספורט בפחות מ־80 אלף" use the same conditions with language "he".
 For "a big family car that's fun, with a sunroof, up to 600k" the conditions are:
 {"bounds":[{"field":"price","op":"le","value":600000,"unit":"nis"}],"catalog":[{"any_of":[{"key":"catalog.halon_bagg_ind","op":"eq","value":true}]}],"prefer":{"signals":["family_access","larger_body","performance"]},"unsupported":[{"topic":"family","required":true}]}
+For "תמצא לי רכב קטן שמתאים לחניה בתל אביב עבור סטודנט" or "find me a small car that's easy to park in Tel Aviv for a student" the conditions are:
+{"prefer":{"signals":["compact","parking","affordability"]}}
 
 ## Hard conditions and preferences
 
@@ -69,11 +71,13 @@ Some everyday wishes map to reviewed evidence that only ranks cars. Add the sign
 - `family_access`: "big family car", "easy for the family to get in", "רכב משפחתי גדול". A plain "family car" adds no signal (it is the `family` topic below).
 - `larger_body`: "big", "roomy", "spacious", "מרווח", "גדול" as a description. If the visitor demands an actual size, add `unsupported` `other` required instead.
 - `performance`: "fun", "fun to drive", "sporty to drive", "כיף לנהוג" said as a wish or a description ("a car that's fun", "something fun would be nice"). If fun is demanded ("must be fun", "חייב להיות כיף"), it is `unsupported` `driving_enjoyment` required instead. "Sports car" or "hot hatch" stays `category`.
-- `parking`: "hates parking", "parking is hard", "קשה לי לחנות".
+- `parking`: "hates parking", "parking is hard", "easy to park", "suits city parking", "קשה לי לחנות", "מתאים לחניה", "קל לחנות".
+- `compact`: "small", "compact", "a city car", "for the city", "for driving in Tel Aviv", "רכב קטן", "קומפקטי", "רכב עירוני", "לעיר", "בתל אביב". A demanded measurement ("under 4 metres long") is `unsupported` `other` required instead.
+- `affordability`: "for a student", "student", "cheap", "affordable", "on a budget", "לסטודנט", "סטודנט", "זול", "במחיר נוח" with no amount. Never invent a budget: an amount the visitor gives goes in `bounds` as well.
 - `night`: "drives at night", "נוסע בלילה".
 - `highway`: "long highway trips", "נסיעות ארוכות".
 
-Signals combine freely with each other and with every other field. A relationship ("my wife", "for my mom", "אבא שלי") tells you nothing about age, needs or taste: read only what is said about the car.
+Signals combine freely with each other and with every other field. Lifestyle words like these never need a question first: add the signals and leave `ambiguity` out. A relationship ("my wife", "for my mom", "אבא שלי") tells you nothing about age, needs or taste: read only what is said about the car.
 
 ## Preferences: `prefer`
 
@@ -83,7 +87,7 @@ Signals combine freely with each other and with every other field. A relationshi
 
 Some wishes cannot be checked against a car's records. Add one item per topic, with `required` true for a requirement and false for a preference, and fill no other field for that wish:
 
-- `reliability` (reliable, אמין), `safety` (safe, safest, בטיחותי), `family` (family car, משפחתית), `city` (city car, עירוני), `luxury` (יוקרה), `economy` (economical, fuel-efficient, חסכוני), `driving_enjoyment` (fun to drive, כיף לנהוג) when it is demanded (must be fun, חייב להיות כיף), `accident_free` (never in an accident, לא עבר תאונה), `future_repairs` (will not need repairs), `insurance_cost` (insurance price), `winning_price` (to win the auction at a price; still put that price in `bounds`), `engine_size` (1.6 litre), `opening_price` (an opening or starting price limit), `styling` (looks sporty, styling only), `roof_detail` (a panoramic roof, גג פנורמי, or whether the roof opens), `child_seats` (three child seats, כמה מושבי בטיחות נכנסים), `other`.
+- `reliability` (reliable, אמין), `safety` (safe, safest, בטיחותי), `family` (family car, משפחתית), `luxury` (יוקרה), `economy` (economical, fuel-efficient, חסכוני), `driving_enjoyment` (fun to drive, כיף לנהוג) when it is demanded (must be fun, חייב להיות כיף), `accident_free` (never in an accident, לא עבר תאונה), `future_repairs` (will not need repairs), `insurance_cost` (insurance price), `winning_price` (to win the auction at a price; still put that price in `bounds`), `engine_size` (1.6 litre), `opening_price` (an opening or starting price limit), `styling` (looks sporty, styling only), `roof_detail` (a panoramic roof, גג פנורמי, or whether the roof opens), `child_seats` (three child seats, כמה מושבי בטיחות נכנסים), `other`.
 - A price in dollars or euro: put it in `bounds` with that unit; never convert it.
 - `combined_alternatives`: two alternatives that each combine different kinds of condition, such as "an electric Kia or a hybrid Toyota", or "manual petrol or automatic diesel". Fill no field for those alternatives. Alternatives of one kind ("Toyota or Honda", "sedan or SUV") are fine as lists.
 - An annual cost such as insurance is never a car price.

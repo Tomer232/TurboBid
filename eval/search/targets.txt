@@ -70,7 +70,7 @@ B069 make=toyota model=corolla gearbox=automatic owners<=2
 B070 make=volkswagen model=golf trim!=gti ; fuel=diesel
 B071 ; ; explain:reliability+safety ; request=safety_feature
 B072 seats>=5 price<=79999 ; ; notice:family
-B073 gearbox=automatic ; ; explain:city ; gearbox=automatic request=body
+B073 gearbox=automatic ; ; notice:compact
 B074 year>=2022 ; ; explain:luxury ; year>=2022 request=make_or_trim
 B075 fuel=petrol ; ; explain:economy ; fuel=petrol request=consumption
 B076 gearbox=manual ; ; explain:enjoyment ; gearbox=manual request=model

@@ -1,5 +1,5 @@
 {
- "revision": "063A.1",
+ "revision": "063A.2",
  "source_dataset": "142afde2-6228-49f9-8a29-9b6c3a0cbe40",
  "unknown_tokens": [
   "לא ידוע",
@@ -4721,6 +4721,39 @@
      "value": true
     }
    ]
+  },
+  {
+   "id": "compact",
+   "label": {
+    "en": "Small car",
+    "he": "רכב קטן"
+   },
+   "explanation": {
+    "en": "A hatchback body as the catalog records it. The catalog has no length or width, so size is not measured.",
+    "he": "מרכב האצ'בק כפי שהקטלוג מציין. בקטלוג אין אורך או רוחב, ולכן הגודל לא נמדד."
+   },
+   "any_of": [
+    {
+     "key": "body_type",
+     "op": "eq",
+     "value": [
+      "hatchback"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "affordability",
+   "label": {
+    "en": "Lower price",
+    "he": "מחיר נמוך יותר"
+   },
+   "explanation": {
+    "en": "A current auction price in the lower half of the cars that meet every requirement. No budget is assumed and running costs are not checked.",
+    "he": "מחיר נוכחי במכרז בחצי הזול של הרכבים שעומדים בכל הדרישות. לא הונח תקציב, ועלויות האחזקה לא נבדקו."
+   },
+   "any_of": [],
+   "rule": "lower_half_current_price"
   }
  ],
  "phrases": {

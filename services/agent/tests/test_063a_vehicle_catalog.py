@@ -12,7 +12,7 @@ pytestmark = pytest.mark.nodb
 
 def test_a1_the_shared_dictionary_loads_in_agent_service():
     catalog = vehicle_catalog()
-    assert catalog.revision == "063A.1"
+    assert catalog.revision == "063A.2"
     assert len(catalog.fields) == 95
 
 

@@ -423,11 +423,10 @@ def test_a_hebrew_family_preference_explains_the_seat_rule(client, agent, invent
     ]
 
 
-def test_an_unsupported_requirement_is_explained_with_measurable_revisions(
-    client, agent, inventory
-):
-    """048 B073, S4: "a city car that's automatic" explains the missing definition, offers
-    a body type the visitor may pick and a search without it that keeps the gearbox."""
+def test_a_city_car_is_searched_with_the_small_car_preference(client, agent, inventory):
+    """048 B073 as ADR 017 and 065F amend it: "a city car that's automatic" asks no body
+    type question; it searches the automatic cars at once, ranks small ones higher and
+    says how "small" was read."""
     interpret(
         agent,
         "en",
@@ -436,13 +435,9 @@ def test_an_unsupported_requirement_is_explained_with_measurable_revisions(
     )
     body = find_cars(client, "A city car that's automatic")
 
-    assert body["results"] == []
-    clarification = body["clarification"]
-    assert clarification["question"] == (
-        "A city car has no agreed definition in the listing data. Say which body type you need."
-    )
-    texts = [normalize_spaces(choice["text"]) for choice in clarification["choices"]]
-    assert texts == ["Automatic, hatchback", "Automatic"]
+    assert body.get("clarification") is None and body["results"]
+    assert [c["key"] for c in body["criteria"]] == ["prefer.signal.compact"]
+    assert body["notices"][0].startswith("“Small” ranks hatchbacks higher.")
 
 
 def test_family_with_another_unsupported_requirement_asks_only_about_the_other(

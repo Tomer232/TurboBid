@@ -586,6 +586,10 @@ def interpretation_of_reply(output: dict[str, Any], *, log_values: bool = True) 
             for request in unsupported
             if request != UnsupportedRequest(topic="driving_enjoyment", required=False)
         ]
+    if any(request.topic == UnsupportedTopic.city for request in unsupported):
+        # 065F, ADR 017: a city car ranks small bodies higher and is never asked about.
+        unsupported = [r for r in unsupported if r.topic != UnsupportedTopic.city]
+        signals = signals if "compact" in signals else [*signals, "compact"]
 
     constraint_values: dict[str, Any] = {name: output.get(name) for name in CONSTRAINT_FIELDS}
     constraint_values |= {
