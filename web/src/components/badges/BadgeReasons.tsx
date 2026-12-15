@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { useFormats } from "@/i18n/format";
 import type { BadgeOut, DatePrecision, ReasonOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { hasDisclosureLevel, useBadgeHeadlines } from "./badge-headline";
+import { hasDisclosureLevel, isSimulated, useBadgeHeadlines } from "./badge-headline";
 import { HistoryCoverage, usePreciseDate } from "./HistoryCoverage";
 import { ReasonSources, type FactSource } from "./ReasonSources";
 import { DISCLOSURE_GROUPS } from "./ShieldMark";
@@ -94,9 +94,11 @@ function SellerDetail({ badge, factSources, view }: Omit<BadgeDetailProps, "clas
   const t = useTranslations("badges");
   const headlines = useBadgeHeadlines();
   const earned = new Set(badge.completed_groups ?? []);
+  const simulated = isSimulated(badge);
   return (
     <>
       <h3 className="font-semibold">{headlines.seller(badge, "full")}</h3>
+      {simulated && <p data-simulated>{t("detail.simulated")}</p>}
       {badge.colour === "red" && <p className="text-flag">{t("detail.conflict")}</p>}
       {badge.completed_groups && (
         <ul className="flex flex-col gap-1" data-groups>
@@ -107,7 +109,7 @@ function SellerDetail({ badge, factSources, view }: Omit<BadgeDetailProps, "clas
               <li key={group} className="flex items-center gap-2" data-group={group} data-earned={done}>
                 <Icon size={16} strokeWidth={2} aria-hidden="true" className={done ? "text-verified" : "text-ink-muted"} />
                 <span>
-                  {t(`groups.${group}`)}: {t(`group_state.${done ? "earned" : "missing"}`)}
+                  {t(`groups.${group}`)}: {t(`group_state.${groupState(done, simulated)}`)}
                 </span>
               </li>
             );
@@ -121,6 +123,11 @@ function SellerDetail({ badge, factSources, view }: Omit<BadgeDetailProps, "clas
       {badge.history_coverage === null && <p className="type-body-sm">{t("detail.no_requested")}</p>}
     </>
   );
+}
+
+function groupState(done: boolean, simulated: boolean): "earned" | "missing" | "simulated" {
+  if (!done) return "missing";
+  return simulated ? "simulated" : "earned";
 }
 
 function precisionOf(reason: ReasonOut): DatePrecision {

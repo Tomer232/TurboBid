@@ -55,6 +55,7 @@ from listing.models import (
     ListingColourReview,
     ListingStatus,
 )
+from listing.presentation_disclosure import with_simulated_seller
 from listing.registry import car_seat_count
 from listing.schemas import BlockedOut, EvaluateOut, SellerBadgeOut
 from listing.trust_rank import rank_key
@@ -270,6 +271,7 @@ def evaluate_in_transaction(
                 reasons=(conflict, *seller.reasons),
             )
             history = replace(history, disclosure=replace(history.disclosure, seller=seller))
+        history = with_simulated_seller(db, listing, history)
         pair, number, changed, notify = publication.publish(
             db, listing, history, current, documents, result, now, migration=migration
         )

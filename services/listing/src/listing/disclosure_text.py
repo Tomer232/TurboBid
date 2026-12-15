@@ -4,6 +4,9 @@ from typing import Any
 
 from listing.schemas import BadgeOut, ReasonOut
 
+# Spec 064: the Seller headline of a presentation demo listing's simulated level.
+SIMULATED_HEADLINE = "simulated_disclosure"
+
 LABELS = {
     "seller.mileage_contradicts_odometer": (
         "Seller mileage conflicts with odometer photo",
@@ -38,6 +41,10 @@ LABELS = {
         "תיעוד התביעות עומד בסף הכיסוי",
     ),
     "seller.claims_not_earned": ("Claims coverage is insufficient", "כיסוי התביעות אינו מספיק"),
+    "seller.simulated_disclosure": (
+        "Simulated level for a demo listing; no documents were checked",
+        "רמה מדומה למודעת הדגמה; לא נבדקו מסמכים",
+    ),
     "car.mileage_rollback": ("Later mileage reading is lower", "קריאת מד המרחק המאוחרת נמוכה יותר"),
     "car.total_loss_or_theft": (
         "Total loss or theft claim recorded",
@@ -117,6 +124,13 @@ def description(locale: str, reason: ReasonOut) -> str:
 def heading(locale: str, badge: BadgeOut) -> str:
     if badge.badge == "car":
         return "רכב" if locale == "he" else "Car"
+    if badge.headline_code == SIMULATED_HEADLINE:
+        level = str(badge.seller_level or "–")
+        return (
+            f"רמת גילוי מדומה {level} (הדמיה)"
+            if locale == "he"
+            else f"Simulated seller disclosure {level} (demo)"
+        )
     return ("רמת גילוי " if locale == "he" else "Seller disclosure ") + str(
         badge.seller_level or "–"
     )

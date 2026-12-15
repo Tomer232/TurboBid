@@ -14,6 +14,11 @@ export function findingYear(reasons: ReasonOut[]): string | null {
   return typeof date === "string" && /^\d{4}/.test(date) ? date.slice(0, 4) : null;
 }
 
+/** Spec 064: a presentation demo listing's Seller level, simulated and never checked. */
+export function isSimulated(badge: Pick<BadgeColourOut, "headline_code">): boolean {
+  return badge.headline_code === "simulated_disclosure";
+}
+
 /** True when the badge comes from a listing-service that publishes 051 disclosure levels. */
 export function hasDisclosureLevel(badge: BadgeSummary): boolean {
   return badge.seller_level !== undefined;
@@ -31,6 +36,10 @@ export function useBadgeHeadlines() {
       return form === "short" || !t.has(legacy) ? t("seller") : t(legacy);
     }
     const prefix = form === "short" ? "short_" : "";
+    if (isSimulated(badge)) {
+      if (badge.seller_level === null) return t(`disclosure.${prefix}simulated_none`);
+      return t(`disclosure.${prefix}simulated_level`, { level: badge.seller_level });
+    }
     if (badge.colour === "red") return t(`disclosure.${prefix}conflict`);
     if (badge.seller_level === null) return t(`disclosure.${prefix}no_basics`);
     return t(`disclosure.${prefix}level`, { level: badge.seller_level });
@@ -38,7 +47,7 @@ export function useBadgeHeadlines() {
 
   /** What a screen reader hears for the shield: the dash is never read as a bare symbol. */
   function sellerSpoken(badge: BadgeSummary): string {
-    if (badge.seller_level === null && badge.colour !== "red") return t("disclosure.no_basics_spoken");
+    if (badge.seller_level === null && badge.colour !== "red" && !isSimulated(badge)) return t("disclosure.no_basics_spoken");
     return seller(badge, "full");
   }
 
@@ -82,6 +91,7 @@ export function useBadgeTip(): (badge: BadgeColourOut | undefined) => string[] {
   const t = useTranslations();
 
   function sellerItems(badge: BadgeColourOut): string[] {
+    if (isSimulated(badge)) return [t("badges.tip.simulated", { level: badge.seller_level ?? "—" })];
     const earned =
       badge.completed_groups?.map((group) => t(`badges.tip.groups.${group}`)) ??
       (badge.seller_level ? [t("badges.tip.level", { level: badge.seller_level })] : []);

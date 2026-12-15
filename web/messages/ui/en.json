@@ -368,7 +368,12 @@
       "short_no_basics": "Seller —",
       "short_conflict": "Seller: conflict",
       "groups_done": "Completed: {groups}.",
-      "groups_none": "No group completed yet."
+      "groups_none": "No group completed yet.",
+      "simulated_level": "Simulated seller disclosure {level} of 3 (demo listing)",
+      "simulated_none": "Simulated seller disclosure — (demo listing)",
+      "short_simulated_level": "Seller {level} · demo",
+      "short_simulated_none": "Seller — · demo",
+      "groups_simulated": "Simulated for this demo, not checked: {groups}."
     },
     "groups": {
       "basics": "Licence and odometer photo",
@@ -377,7 +382,8 @@
     },
     "group_state": {
       "earned": "Done",
-      "missing": "Not yet"
+      "missing": "Not yet",
+      "simulated": "Simulated, not checked"
     },
     "car_headlines": {
       "no_history": "Too little evidence to judge",
@@ -420,7 +426,8 @@
       "earlier_note": "Verified before the current seller owned the car.",
       "earlier_event": "{date}: <event></event>",
       "inspection": "These checks do not replace an independent inspection before you buy.",
-      "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim."
+      "not_checked": "Not checked: document authenticity, annual-test defects, and accidents repaired without an insurance claim.",
+      "simulated": "Demo listing: this seller level is simulated for the presentation. No documents were checked."
     },
     "findings": {
       "seller": {
@@ -432,7 +439,8 @@
         "service_earned": "Routine service documented in this ownership within 24 months",
         "service_not_earned": "Recent routine service in this ownership is unverified",
         "claims_earned": "Claims evidence meets the coverage threshold",
-        "claims_not_earned": "Claims coverage is insufficient"
+        "claims_not_earned": "Claims coverage is insufficient",
+        "simulated_disclosure": "Simulated level for a demo listing; no documents were checked"
       },
       "car": {
         "mileage_rollback": "Later mileage reading is lower",
@@ -494,7 +502,8 @@
         "service_recall_open": "Open service campaign",
         "inspection_expired": "No current inspection",
         "station_not_licensed": "Station licence unverified"
-      }
+      },
+      "simulated": "Simulated level {level}"
     }
   },
   "document_types": {

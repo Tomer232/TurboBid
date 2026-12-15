@@ -24,6 +24,8 @@ RULES: dict[str, str] = {
     "seller.service_not_earned": DISCLOSURE,
     "seller.claims_earned": DISCLOSURE,
     "seller.claims_not_earned": DISCLOSURE,
+    # Spec 064: a presentation demo listing's simulated level, never a checked document.
+    "seller.simulated_disclosure": DISCLOSURE,
     "car.mileage_rollback": RED,
     "car.total_loss_or_theft": RED,
     "car.serious_structural_damage": RED,
