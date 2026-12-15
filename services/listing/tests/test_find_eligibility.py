@@ -37,7 +37,7 @@ def eligible(db, clock, inventory):
             constraints=FindConstraints(**constraints),
             sports=sports,
         )
-        rows = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
+        rows = find.eligible_candidates(db, search, clock(), STALE_DAYS).prefix
         return {names[str(row.id)] for row in rows}
 
     return _eligible

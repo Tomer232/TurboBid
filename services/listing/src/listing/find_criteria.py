@@ -18,7 +18,7 @@ from tb_common.find_catalog import COMPUTED_SIGNALS
 from tb_common.vehicle_catalog import CatalogField, vehicle_catalog
 from tb_common.vehicle_questions import UNIT_LABELS
 
-from listing import find_registry
+from listing import find_registry, find_sort
 from listing.email_text import BABEL_LOCALES, format_price
 from listing.listing_card import badge_name, ui_label
 from listing.schemas import (
@@ -28,6 +28,7 @@ from listing.schemas import (
     FindCriterion,
     FindFilters,
     FindPreferences,
+    FindSort,
 )
 from listing.sports_cars import SportsRequest
 
@@ -55,6 +56,7 @@ WORDS: dict[str, dict[str, str]] = {
         "trims": "trim {items}",
         "excluding": "excluding {items}",
         "sports": "sports car",
+        "family": "family car",
         "hot_hatch": "hot hatch",
         "exclude_sports": "no sports cars",
         "preferably": "preferably {condition}",
@@ -87,6 +89,7 @@ WORDS: dict[str, dict[str, str]] = {
         "trims": "רמת גימור {items}",
         "excluding": "בלי {items}",
         "sports": "רכב ספורט",
+        "family": "רכב משפחתי",
         "hot_hatch": "הוט האץ׳",
         "exclude_sports": "בלי רכבי ספורט",
         "preferably": "עדיף {condition}",
@@ -142,15 +145,22 @@ class Criterion:
 @dataclass(frozen=True)
 class Search:
     """Every condition of one request. `sports` comes from the visitor's own words or the
-    filter model's `category`; both name the same reviewed rules."""
+    filter model's `category`; both name the same reviewed rules. `family` is the family car
+    condition (065Q) and `sort` the order every match is shown in (065P)."""
 
     filters: FindFilters
     constraints: FindConstraints = field(default_factory=FindConstraints)
     preferences: FindPreferences = field(default_factory=FindPreferences)
     sports: SportsRequest | None = None
+    family: bool = False
+    sort: FindSort = find_sort.RELEVANCE
 
     def without(self, key: str) -> Search:
         """The same search with one condition removed."""
+        if key == SORT:
+            return replace(self, sort=find_sort.RELEVANCE)
+        if key == FAMILY:
+            return replace(self, family=False)
         if key.startswith((REQUIRED_GROUP, PREFERRED_GROUP, SIGNAL)):
             return self._without_catalog(key)
         if key == "category":
@@ -270,6 +280,10 @@ def value_label(language: str, name: str, value: Any) -> str:
     return labels[name]()
 
 
+# 065P: the family condition and the order are removable criteria, so the chip text that
+# rebuilds a request after another chip is removed keeps them both.
+FAMILY = "family"
+SORT = "sort"
 # 063C: catalog conditions have their own keys, distinct from every native filter key and
 # independent of the words: the group's stable id or the signal's id.
 REQUIRED_GROUP = "catalog:"
@@ -355,11 +369,13 @@ def catalog_criteria(search: Search, language: str) -> tuple[list[Criterion], li
 
 
 def criteria_of(search: Search, language: str) -> list[Criterion]:
-    """Every condition, in the order a person would say it: the category, F-1's filters in
-    F-1's order, the further constraints, then the preferences."""
+    """Every condition, in the order a person would say it: the category or the family car,
+    F-1's filters in F-1's order, the further constraints, the preferences, then the order."""
     criteria = []
     if search.sports is not None:
         criteria.append(Criterion("category", value_label(language, "category", search.sports)))
+    if search.family:
+        criteria.append(Criterion(FAMILY, _words(language, "family")))
     for part in (search.filters, search.constraints):
         criteria += [
             Criterion(name, value_label(language, name, value))
@@ -375,7 +391,10 @@ def criteria_of(search: Search, language: str) -> list[Criterion]:
         )
         for name, value in _set_values(search.preferences)
     ]
-    return criteria + preferred
+    criteria += preferred
+    if search.sort != find_sort.RELEVANCE:
+        criteria.append(Criterion(SORT, find_sort.label(language, search.sort)))
+    return criteria
 
 
 def additional_criteria(search: Search, language: str) -> list[FindCriterion]:

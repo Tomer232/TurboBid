@@ -2057,6 +2057,17 @@ class FindResultOut(BaseModel):
 
 
 FindIntent = Literal["find", "sell"]
+# 065P: an explicit order; `relevance` is the default order.
+FindSort = Literal[
+    "relevance",
+    "price_asc",
+    "price_desc",
+    "year_desc",
+    "year_asc",
+    "mileage_asc",
+    "mileage_desc",
+    "documentation_desc",
+]
 
 WatchRefusal = Literal["ambiguous", "unsupported", "unknown_make", "contradictory", "empty"]
 WholeShekels = Annotated[int, Field(ge=1, description="Whole NIS, inclusive")]
@@ -2166,6 +2177,20 @@ class FindOut(BaseModel):
         description="056I: always set for `purpose=watch`; on a search, set only when the "
         "search can become a watch as it stands (`status` is `ready`)",
     )
+    sort: FindSort = Field(
+        default="relevance",
+        description="065P: the order applied to every match before `results` and `more` "
+        "were cut from it",
+    )
+    total_matches: int = Field(
+        default=0,
+        ge=0,
+        description="065P: every live listing meeting the request's hard conditions, counted "
+        "before the display limits; `results` and `more` are its first ones in `sort` order",
+    )
+    family: bool = Field(
+        default=False, description="065P, 065Q: whether the family car condition was applied"
+    )
 
     @model_serializer(mode="wrap")
     def _omit_empty_guidance(self, handler: SerializerFunctionWrapHandler):
@@ -2207,6 +2232,8 @@ class FindFiltersResult(BaseModel):
     preferences: FindPreferences = Field(default_factory=FindPreferences)
     unsupported: list[UnsupportedRequest] = Field(default_factory=list)
     ambiguity: Ambiguity | None = None
+    # 065P: absent from an agent-service that predates it.
+    sort: FindSort | None = None
 
 
 class CardRankRequest(BaseModel):

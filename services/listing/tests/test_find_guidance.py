@@ -20,7 +20,7 @@ import pytest
 from find_testkit import FakeFindAgent, inventory, live_car
 from listing.agent_client import AgentClient
 from listing.find_criteria import Criterion, Search, request_text
-from listing.find_guidance import relaxable_keys
+from listing.find_guidance import NOTICES, relaxable_keys
 from listing.models import Dataset, FindRequest
 from listing.schemas import FindConstraints, FindFilters
 from sqlalchemy import select
@@ -293,20 +293,15 @@ def test_each_ambiguity_offers_its_readings(client, agent, inventory, ambiguity,
 
 
 REQUIRED_FAMILY = [{"topic": "family", "required": True}]
-# Every car of the inventory under ₪80,000 with a known count of at least 5 seats.
-FAMILY_UNDER_80K = {
-    "yaris",
-    "mazda3",
-    "mazda2",
-    "peugeot_2008",
-    "peugeot_208",
-    "niro_ev",
-    "niro_phev",
-    "sportage",
-    "xc60",
-    "polo",
-    "xv",
-}
+
+
+@pytest.fixture
+def family_catalog(db) -> None:
+    db.add(Dataset(name="model_specs", resource_id="made-up", data_date=date.today()))
+    db.commit()
+
+
+FAMILY_UNDER_80K = {"mazda3", "peugeot_2008", "niro_ev", "niro_phev", "sportage", "xc60", "xv"}
 
 
 @pytest.mark.parametrize(
@@ -314,7 +309,7 @@ FAMILY_UNDER_80K = {
     [("en", "A family car under 80K"), ("he", "משפחתית בפחות מ־80 אלף שקל")],
 )
 def test_a_family_car_is_searched_as_at_least_five_seats(
-    client, db, engine, add_vehicle, agent, inventory, language, text
+    family_catalog, client, db, engine, add_vehicle, agent, inventory, language, text
 ):
     """048 B072, S2: no question; at least 5 seats joins the budget, so the 7-seat Sportage
     is found and a cheap 4-seat car is not. 065Q: no notice repeats the five-seat reading."""
@@ -327,15 +322,16 @@ def test_a_family_car_is_searched_as_at_least_five_seats(
     assert "clarification" not in body and "alternatives" not in body
     assert body["filters"] == {"max_price": 79_999, "min_seats": 5}
     names = names_of(body, inventory)
+    assert body["total_matches"] == len(FAMILY_UNDER_80K)
     assert "sportage" in names and len(names) == 5 and set(names) <= FAMILY_UNDER_80K
     assert four_seats not in {result["listing"]["id"] for result in body["results"]}
-    assert "notices" not in body
+    assert body["notices"] == [NOTICES[language]["auction_price"]]
     (stored,) = db.scalars(select(FindRequest)).all()
     assert stored.filters == {"max_price": 79_999, "min_seats": 5}
 
 
 @pytest.mark.parametrize(("language", "text"), [("en", "family car"), ("he", "רכב משפחתי")])
-def test_family_alone_needs_no_question(client, agent, inventory, language, text):
+def test_family_alone_needs_no_question(family_catalog, client, agent, inventory, language, text):
     """048 B072: the family word alone is a search for at least 5 seats, with no notice
     about how it was read (065Q Q3)."""
     interpret(agent, language, unsupported=REQUIRED_FAMILY)
@@ -360,11 +356,11 @@ def test_an_empty_family_search_has_no_seat_notice(client, agent, inventory):
     ("reading", "filters", "found"),
     [
         ({"filters": {"min_seats": 7}}, {"min_seats": 7}, {"sportage"}),
-        ({"constraints": {"max_seats": 2}}, {}, {"mx5"}),
+        ({"constraints": {"max_seats": 2}}, {}, set()),
     ],
 )
 def test_a_stated_seat_count_replaces_the_family_reading(
-    client, agent, inventory, reading, filters, found
+    family_catalog, client, agent, inventory, reading, filters, found
 ):
     """048 B072: "a family car with 7 seats" keeps the visitor's own number, with no family
     notice; a seat maximum counts as a stated seat count too."""
@@ -453,7 +449,7 @@ def test_family_with_another_unsupported_requirement_asks_only_about_the_other(
     clarification = body["clarification"]
     assert clarification["question"] == "No listing evidence measures reliability."
     texts = [normalize_spaces(choice["text"]) for choice in clarification["choices"]]
-    assert texts == ["up to ₪79,999, at least 5 seats"]
+    assert texts == ["family car, up to ₪79,999, at least 5 seats"]
 
 
 def test_reliability_and_safety_are_explained_in_hebrew(client, agent, inventory):
@@ -577,7 +573,17 @@ def test_selling_carries_no_question_alternative_or_notice(client, agent, invent
     agent.intent = "sell"
     body = find_cars(client, "אני רוצה למכור את הרכב שלי")
     assert body["intent"] == "sell" and body["results"] == []
-    assert set(body) == {"intent", "filters", "language", "ranking", "results", "more"}
+    assert set(body) == {
+        "intent",
+        "filters",
+        "language",
+        "ranking",
+        "results",
+        "more",
+        "sort",
+        "family",
+        "total_matches",
+    }
     assert body["more"] == []  # spec 058 AC-2
 
 

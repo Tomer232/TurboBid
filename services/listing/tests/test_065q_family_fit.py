@@ -84,11 +84,11 @@ def test_contrary_catalog_evidence_rules_a_car_out(row):
         ),
     ],
 )
-def test_sparse_evidence_keeps_the_car_without_credit(row):
-    """Sparse data never excludes a car, and an unknown value is never guessed."""
+def test_unverified_body_cannot_establish_family_eligibility(row):
+    """Q1: missing or unverified body data cannot establish suitability."""
     fit = family_fit(row)
 
-    assert fit is not None and fit.evidence[0] == 0
+    assert fit is not None and not fit.suitable and fit.evidence[0] == 0
 
 
 def test_five_seats_alone_earn_only_the_seating_point():
@@ -115,8 +115,7 @@ def test_a_hatchback_body_alone_is_no_family_evidence():
     ],
 )
 def test_only_a_family_body_makes_a_car_suitable(row, suitable):
-    """Q1, Q2: the suitable tier comes first in every order, cheapest included, so a cheap
-    city mini can never lead a family search on price or badges."""
+    """Q1, Q2: only verified family bodies qualify before price or badges are compared."""
     assert family_fit(row).suitable is suitable
 
 

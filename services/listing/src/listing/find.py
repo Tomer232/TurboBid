@@ -2,8 +2,8 @@
 
 agent-service turns the visitor's words into the F-1 filters and, since spec 050.2, the
 further constraints, preferences, unsupported wishes and ambiguity; this service applies
-every hard condition before the 200 cap, ranks what is left (preferences first, then card
-similarity blended with the trust rank), and explains each result from the listing's own
+every hard condition and requested order before the 200 cap, breaks ties with badges and
+request-specific evidence, and explains each result from the listing's own
 facts. The model never sees a listing, never writes SQL and writes no word the visitor reads.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -23,7 +24,7 @@ from tb_common.errors import ProblemError
 from tb_common.openapi import errors
 from tb_common.vehicle_catalog import vehicle_catalog
 
-from listing import find_registry, publication
+from listing import find_registry, find_sort, publication
 from listing.agent_client import AgentClient, AgentUnavailable
 from listing.auth import optional_user
 from listing.catalog_evidence import (
@@ -35,7 +36,7 @@ from listing.catalog_evidence import (
 from listing.clock import Clock, ClockFn
 from listing.db import run_with_session
 from listing.find_criteria import Search, additional_criteria
-from listing.find_family import read_family_request
+from listing.find_family import FAMILY_CATALOG_KEYS, FamilyFit, family_fit, read_family_request
 from listing.find_guidance import (
     MAX_ALTERNATIVES,
     alternative,
@@ -53,7 +54,6 @@ from listing.guest_quota import (
 )
 from listing.listing_evidence import badges_of
 from listing.listing_filters import (
-    badge_matches,
     catalog_conditions,
     constraint_conditions,
     current_price,
@@ -67,6 +67,7 @@ from listing.models import (
     FindRanking,
     FindRequest,
     FindStatus,
+    Gearbox,
     Listing,
     ListingStatus,
     Publication,
@@ -83,6 +84,7 @@ from listing.schemas import (
     FindPreferences,
     FindPurpose,
     FindResultOut,
+    FindSort,
     FindWatch,
     UnsupportedRequest,
 )
@@ -95,12 +97,14 @@ from listing.sports_cars import (
     sports_request_of,
     sporty_model,
 )
+from listing.trust_rank import badge_strength, documentation_strength
 
 router = APIRouter(tags=["find"])
 
 log = logging.getLogger("listing.find")
 
 MAX_CANDIDATES = 200  # FB-3: spec 004's limit for card ranking
+CANDIDATE_BATCH_SIZE = 500
 MAX_RESULTS = 5
 RRF_CONSTANT = 60  # FB-5: as spec 004's R-4
 FIND_RETRY_AFTER_SECONDS = 10
@@ -163,85 +167,125 @@ def open_find_request(
 
 @dataclass(frozen=True)
 class Candidate:
-    """One eligible listing before ranking. `preference` counts every preference and
-    signal it meets; `power` is its known horsepower when performance was asked for, else
-    0, and orders cars with equal preferences (063C). `lower_priced` says it earned the
-    affordability point (065F)."""
+    """One eligible listing before ranking. `badges` is the badge part of its trust rank
+    (C-16) and `documentation` the rest. `preference` counts every preference and signal it
+    meets, `lower_priced` says it earned the affordability point (065F), and `evidence` is
+    the request's own evidence that orders cars meeting as many: sports evidence and family
+    evidence (065P, 065Q)."""
 
     id: uuid.UUID
     ends_at: datetime | None
-    car: dict[str, Any]
     preference: int
     price: int = 0
-    power: int = 0
-    red: bool = False
+    year: int | None = None
+    mileage: int | None = None
+    badges: int = 0
+    documentation: int = 0
+    evidence: tuple[int, ...] = ()
     revision: int | None = None
     lower_priced: bool = False
 
 
 def catalog_snapshot_for(db: Session, search: Search, stale_days: int) -> CatalogSnapshot | None:
-    """The catalog load, read only when the search uses catalog evidence, the performance
-    signal's horsepower included (063C)."""
-    needed = search.uses_catalog or wants_performance(search)
+    """The catalog load, read only when the search uses catalog evidence: the performance
+    signal's or a sports search's horsepower (063C, 065P) and the family evidence (065Q)."""
+    needed = search.uses_catalog or wants_power(search) or search.family
     return catalog_snapshot(db, stale_days) if needed else None
 
 
-def candidates_in_trust_order(
-    db: Session, search: Search, now: datetime, stale_days: int
-) -> list[Candidate]:
-    """Live listings meeting every hard condition, catalog groups included: the most
-    preferences met first, then, with performance asked for, the higher known horsepower,
-    then best trust rank. An auction whose time has run out is left out even before the
-    close job marks it closed. The sports rules and the computed signals run in Python, so
-    with a sports condition, performance or affordability every eligible row is read and
-    checked before the cap, which never pads or reorders the candidates by anything else.
-    The read transaction ends here, so none is open during the card call."""
+@dataclass(frozen=True)
+class Matches:
+    prefix: list[Candidate]
+    total: int
+
+
+def eligible_candidates(db: Session, search: Search, now: datetime, stale_days: int) -> Matches:
+    """Count every eligible listing and select the requested prefix across all live cars
+    (065P). An auction whose time has run out is left out even before the close job marks
+    it closed. The sports rules, the family evidence and the computed signals run in Python
+    on every eligible row, so the order is decided over the whole inventory before any
+    display limit. The query reads a few compact columns, the car only when the sports
+    rules need it. The preliminary session closes before the card call."""
     published = publication.mode(db) == "live"
     snapshot = catalog_snapshot_for(db, search, stale_days)
     preference = preference_score(search.preferences, published, snapshot).label("preference")
-    extra = []
+    rank = Publication.rank_key if published else Listing.rank_key
+    columns = [
+        Listing.id,
+        Listing.ends_at,
+        Listing.car_year,
+        Listing.mileage,
+        preference,
+        current_price.label("price"),
+        rank.label("rank_key"),
+    ]
     if published:
-        red = or_(badge_matches("seller", "red", True), badge_matches("car", "red", True))
-        extra = [red.label("red"), Publication.revision]
-    if wants_performance(search) and snapshot is not None:
+        columns.append(Publication.revision)
+    if needs_car(search):
+        columns.append(Listing.car)
+    if wants_power(search) and snapshot is not None:
         # The catalog's current horsepower, never the listing's saved copy (063A freshness).
-        extra.append(catalog_value_subquery(HORSEPOWER, snapshot).label("power"))
+        columns.append(catalog_value_subquery(HORSEPOWER, snapshot).label("power"))
     query = (
         listings_with_sellers(ListingStatus.live.value, search.filters, published)
-        .with_only_columns(
-            Listing.id,
-            Listing.ends_at,
-            Listing.car,
-            preference,
-            current_price.label("price"),
-            *extra,
-        )
+        .with_only_columns(*columns)
         .where(*constraint_conditions(search.constraints))
         .where(*catalog_conditions(search.constraints, snapshot))
         .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
-        .order_by(preference.desc(), *rank_order(published))
+        .order_by(*rank_order(published))
     )
-    computed = wants_performance(search) or wants_affordability(search)
-    if not has_sports_condition(search) and not computed:
-        rows = db.execute(query.limit(MAX_CANDIDATES)).all()
-    else:
-        rows = [row for row in db.execute(query).all() if meets_sports_condition(row.car, search)]
-    db.commit()
-    candidates = [candidate_of(row, search) for row in rows]
+    candidates: list[Candidate] = []
+    total = 0
+    key = order_key(search.sort)
+    # Bound the catalog lookup and release car JSON after each batch.
+    for batch in db.execute(query.execution_options(yield_per=CANDIDATE_BATCH_SIZE)).partitions():
+        rows = [row for row in batch if meets_sports_condition(row, search)]
+        fits = family_fits(db, [row.id for row in rows], snapshot) if search.family else {}
+        eligible = [
+            candidate_of(row, search, published, fits.get(row.id))
+            for row in rows
+            if not search.family or row.id in fits
+        ]
+        total += len(eligible)
+        candidates.extend(eligible)
+        # A row outside the best 200 so far cannot enter the final prefix. The
+        # affordability signal alone needs the full distribution before scoring.
+        if not wants_affordability(search):
+            candidates.sort(key=key)
+            del candidates[MAX_CANDIDATES:]
     if wants_affordability(search):
         candidates = with_affordability(candidates)
-    if computed:
-        # Stable: equal preferences and power keep the trust order the query gave.
-        candidates.sort(key=lambda candidate: (-candidate.preference, -candidate.power))
-    return candidates[:MAX_CANDIDATES]
+        candidates.sort(key=key)
+    return Matches(candidates[:MAX_CANDIDATES], total)
+
+
+def family_fits(
+    db: Session, listing_ids: list[uuid.UUID], snapshot: CatalogSnapshot | None
+) -> dict[uuid.UUID, FamilyFit]:
+    """065Q: the listings the catalog shows to be family cars, with that evidence. A family
+    search always has a snapshot, so this only guards the type."""
+    if snapshot is None or not listing_ids:
+        return {}
+    evidence = catalog_evidence_for_listings(db, listing_ids, snapshot, FAMILY_CATALOG_KEYS)
+    fits = {listing_id: family_fit(found) for listing_id, found in evidence.items()}
+    return {listing_id: fit for listing_id, fit in fits.items() if fit is not None and fit.suitable}
 
 
 def wants_performance(search: Search) -> bool:
     return "performance" in search.signals
 
 
+def wants_power(search: Search) -> bool:
+    """Known horsepower is evidence for a performance wish and for a sports search."""
+    return wants_performance(search) or search.sports is not None
+
+
 def wants_affordability(search: Search) -> bool:
     return "affordability" in search.signals
+
+
+def needs_car(search: Search) -> bool:
+    return has_sports_condition(search) or wants_performance(search)
 
 
 def with_affordability(candidates: list[Candidate]) -> list[Candidate]:
@@ -260,32 +304,84 @@ def with_affordability(candidates: list[Candidate]) -> list[Candidate]:
     ]
 
 
-def candidate_of(row: Any, search: Search) -> Candidate:
-    """A row with its performance point and power when performance was asked for: a
-    reviewed performance variant (048 sports rules) earns the point, and known horsepower
-    is only a tie-break proxy."""
-    preference, power = row.preference, 0
+def candidate_of(row: Any, search: Search, published: bool, fit: FamilyFit | None) -> Candidate:
+    """A row with its badge strength and the request's own evidence. With performance
+    asked for, a reviewed performance variant (048 sports rules) earns a preference point."""
+    preference = row.preference
     if wants_performance(search):
         preference += sporty_model(row.car, SportsRequest.sports) is not None
-        power = getattr(row, "power", None) or 0
+    rank_key = row.rank_key if row.rank_key is not None else -1
     return Candidate(
         id=row.id,
         ends_at=row.ends_at,
-        car=row.car,
         preference=preference,
         price=row.price,
-        power=power,
-        red=bool(getattr(row, "red", False)),
+        year=row.car_year,
+        mileage=row.mileage,
+        badges=badge_strength(rank_key, published),
+        documentation=documentation_strength(rank_key, published) if rank_key >= 0 else -1,
+        evidence=sports_evidence(row, search) + (fit.evidence if fit is not None else ()),
         revision=getattr(row, "revision", None),
     )
+
+
+def sports_evidence(row: Any, search: Search) -> tuple[int, ...]:
+    """065P: what makes one fun car better than another: a verified sports model, a
+    manual gearbox, then known horsepower. Price and colour are never evidence. A manual
+    gearbox only ranks; it excludes nothing unless it was required."""
+    if not wants_power(search):
+        return ()
+    car = row.car
+    verified = sporty_model(car, SportsRequest.sports) is not None
+    manual = (car.get("specs") or {}).get("gearbox") == Gearbox.manual.value
+    return (int(verified), int(manual), getattr(row, "power", None) or 0)
+
+
+def order_key(sort: FindSort) -> Callable[[Candidate], tuple[Any, ...]]:
+    """065P: compare requested values across all eligible cars before breaking ties."""
+    if sort == find_sort.RELEVANCE:
+        return relevance_key
+    return lambda candidate: (sort_value(candidate, sort), *relevance_key(candidate))
+
+
+def relevance_key(candidate: Candidate) -> tuple[int, ...]:
+    return (
+        -candidate.badges,
+        -candidate.preference,
+        *(-value for value in candidate.evidence),
+    )
+
+
+def sort_value(candidate: Candidate, sort: FindSort) -> tuple[bool, int]:
+    """The requested value, smaller first, with unknown last. A price of zero is known."""
+    field, direction = SORT_FIELDS[sort]
+    value = getattr(candidate, field)
+    if value is None:
+        return True, 0
+    return False, value * direction
+
+
+# 065P: each explicit order's candidate field and direction (1 ascending, -1 descending).
+SORT_FIELDS: dict[str, tuple[str, int]] = {
+    "price_asc": ("price", 1),
+    "price_desc": ("price", -1),
+    "year_desc": ("year", -1),
+    "year_asc": ("year", 1),
+    "mileage_asc": ("mileage", 1),
+    "mileage_desc": ("mileage", -1),
+    "documentation_desc": ("documentation", -1),
+}
 
 
 def has_sports_condition(search: Search) -> bool:
     return search.sports is not None or search.constraints.exclude_category is not None
 
 
-def meets_sports_condition(car: dict[str, Any], search: Search) -> bool:
+def meets_sports_condition(row: Any, search: Search) -> bool:
     """048 S2, B038: "no sports cars" needs a known model that no sports rule names."""
+    if not has_sports_condition(search):
+        return True
+    car = row.car
     if search.sports is not None and sporty_model(car, search.sports) is None:
         return False
     if search.constraints.exclude_category is not None:
@@ -308,35 +404,35 @@ def blend(candidates: list[Any], card_order: list[uuid.UUID]) -> list[uuid.UUID]
         return fused
 
     scored = [(score(trust_rank, row.id), row) for trust_rank, row in enumerate(candidates, 1)]
-    scored.sort(key=lambda scored_row: (-scored_row[0], scored_row[1].ends_at, scored_row[1].id))
+    scored.sort(key=lambda item: (-item[0], item[1].ends_at is None, item[1].ends_at, item[1].id))
     return [row.id for _score, row in scored]
 
 
 def rank_candidates(
     agent: AgentClient, query: str, candidates: list[Candidate]
 ) -> tuple[list[uuid.UUID], FindRanking]:
-    """FB-4, FB-8: the trust-rank order alone when there is no query or card ranking fails.
-    Either way a car meeting more preferences stays ahead (048 S4)."""
-    trust_order = [row.id for row in candidates]
-    if not candidates or not query.strip():
-        return trust_order, FindRanking.trust_only
+    """FB-4, FB-8: similarity breaks remaining relevance ties. Fall back to the
+    candidates’ own order when the card call fails."""
+    own_order = [row.id for row in candidates]
+    if not candidates:
+        return own_order, FindRanking.trust_only
     try:
         revisions = {row.id: row.revision for row in candidates if row.revision}
         if revisions:
-            card_order = agent.rank_listing_cards(query, trust_order, revisions=revisions)
+            card_order = agent.rank_listing_cards(query, own_order, revisions=revisions)
             if not card_order:
-                return trust_order, FindRanking.trust_only
+                return own_order, FindRanking.trust_only
         else:
-            card_order = agent.rank_listing_cards(query, trust_order)
+            card_order = agent.rank_listing_cards(query, own_order)
     except AgentUnavailable:
         log.warning("card ranking failed, trust rank only")
-        return trust_order, FindRanking.trust_only
-    return by_preference(blend(candidates, card_order), candidates), FindRanking.blended
+        return own_order, FindRanking.trust_only
+    return by_relevance(blend(candidates, card_order), candidates), FindRanking.blended
 
 
-def by_preference(ordered_ids: list[uuid.UUID], candidates: list[Candidate]) -> list[uuid.UUID]:
-    """The blend reordered, stably, by preferences met, then red badges, then power."""
-    priority = {row.id: (-row.preference, row.red, -row.power) for row in candidates}
+def by_relevance(ordered_ids: list[uuid.UUID], candidates: list[Candidate]) -> list[uuid.UUID]:
+    """The blend reordered, stably, by badges, preferences met and the request's evidence."""
+    priority = {row.id: relevance_key(row) for row in candidates}
     return sorted(ordered_ids, key=priority.__getitem__)
 
 
@@ -353,8 +449,10 @@ def results(
     lower_priced: frozenset[uuid.UUID] = frozenset(),
 ) -> list[FindResultOut]:
     """The browse card of each listing, in the given order, with its "why" line. Every
-    hard condition is checked again against the listing as it is now. `lower_priced` are
-    the cars that earned the affordability point (065F)."""
+    hard condition, the family evidence included, is checked again against the listing as
+    it is now. `lower_priced` are the cars that earned the affordability point (065F)."""
+    if not listing_ids:
+        return []
     snapshot = catalog_snapshot_for(db, search, stale_days)
     query = (
         listings_with_sellers(
@@ -367,17 +465,19 @@ def results(
         .with_for_update(read=True, of=Listing)
     )
     rows = db.execute(query).all()
+    fits = family_fits(db, listing_ids, snapshot) if search.family else {}
     by_id = {
         listing.id: (listing, seller, seats)
         for listing, seller, seats in rows
-        if not has_sports_condition(search) or meets_sports_condition(listing.car, search)
+        if meets_sports_condition(listing, search) and (not search.family or listing.id in fits)
     }
     ordered = [by_id[listing_id] for listing_id in listing_ids if listing_id in by_id]
     cards = public_cards(db, [(listing, seller) for listing, seller, _seats in ordered], now)
     badges = badges_of(db, listing_ids)
+    keys = catalog_keys(search)
     evidence = (
-        catalog_evidence_for_listings(db, by_id, snapshot, catalog_keys(search))
-        if snapshot is not None and by_id
+        catalog_evidence_for_listings(db, by_id, snapshot, keys)
+        if snapshot is not None and by_id and keys
         else {}
     )
     return [
@@ -388,12 +488,15 @@ def results(
                 search.filters,
                 ListingFacts(
                     car=listing.car,
-                    price=listing.current_price or listing.starting_price,
+                    price=listing.current_price
+                    if listing.current_price is not None
+                    else listing.starting_price,
                     seats=seats,
                     badges=badges[listing.id],
                     mileage=listing.mileage,
                     catalog=evidence.get(listing.id, {}),
                     lower_priced=listing.id in lower_priced,
+                    family=fits.get(listing.id),
                 ),
                 search.sports,
                 search.constraints,
@@ -472,17 +575,19 @@ def read_city_car(wanted: FindFiltersResult) -> FindFiltersResult:
 
 def prepared_search(
     text: str, wanted: FindFiltersResult, sports: SportsRequest | None
-) -> tuple[FindFiltersResult, Search, bool]:
-    """The request after the local rules, as a search, and whether family intent applies."""
+) -> tuple[FindFiltersResult, Search]:
+    """The request after the local rules, as a search."""
     if sports is not None and not names_body_type(text):
         wanted = without_guessed_body_type(wanted)
     wanted, family = read_family_request(read_city_car(wanted))
-    return wanted, search_of(wanted, sports), family
+    return wanted, search_of(wanted, sports, family)
 
 
-def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
+def search_of(
+    wanted: FindFiltersResult, sports_in_words: SportsRequest | None, family: bool
+) -> Search:
     """The visitor's own sports words win; otherwise the filter model's category, which
-    names the same reviewed rules."""
+    names the same reviewed rules. No order asked for is the default order."""
     category = wanted.constraints.category
     sports = sports_in_words or (SportsRequest(category) if category else None)
     return Search(
@@ -490,6 +595,8 @@ def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) 
         constraints=wanted.constraints,
         preferences=wanted.preferences,
         sports=sports,
+        family=family,
+        sort=wanted.sort or find_sort.RELEVANCE,
     )
 
 
@@ -502,7 +609,7 @@ def alternatives(
     for key in relaxable_keys(search, wanted.language):
         if len(found) == MAX_ALTERNATIVES:
             break
-        if candidates_in_trust_order(db, search.without(key), now, stale_days):
+        if eligible_candidates(db, search.without(key), now, stale_days).total:
             choice = alternative(search, key, wanted.language, wanted.query)
             if choice is not None:
                 found.append(choice)
@@ -568,16 +675,17 @@ async def answer_find_request(
             filters=FindFilters(), query="", language=wanted.language, intent=SELL_INTENT
         )
         sports = None
-    wanted, search, _family = prepared_search(body.text, wanted, sports)
+    wanted, search = prepared_search(body.text, wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
     stale_days = request.app.state.settings.registry_stale_days
-    candidates = (
-        await run_with_session(request, candidates_in_trust_order, search, clock(), stale_days)
-        if searched
-        else []
-    )
-    ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, candidates)
+    # Only similarity requires a preliminary read. All other orders are decided
+    # once, in the final database step, without a card call.
+    ranked = None
+    if searched and wanted.query.strip() and search.sort == find_sort.RELEVANCE:
+        pool = await run_with_session(request, eligible_candidates, search, clock(), stale_days)
+        ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, pool.prefix)
+        ranked = Ranked(pool.prefix, ordered_ids, ranking)
     finished = await run_with_session(
         request,
         finish_search,
@@ -585,9 +693,7 @@ async def answer_find_request(
         wanted,
         search,
         searched,
-        candidates,
-        ordered_ids,
-        ranking,
+        ranked,
         clock,
         stale_days,
     )
@@ -595,7 +701,10 @@ async def answer_find_request(
         "find request",
         extra={
             "duration_ms": round((time.monotonic() - started) * 1000),
-            "candidates": len(candidates),
+            "candidates": min(finished.total, MAX_CANDIDATES),
+            "matches": finished.total,
+            "sort": search.sort,
+            "family": search.family,
             "results": len(finished.found),
             "more": len(finished.more),
             "ranking": finished.ranking.value,
@@ -625,9 +734,13 @@ async def answer_find_request(
             bool(finished.found),
             partial=finished.partial,
         )
+        + find_sort.notices(search.sort, wanted.language, finished.total)
         if searched
         else [],
         watch=eligible_watch(search, wanted) if searched else None,
+        sort=search.sort,
+        total_matches=finished.total,
+        family=search.family,
     )
 
 
@@ -641,13 +754,23 @@ def is_partial_match(
 
 
 @dataclass(frozen=True)
+class Ranked:
+    """The input and output of the optional card ranking."""
+
+    candidates: list[Candidate]
+    ordered_ids: list[uuid.UUID]
+    ranking: FindRanking
+
+
+@dataclass(frozen=True)
 class FinishedSearch:
-    """What a search shows once ranked: the best results and the rest, the alternatives
-    to an empty search, the ranking used, and whether no car shown meets every
-    preference (065F), all read from the same candidates."""
+    """What a search shows once ranked: the best results and the rest, every eligible
+    match counted (065P), the alternatives to an empty search, the ranking used, and
+    whether no car shown meets every preference (065F), all read from the same candidates."""
 
     found: list[FindResultOut]
     more: list[FindResultOut]
+    total: int
     alternatives: list[FindChoice]
     ranking: FindRanking
     partial: bool
@@ -659,23 +782,24 @@ def finish_search(
     wanted: FindFiltersResult,
     search: Search,
     searched: bool,
-    candidates: list[Candidate],
-    ordered_ids: list[uuid.UUID],
-    ranking: FindRanking,
+    ranked: Ranked | None,
     clock: ClockFn,
     stale_days: int,
 ) -> FinishedSearch:
     """After the card ranking, in one transaction: the results as they stand now, the
     alternatives when a search matched nothing, and the stored request. When the listings
-    changed since ranking, the order, the affordability reasons and the partial notice all
-    come from the refreshed candidates."""
-    if candidates and publication.mode(db) == "live":
-        fresh = candidates_in_trust_order(db, search, clock(), stale_days)
-        if fresh != candidates:
-            candidates = fresh
-            ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
+    changed since ranking, the order, the count, the affordability reasons and the partial
+    notice all come from the refreshed candidates. A card dropped by the final check (a
+    listing that closed or changed in between) is not counted either."""
+    fresh = eligible_candidates(db, search, clock(), stale_days) if searched else Matches([], 0)
+    candidates, total = fresh.prefix, fresh.total
+    if ranked is not None and ranked.candidates == candidates:
+        ordered_ids, ranking = ranked.ordered_ids, ranked.ranking
+    else:
+        ordered_ids, ranking = [row.id for row in candidates], FindRanking.trust_only
     lower_priced = frozenset(row.id for row in candidates if row.lower_priced)
     matches = results(db, ordered_ids, search, wanted.language, clock(), stale_days, lower_priced)
+    total -= len(ordered_ids) - len(matches)
     found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
     offered = (
         alternatives(db, search, wanted, clock(), stale_days) if searched and not found else []
@@ -683,7 +807,7 @@ def finish_search(
     db.add(find_request)  # stored by an earlier step's session, now closed
     store_results(db, find_request, wanted, found, ranking)
     partial = is_partial_match(search, candidates, found)
-    return FinishedSearch(found, more, offered, ranking, partial)
+    return FinishedSearch(found, more, total, offered, ranking, partial)
 
 
 def store_watch_request(
@@ -700,10 +824,12 @@ def store_watch_request(
 def interpret(
     agent: AgentClient, text: str, purpose: FindPurpose
 ) -> tuple[FindFiltersResult, SportsRequest | None]:
-    """The one parse of the words: the local registry rules first, then the filter model
-    for whatever words they leave, unless the sports rules cover them all. A watch's
+    """The one parse of the words: the local order and registry rules first, then the
+    filter model for whatever words they leave, unless the sports rules cover them all. An
+    order in the words wins over one the filter model reads (065P). A watch's
     purpose goes with them, so agent-service keeps none of its words (056I)."""
-    registry = find_registry.extract(text)
+    order = find_sort.read_sort(text)
+    registry = find_registry.extract(order.remaining)
     remaining = registry.remaining
     sports = sports_request_of(remaining)
     if not remaining or (sports is not None and is_standalone_sports_request(remaining)):
@@ -721,6 +847,8 @@ def interpret(
         wanted.preferences = FindPreferences.model_validate(
             {**wanted.preferences.model_dump(), **registry.preferred}
         )
+    if order.sort is not None:
+        wanted.sort = order.sort
     return wanted, sports
 
 
@@ -744,7 +872,7 @@ def answer_watch_request(
         watch = selling_watch(wanted.language)
         wanted = FindFiltersResult(filters=FindFilters(), query="", language=wanted.language)
     else:
-        wanted, search, _family = prepared_search(text, wanted, sports)
+        wanted, search = prepared_search(text, wanted, sports)
         watch = watch_of(search, wanted, clarification(search, wanted))
     store_watch_result(db, find_request, wanted.language)
     log.info("find watch", extra={"status": watch.status, "reason": watch.reason})

@@ -15,8 +15,9 @@ never make a family car. Family evidence comes from the Ministry catalog, by cat
 
 Evidence priority, strongest first: family body, rear-door access, family seating. A car
 earns a point only for evidence the catalog states; missing, stale or conflicting values
-earn nothing and are never guessed, so sparse data ranks a car lower but never excludes
-it. Only contrary evidence excludes: a non-family body or fewer than four doors.
+earn nothing. Find requires a verified family body (`suitable`) and rejects known
+door counts below four. Missing optional door evidence is fine. Without reliable size
+or segment data this can miss suitable hatchbacks.
 
 The catalog has no wheelbase, length, width or boot volume, its height (`gova`) has an
 unverified unit, and its gross weight rating is no dimension, so none of them is used.

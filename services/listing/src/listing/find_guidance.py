@@ -361,7 +361,11 @@ def notices(
 def relaxable_keys(search: Search, language: str) -> list[str]:
     """The hard conditions one alternative may drop: never a budget, and never the only
     condition, since dropping it would search everything (048 S6)."""
-    hard = [c.key for c in criteria_of(search, language) if not c.key.startswith("prefer.")]
+    hard = [
+        c.key
+        for c in criteria_of(search, language)
+        if c.key != "sort" and not c.key.startswith("prefer.")
+    ]
     if len(hard) < 2:
         return []
     return [key for key in hard if key not in NEVER_RELAXED]

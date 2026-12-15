@@ -438,7 +438,7 @@ def test_a_search_that_cannot_be_a_watch_reads_as_before(client, agent: FakeFind
 
     assert "watch" not in body
     assert set(body) == {"intent", "filters", "language", "ranking", "results", "more",
-                         "criteria"}  # fmt: skip
+                         "criteria", "sort", "family", "total_matches"}  # fmt: skip
 
 
 def test_purpose_must_be_search_or_watch(client, agent: FakeFindAgent):
