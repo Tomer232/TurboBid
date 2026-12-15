@@ -44,6 +44,12 @@ describe("spec 049 §7: refining a search", () => {
     expect(isRefinement("a quiet family SUV with seven seats for long drives")).toBe(false);
     expect(isRefinement("12-345-678")).toBe(false);
     expect(isRefinement("   ")).toBe(false);
+    // 063C: "also", "instead", "now" and their Hebrew forms lead a refinement of any length.
+    expect(isRefinement("Also it has to have a reverse camera and automatic high beams")).toBe(true);
+    expect(isRefinement("instead of the sunroof I want a car that tows a big trailer")).toBe(true);
+    expect(isRefinement("וגם שיהיה לו מצלמה אחורית ואורות גבוהים אוטומטיים בבקשה")).toBe(true);
+    expect(isRefinement("עכשיו תעשה שהגג יהיה רק בגדר העדפה ולא חובה בכלל")).toBe(true);
+    expect(isRefinement(`also ${"very ".repeat(30)}quiet`)).toBe(false);
   });
 
   it("sends the search so far with the new words last, one line each", () => {

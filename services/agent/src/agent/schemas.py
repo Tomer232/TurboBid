@@ -17,7 +17,14 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from tb_common.vehicle_catalog import vehicle_catalog
+from tb_common.find_catalog import (
+    MAX_ALTERNATIVES,
+    MAX_GROUPS,
+    Signal,
+    check_condition,
+    group_id,
+)
+from tb_common.vehicle_catalog import CatalogError, vehicle_catalog
 
 from agent.models import ChunkKind
 
@@ -542,6 +549,44 @@ RegistryName = Annotated[StrictStr, Field(min_length=1, max_length=40, pattern="
 RegistryNameList = Annotated[list[RegistryName], Field(min_length=1, max_length=5)]
 
 
+CatalogValue = StrictBool | StrictInt | Annotated[StrictStr, Field(min_length=1, max_length=120)]
+
+
+class CatalogCondition(RequestModel):
+    """Spec 063C: one alternative of a catalog group, an allowlisted dictionary key with an
+    operation its policy allows (B `eq`, N `eq`/`min`/`max` inclusive, T `eq`/`ne`)."""
+
+    key: Annotated[StrictStr, Field(min_length=1, max_length=80)]
+    op: Literal["eq", "ne", "min", "max"]
+    value: CatalogValue | Annotated[list[CatalogValue], Field(min_length=1, max_length=8)]
+
+    @model_validator(mode="after")
+    def _allowed(self) -> CatalogCondition:
+        try:
+            check_condition(self.key, self.op, self.value)
+        except CatalogError as exc:
+            raise ValueError(exc.code) from exc
+        return self
+
+
+class CatalogGroup(RequestModel):
+    """Spec 063C: 1 to 8 alternatives; any one satisfies the group."""
+
+    any_of: Annotated[list[CatalogCondition], Field(min_length=1, max_length=MAX_ALTERNATIVES)]
+
+
+CatalogGroups = Annotated[list[CatalogGroup], Field(min_length=1, max_length=MAX_GROUPS)]
+
+
+def _distinct_groups(groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+    if groups is None:
+        return None
+    ids = [group_id(a.model_dump() for a in group.any_of) for group in groups]
+    if len(set(ids)) != len(ids):
+        raise ValueError("duplicate catalog group")
+    return groups
+
+
 class FindConstraints(RequestModel):
     """Spec 050.2: the hard conditions F-1 has no field for. Every bound is inclusive and
     in whole units (NIS, km, model year, seats, owners, horsepower); a list means "any of"
@@ -565,6 +610,14 @@ class FindConstraints(RequestModel):
     powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
     category: CarCategory | None = None
     exclude_category: Literal["sports"] | None = None
+    catalog: CatalogGroups | None = Field(
+        default=None, description="Spec 063C: catalog groups, each required (AND of ORs)"
+    )
+
+    @field_validator("catalog")
+    @classmethod
+    def _distinct_catalog(cls, groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+        return _distinct_groups(groups)
 
 
 class FindPreferences(RequestModel):
@@ -581,6 +634,24 @@ class FindPreferences(RequestModel):
     gearbox: Gearbox | None = None
     make: ShortName | None = None
     green: Annotated[list[BadgeName], Field(min_length=1)] | None = None
+    catalog: CatalogGroups | None = Field(
+        default=None, description="Spec 063C: catalog groups, one point each when met"
+    )
+    signals: Annotated[list[Signal], Field(min_length=1, max_length=6)] | None = Field(
+        default=None, description="Spec 063C: reviewed soft signals, one point each"
+    )
+
+    @field_validator("catalog")
+    @classmethod
+    def _distinct_catalog(cls, groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+        return _distinct_groups(groups)
+
+    @field_validator("signals")
+    @classmethod
+    def _distinct_signals(cls, signals: list[str] | None) -> list[str] | None:
+        if signals is not None and len(set(signals)) != len(signals):
+            raise ValueError("duplicate signal")
+        return signals
 
 
 class UnsupportedTopic(enum.StrEnum):
@@ -603,6 +674,9 @@ class UnsupportedTopic(enum.StrEnum):
     engine_size = "engine_size"
     opening_price = "opening_price"
     styling = "styling"
+    roof_detail = "roof_detail"  # 063C: panoramic or opening roof, beyond the roof flag
+    child_seats = "child_seats"  # 063C: how many child seats fit
+    contradiction = "contradiction"  # 063C: two hard conditions no car can meet together
     other = "other"
 
 
@@ -618,6 +692,10 @@ class AmbiguityKind(enum.StrEnum):
     distance_kind = "distance_kind"  # "up to 300 miles": odometer or driving range?
     price_tolerance = "price_tolerance"  # "around ₪75,000": a cap or a target?
     gearbox_conflict = "gearbox_conflict"  # "manual only, automatic only"
+    towing = "towing"  # 063C: a trailer without its loaded weight or brake type
+    vague_style = "vague_style"  # 063C: "something cool" and nothing measurable
+    roof_kind = "roof_kind"  # 063C: "opening roof": a roof window or a convertible?
+    equipment = "equipment"  # 063C: the words and the reading disagree about `key`
 
 
 class DistanceUnit(enum.StrEnum):
@@ -633,6 +711,11 @@ class Ambiguity(BaseModel):
     amount: int | None = Field(default=None, ge=0, le=99_999_999)
     unit: DistanceUnit | None = Field(default=None, description="Only for distance_kind")
     thousands: bool = Field(default=False, description="The visitor wrote k, K or אלף")
+    key: str | None = Field(
+        default=None,
+        exclude_if=lambda key: key is None,
+        description="063C: the catalog key in question, for `equipment` only",
+    )
 
 
 class DroppedFilter(BaseModel):

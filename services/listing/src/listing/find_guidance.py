@@ -10,11 +10,21 @@ condition.
 from __future__ import annotations
 
 from babel.numbers import format_decimal
+from tb_common.vehicle_catalog import vehicle_catalog
 
 from listing.email_text import BABEL_LOCALES, format_price
-from listing.find_criteria import Criterion, Search, criteria_of, request_text
+from listing.find_criteria import (
+    Criterion,
+    Search,
+    condition_label,
+    criteria_of,
+    field_name,
+    request_text,
+)
+from listing.listing_card import ui_label
 from listing.schemas import (
     Ambiguity,
+    CatalogCondition,
     FindChoice,
     FindClarification,
     FindFiltersResult,
@@ -31,12 +41,24 @@ QUESTIONS = {
         "distance_kind": "Is {distance} the distance on the odometer or the driving range?",
         "price_tolerance": "Should {price} be a firm limit or a target?",
         "gearbox_conflict": "Which gearbox do you need?",
+        "towing": "How much does the trailer weigh when loaded, and does it have its own brakes?",
+        "towing_brakes": "Does the {weight} trailer have its own brakes?",
+        "vague_style": "What would make a car right for this: a body style, specific "
+        "equipment or how it drives?",
+        "roof_kind": "Do you mean a roof window (sunroof) or a convertible?",
+        "equipment": "Should the car have {feature}, is it only a preference, or should it "
+        "not have one?",
     },
     "he": {
         "bare_number": "מה המספר {number} מגביל?",
         "distance_kind": "האם {distance} הם הקילומטראז׳ במד המרחק או טווח הנסיעה?",
         "price_tolerance": "האם {price} הוא גבול קשיח או יעד?",
         "gearbox_conflict": "איזו תיבת הילוכים צריך?",
+        "towing": "כמה שוקל הנגרר כשהוא טעון, והאם יש לו בלמים משלו?",
+        "towing_brakes": "האם לנגרר של {weight} יש בלמים משלו?",
+        "vague_style": "מה יהפוך רכב למתאים: סוג מרכב, אבזור מסוים או תחושת הנהיגה?",
+        "roof_kind": "הכוונה לחלון בגג (סאנרוף) או לרכב פתוח (קבריולט)?",
+        "equipment": "{feature}: חובה, רק העדפה, או בלי?",
     },
 }
 CHOICES = {
@@ -46,6 +68,7 @@ CHOICES = {
         "odometer": "up to {distance} on the odometer",
         "range": "driving range up to {distance}",
         "target": "preferably up to {price}",
+        "target_feature": "preferably {feature}",
         "without": "Search without it",
         "remove": "Without: {condition}",
         "automatic": "automatic",
@@ -58,6 +81,7 @@ CHOICES = {
         "odometer": "עד {distance} במד המרחק",
         "range": "טווח נסיעה של עד {distance}",
         "target": "עדיף עד {price}",
+        "target_feature": "עדיף {feature}",
         "without": "חיפוש בלי זה",
         "remove": "בלי: {condition}",
         "automatic": "אוטומטית",
@@ -99,6 +123,11 @@ EXPLANATIONS = {
         "opening_price": "Searches use the current auction price; an opening price limit is "
         "not searchable yet.",
         "styling": "Styling packages are not a searchable category. Name the trim you want.",
+        "roof_detail": "The catalog records only whether a model has a roof window. Whether "
+        "it is panoramic or opens is not recorded.",
+        "child_seats": "Seat count does not show how many child seats fit.",
+        "contradiction": "Two of the conditions cannot both be true for any car. Which one "
+        "should apply?",
         "other": "Part of the request cannot be checked against the listing evidence.",
     },
     "he": {
@@ -122,6 +151,9 @@ EXPLANATIONS = {
         "engine_size": "עדיין אי אפשר לחפש לפי נפח מנוע.",
         "opening_price": "החיפוש לפי המחיר הנוכחי במכרז; עדיין אי אפשר להגביל את מחיר הפתיחה.",
         "styling": "חבילות עיצוב אינן קטגוריה לחיפוש. איזו רמת גימור?",
+        "roof_detail": "הקטלוג מציין רק אם לדגם יש חלון בגג. אם הגג פנורמי או נפתח לא מתועד.",
+        "child_seats": "מספר המושבים לא מראה כמה מושבי בטיחות לילדים נכנסים.",
+        "contradiction": "שני תנאים בבקשה לא יכולים להתקיים יחד באף רכב. איזה מהם להחיל?",
         "other": "חלק מהבקשה אי אפשר לבדוק מול נתוני המודעות.",
     },
 }
@@ -132,6 +164,8 @@ NOTICES = {
         "ignored": "Not applied: {explanation}",
         "auction_price": "Prices are current auction prices; the final price may be higher.",
         "mileage": "Mileage is the reading the seller listed.",
+        "catalog": "Equipment and specifications come from the Ministry of Transport catalog "
+        "for the model and year: standard equipment, not a check of the individual car.",
     },
     "he": {
         "family_seats": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים "
@@ -139,8 +173,46 @@ NOTICES = {
         "ignored": "לא הופעל: {explanation}",
         "auction_price": "המחירים הם המחירים הנוכחיים במכרז; מחיר הסיום עשוי להיות גבוה יותר.",
         "mileage": "הקילומטראז׳ הוא הקריאה שהמוכר ציין.",
+        "catalog": "האבזור והמפרט לקוחים מקטלוג משרד התחבורה לדגם ולשנה: אבזור סטנדרטי, לא "
+        "בדיקה של הרכב הספציפי.",
     },
 }
+
+
+# 063C: how each applied signal was read, shown whether or not a car matches. Each says
+# what evidence ranks cars and what it cannot establish.
+SIGNAL_NOTICES = {
+    "en": {
+        "family_access": "“Family” also ranks cars with four or more doors higher. The door "
+        "count does not show child-seat fit.",
+        "larger_body": "“Big” ranks SUV, MPV and station wagon bodies higher. Boot space and "
+        "interior room are not listed.",
+        "performance": "“Fun to drive” ranks reviewed performance versions higher, then higher "
+        "horsepower. Horsepower is only a proxy; how a car drives is not checked.",
+        "parking": "Parking help ranks cars with a reverse camera or automatic reverse "
+        "braking higher. The car's size is not checked.",
+        "night": "Night driving ranks cars with automatic high beams or automatic headlights "
+        "higher.",
+        "highway": "Long trips rank cars with adaptive cruise control or active lane keeping "
+        "higher. Comfort is not checked.",
+    },
+    "he": {
+        "family_access": "״משפחתי״ מדרג גבוה יותר גם רכבים עם ארבע דלתות או יותר. מספר "
+        "הדלתות לא מראה התאמה למושבי בטיחות.",
+        "larger_body": "״גדול״ מדרג גבוה יותר מרכבי פנאי-שטח, רב-תכליתי וסטיישן. נפח תא "
+        "המטען והמרחב הפנימי לא מופיעים.",
+        "performance": "״כיף לנהוג״ מדרג גבוה יותר גרסאות ביצועים שנבדקו, ואחריהן כוח סוס "
+        "גבוה יותר. כוח סוס הוא רק קירוב; חוויית הנהיגה לא נבדקה.",
+        "parking": "עזרה בחניה מדרגת גבוה יותר רכבים עם מצלמת רוורס או בלימה אוטומטית "
+        "לאחור. גודל הרכב לא נבדק.",
+        "night": "נהיגת לילה מדרגת גבוה יותר רכבים עם אורות גבוהים אוטומטיים או תאורה אוטומטית.",
+        "highway": "נסיעות ארוכות מדרגות גבוה יותר רכבים עם בקרת שיוט אדפטיבית או שמירה "
+        "אקטיבית על נתיב. הנוחות לא נבדקה.",
+    },
+}
+BRAKED_TOWING = "catalog.kosher_grira_im_blamim"
+UNBRAKED_TOWING = "catalog.kosher_grira_bli_blamim"
+ROOF = "catalog.halon_bagg_ind"
 
 
 def _choice(language: str, label: str, kept: list[Criterion], query: str) -> FindChoice | None:
@@ -175,9 +247,37 @@ def _ambiguity_choices(language: str, ambiguity: Ambiguity) -> tuple[str, list[s
         price = format_price(language, amount)
         values = {"price": price}
         labels = [words[reading].format(price=price) for reading in ("price", "target")]
+    elif ambiguity.kind in ("towing", "vague_style", "roof_kind", "equipment"):
+        return _catalog_question(language, ambiguity)
     else:
         values, labels = {}, [words["automatic"], words["manual"]]
     return QUESTIONS[language][ambiguity.kind].format(**values), labels
+
+
+def _catalog_question(language: str, ambiguity: Ambiguity) -> tuple[str, list[str]]:
+    """063C: a trailer's weight and brakes, a vague wish, an opening roof, or equipment the
+    words and the reading disagree about. Each answer reads back as its condition."""
+    questions = QUESTIONS[language]
+
+    def label(key: str, op: str, value: bool | int) -> str:
+        return condition_label(language, CatalogCondition(key=key, op=op, value=value))
+
+    if ambiguity.kind == "towing":
+        if not ambiguity.amount:
+            return questions["towing"], []
+        weight = f"{_number(language, ambiguity.amount)} {'ק״ג' if language == 'he' else 'kg'}"
+        labels = [label(key, "min", ambiguity.amount) for key in (BRAKED_TOWING, UNBRAKED_TOWING)]
+        return questions["towing_brakes"].format(weight=weight), labels
+    if ambiguity.kind == "roof_kind":
+        convertible = ui_label(language, "enums.body_type.convertible")
+        return questions["roof_kind"], [label(ROOF, "eq", True), convertible]
+    if ambiguity.kind == "equipment" and ambiguity.key:
+        feature = field_name(vehicle_catalog().field(ambiguity.key), language)
+        required = label(ambiguity.key, "eq", True)
+        preferred = CHOICES[language]["target_feature"].format(feature=required)
+        labels = [required, preferred, label(ambiguity.key, "eq", False)]
+        return questions["equipment"].format(feature=feature), labels
+    return questions["vague_style"], []
 
 
 def _bare_number_readings(
@@ -209,6 +309,9 @@ def clarification(search: Search, wanted: FindFiltersResult) -> FindClarificatio
     kept = criteria_of(search, language)
     if wanted.ambiguity is not None:
         question, labels = _ambiguity_choices(language, wanted.ambiguity)
+        if wanted.ambiguity.key:
+            # The question replaces whatever reading the words got for this equipment.
+            kept = [c for c in kept if wanted.ambiguity.key not in c.key]
         return FindClarification(
             question=question, choices=_choices(language, labels, kept, wanted.query)
         )
@@ -218,7 +321,8 @@ def clarification(search: Search, wanted: FindFiltersResult) -> FindClarificatio
     question = " ".join(EXPLANATIONS[language][topic] for topic in dict.fromkeys(required))
     choices = _choices(language, _unsupported_suggestions(language, set(required)), kept, "")
     without = request_text(language, kept, wanted.query)
-    if kept and without is not None:
+    # Searching "without it" would keep both sides of a contradiction.
+    if kept and without is not None and "contradiction" not in required:
         choices.append(FindChoice(label=CHOICES[language]["without"], text=without))
     return FindClarification(question=question, choices=choices)
 
@@ -234,6 +338,7 @@ def notices(
     when cars are shown, caveats about the evidence the conditions used."""
     words = NOTICES[language]
     found = [words["family_seats"]] if family_seats_added else []
+    found += [SIGNAL_NOTICES[language][signal] for signal in search.signals]
     ignored = [r.topic for r in unsupported if not r.required]
     found += [
         words["ignored"].format(explanation=EXPLANATIONS[language][topic])
@@ -246,6 +351,8 @@ def notices(
         found.append(words["auction_price"])
     if keys & {"min_mileage_km", "max_mileage_km", "prefer.max_mileage_km"}:
         found.append(words["mileage"])
+    if search.uses_catalog:
+        found.append(words["catalog"])
     return found
 
 

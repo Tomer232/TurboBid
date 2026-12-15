@@ -14,11 +14,20 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from babel.numbers import format_decimal
+from tb_common.vehicle_catalog import CatalogField, vehicle_catalog
+from tb_common.vehicle_questions import UNIT_LABELS
 
 from listing import find_registry
 from listing.email_text import BABEL_LOCALES, format_price
 from listing.listing_card import badge_name, ui_label
-from listing.schemas import FindConstraints, FindCriterion, FindFilters, FindPreferences
+from listing.schemas import (
+    CatalogCondition,
+    CatalogGroup,
+    FindConstraints,
+    FindCriterion,
+    FindFilters,
+    FindPreferences,
+)
 from listing.sports_cars import SportsRequest
 
 MAX_TEXT_LENGTH = 500  # FindIn's limit: a longer revised request could not be sent back
@@ -50,6 +59,11 @@ WORDS: dict[str, dict[str, str]] = {
         "preferably": "preferably {condition}",
         "or": " or ",
         "list": ", ",
+        "flag_absent": "no {feature}",
+        "at_least": "{feature} at least {value}",
+        "at_most": "{feature} up to {value}",
+        "equals": "{feature}: {value}",
+        "not_equal": "{feature} not {value}",
     },
     "he": {
         "max_price": "עד {price}",
@@ -77,6 +91,11 @@ WORDS: dict[str, dict[str, str]] = {
         "preferably": "עדיף {condition}",
         "or": " או ",
         "list": ", ",
+        "flag_absent": "בלי {feature}",
+        "at_least": "{feature} לפחות {value}",
+        "at_most": "{feature} עד {value}",
+        "equals": "{feature}: {value}",
+        "not_equal": "{feature} לא {value}",
     },
 }
 # The UI catalogue's fuel labels carry commas ("Hybrid, petrol"), which would split a
@@ -131,6 +150,8 @@ class Search:
 
     def without(self, key: str) -> Search:
         """The same search with one condition removed."""
+        if key.startswith((REQUIRED_GROUP, PREFERRED_GROUP, SIGNAL)):
+            return self._without_catalog(key)
         if key == "category":
             return replace(self, sports=None)
         if key.startswith("prefer."):
@@ -139,6 +160,31 @@ class Search:
         if key in FindFilters.model_fields:
             return replace(self, filters=self.filters.model_copy(update={key: None}))
         return replace(self, constraints=self.constraints.model_copy(update={key: None}))
+
+    def _without_catalog(self, key: str) -> Search:
+        """063C: a catalog group or signal is removed whole, an OR group with all its
+        alternatives; an emptied list reads as unset."""
+        if key.startswith(SIGNAL):
+            kept = [s for s in self.preferences.signals or [] if s != key.removeprefix(SIGNAL)]
+            update = {"signals": kept or None}
+            return replace(self, preferences=self.preferences.model_copy(update=update))
+        part = self.preferences if key.startswith(PREFERRED_GROUP) else self.constraints
+        group = key.removeprefix(PREFERRED_GROUP).removeprefix(REQUIRED_GROUP)
+        groups = [g for g in part.catalog or [] if g.id != group]
+        changed = part.model_copy(update={"catalog": groups or None})
+        if key.startswith(PREFERRED_GROUP):
+            return replace(self, preferences=changed)
+        return replace(self, constraints=changed)
+
+    @property
+    def signals(self) -> list[str]:
+        return list(self.preferences.signals or [])
+
+    @property
+    def uses_catalog(self) -> bool:
+        """Whether any condition or preference reads catalog evidence in SQL."""
+        sql_signals = set(self.signals) - {"performance"}
+        return bool(self.constraints.catalog or self.preferences.catalog or sql_signals)
 
 
 def _number(language: str, value: int) -> str:
@@ -223,8 +269,88 @@ def value_label(language: str, name: str, value: Any) -> str:
     return labels[name]()
 
 
+# 063C: catalog conditions have their own keys, distinct from every native filter key and
+# independent of the words: the group's stable id or the signal's id.
+REQUIRED_GROUP = "catalog:"
+PREFERRED_GROUP = "prefer.catalog:"
+SIGNAL = "prefer.signal."
+CATALOG_PARTS = ("catalog", "signals")
+
+
 def _set_values(model: FindFilters | FindConstraints | FindPreferences) -> list[tuple[str, Any]]:
-    return [(name, value) for name, value in model if value is not None and value is not False]
+    return [
+        (name, value)
+        for name, value in model
+        if value is not None and value is not False and name not in CATALOG_PARTS
+    ]
+
+
+def field_name(field: CatalogField, language: str) -> str:
+    """A field's label as words inside a request: an example after "e.g." is dropped, and
+    an English label starts in lower case unless it starts with an acronym."""
+    name = field.label.text(language).split(" e.g.")[0]
+    if language == "en" and len(name) > 1 and name[1].islower():
+        name = name[0].lower() + name[1:]
+    return name
+
+
+def catalog_value_text(field: CatalogField, value: Any, language: str) -> str:
+    """A condition's value as a buyer reads it, with its verified unit."""
+    values = value if isinstance(value, list) else [value]
+    unit = UNIT_LABELS.get(field.unit or "", {}).get(language)
+    shown = []
+    for item in values:
+        text = field.value_label(item, language) if isinstance(item, str) else item
+        if isinstance(text, int):
+            text = _number(language, text)
+        shown.append(f"{text} {unit}" if unit and isinstance(item, int) else str(text))
+    return _any_of(language, shown)
+
+
+def condition_label(language: str, condition: CatalogCondition) -> str:
+    """One alternative as words that read back as the same condition."""
+    field = vehicle_catalog().field(condition.key)
+    feature = field_name(field, language)
+    if field.policy == "B":
+        return feature if condition.value else _words(language, "flag_absent", feature=feature)
+    value = catalog_value_text(field, condition.value, language)
+    phrase = {"min": "at_least", "max": "at_most", "eq": "equals", "ne": "not_equal"}
+    return _words(language, phrase[condition.op], feature=feature, value=value)
+
+
+def group_label(language: str, group: CatalogGroup) -> str:
+    return _any_of(language, [condition_label(language, c) for c in group.any_of])
+
+
+def signal_label(language: str, signal: str) -> str:
+    for entry in vehicle_catalog().signals:
+        if entry.id == signal:
+            label = entry.label.text(language)
+            return label[0].lower() + label[1:] if language == "en" else label
+    raise KeyError(signal)
+
+
+def catalog_criteria(search: Search, language: str) -> tuple[list[Criterion], list[Criterion]]:
+    """063C: (required groups, preferred groups and signals) as removable conditions."""
+    required = [
+        Criterion(REQUIRED_GROUP + group.id, group_label(language, group))
+        for group in search.constraints.catalog or []
+    ]
+    preferred = [
+        Criterion(
+            PREFERRED_GROUP + group.id,
+            _words(language, "preferably", condition=group_label(language, group)),
+        )
+        for group in search.preferences.catalog or []
+    ]
+    preferred += [
+        Criterion(
+            SIGNAL + signal,
+            _words(language, "preferably", condition=signal_label(language, signal)),
+        )
+        for signal in search.signals
+    ]
+    return required, preferred
 
 
 def criteria_of(search: Search, language: str) -> list[Criterion]:
@@ -239,6 +365,8 @@ def criteria_of(search: Search, language: str) -> list[Criterion]:
             for name, value in _set_values(part)
             if name != "category"
         ]
+    required, preferred = catalog_criteria(search, language)
+    criteria += required
     criteria += [
         Criterion(
             f"prefer.{name}",
@@ -246,7 +374,7 @@ def criteria_of(search: Search, language: str) -> list[Criterion]:
         )
         for name, value in _set_values(search.preferences)
     ]
-    return criteria
+    return criteria + preferred
 
 
 def additional_criteria(search: Search, language: str) -> list[FindCriterion]:

@@ -24,10 +24,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Request
 from pydantic import ValidationError
 from tb_common.errors import ProblemError
+from tb_common.find_catalog import SIGNALS, find_keys
 from tb_common.openapi import errors
+from tb_common.vehicle_catalog import vehicle_catalog
 
 from agent.bedrock import BedrockClient, ModelCall, ModelUnavailable
 from agent.document_model import load_prompt
+from agent.find_equipment import equipment_disagreement, roof_checks
 from agent.find_interpretation import EXTRA_REPLY_PROPERTIES, interpretation_of_reply
 from agent.problems import RETRY_AFTER_SECONDS
 from agent.query_cache import ExpiringCache, query_key
@@ -81,9 +84,29 @@ CONDITION_SCHEMA: dict[str, Any] = {
     },
     "additionalProperties": False,
 }
+
+
+def catalog_vocabulary() -> str:
+    """063C: the compact bilingual vocabulary of the catalog keys a request may name, and
+    the reviewed signals with what each one scores."""
+    catalog = vehicle_catalog()
+    fields = [entry for entry in catalog.parser_vocabulary() if entry["key"] in find_keys()]
+    signals = [
+        {"id": signal.id, "en": signal.label.en, "he": signal.label.he}
+        for signal in catalog.signals
+        if signal.id in SIGNALS
+    ]
+    compact = {"catalog_keys": fields, "signals": signals}
+    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+
+
 SYSTEM_PROMPT = (
-    load_prompt("find_filters.md") + "\n" + json.dumps(CONDITION_SCHEMA, separators=(",", ":"))
+    load_prompt("find_filters.md").replace("{catalog_vocabulary}", catalog_vocabulary())
+    + "\n"
+    + json.dumps(CONDITION_SCHEMA, separators=(",", ":"))
 )
+# A remembered parse is valid for one prompt and one dictionary revision only (063C).
+PARSER_VERSION = f"063C.1/{vehicle_catalog().revision}"
 REPLY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -117,7 +140,7 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         metadata={"purpose": FindPurpose.watch.value} if watch else None,
     )
     cache: ExpiringCache[FindFiltersOut] = state.find_filters_cache
-    cache_key = (state.find_model_id, query_key(body.text))
+    cache_key = (state.find_model_id, PARSER_VERSION, query_key(body.text))
     remembered = None if watch else cache.get(cache_key)
     if remembered is not None:
         _end_trace(bedrock, trace, remembered, cache="hit")
@@ -148,6 +171,8 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         ) from exc
 
     result = find_filters_of_reply(reply.output, log_values=not watch)
+    if result is not None:
+        result = cross_checked(body.text, result)
     if result is None:
         output = None if watch else reply.output
         bedrock.tracer.end(trace, output=output, error="find_model_invalid")
@@ -162,6 +187,24 @@ def fill_find_filters(body: FindFiltersIn, request: Request) -> FindFiltersOut:
         cache.put(cache_key, result)
     _end_trace(bedrock, trace, result, cache="miss")
     return result
+
+
+def cross_checked(text: str, result: FindFiltersOut) -> FindFiltersOut:
+    """063C: the reading checked against the words' own equipment and roof phrases. A
+    disagreement about a requirement becomes the one question; nothing is parsed again."""
+    if result.intent != Intent.find:
+        return result
+    question, unsupported = roof_checks(
+        text, result.filters, result.constraints, result.preferences, result.unsupported
+    )
+    question = question or equipment_disagreement(text, result.constraints, result.preferences)
+    update: dict[str, Any] = {}
+    if unsupported:
+        update["unsupported"] = [*result.unsupported, *unsupported]
+    if question is not None and result.ambiguity is None:
+        log.info("find reading asked about", extra={"kind": question.kind.value})
+        update["ambiguity"] = question
+    return result.model_copy(update=update) if update else result
 
 
 def _end_trace(bedrock: BedrockClient, trace: Any, result: FindFiltersOut, cache: str) -> None:
@@ -218,11 +261,13 @@ def _decode_conditions(raw: Any) -> dict[str, Any] | None:
         return None
     if not isinstance(fields, dict) or fields.keys() & {"query", "language", "intent"}:
         return None
-    for name in ("bounds", "unsupported"):
+    for name in ("bounds", "unsupported", "catalog"):
         if name in fields and not isinstance(fields[name], list):
             return None
     prefer = fields.get("prefer", {})
-    if not isinstance(prefer, dict) or not isinstance(prefer.get("bounds", []), list):
+    if not isinstance(prefer, dict):
+        return None
+    if any(not isinstance(prefer.get(name, []), list) for name in ("bounds", "catalog", "signals")):
         return None
     ambiguity = fields.get("ambiguity", {})
     if not isinstance(ambiguity, dict) or ambiguity.keys() - {"kind", "value", "unit", "thousands"}:

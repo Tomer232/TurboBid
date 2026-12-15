@@ -64,7 +64,7 @@
   "B063.1": {"bounds":[{"field":"price","op":"le","value":90000,"unit":"nis"}],"prefer":{"bounds":[{"field":"price","op":"lt","value":75000,"unit":"nis"}]}},
   "B064.1": {"gearbox":"manual","prefer":{"exclude_fuel":["diesel"]}},
   "B065.1": {"body_type":["suv"],"prefer":{"bounds":[{"field":"owners","op":"le","value":1,"unit":"none"}],"green":["seller","car"]}},
-  "B066.1": {"gearbox":"automatic","unsupported":[{"topic":"driving_enjoyment","required":false}]},
+  "B066.1": {"gearbox":"automatic","prefer":{"signals":["performance"]}},
   "B067.1": {"gearbox":"manual","bounds":[{"field":"price","op":"le","value":40000,"unit":"nis"}],"prefer":{"body_type":["hatchback"]}},
   "B068.1": {"body_type":["suv"],"bounds":[{"field":"year","op":"ge","value":2021,"unit":"none"},{"field":"price","op":"le","value":85000,"unit":"nis"}]},
   "B069.1": {"make":"Toyota","models":["COROLLA"],"gearbox":"automatic","bounds":[{"field":"owners","op":"le","value":2,"unit":"none"}]},

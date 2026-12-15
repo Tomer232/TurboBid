@@ -27,6 +27,7 @@ import { problemOf } from "@/lib/api/request";
 import type { FindFilters, FindOut, Problem, UserOut } from "@/lib/api/types";
 import {
   comparisonIntent,
+  continuedText,
   isRefinement,
   refinedSearchText,
   type ComparisonTurn,
@@ -167,7 +168,7 @@ function HomeView({ children }: { children: ReactNode }) {
   const [selling, setSelling] = useState(composer.selling);
   const sell = useSellChat(composer.sell);
   useMarkSelling(selling);
-  useConversationSubject(selling ? null : { kind: "search", refining: !!search?.matchingText });
+  useConversationSubject(selling ? null : { kind: "search", refining: !!continuedText(search) });
   useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.
   const addsDocuments = selling && canAttachDocuments(sell.listing);
@@ -256,12 +257,14 @@ function HomeView({ children }: { children: ReactNode }) {
     }
   }
 
+  /** `continued`: the words a typed refinement adds to, which may be an open question's. */
   async function find(
     words: string,
     mode: "typed" | "choice" | "restore" | "remove",
     previousMatch: string | null,
+    continued: string | null = previousMatch,
   ) {
-    const searchText = mode === "typed" && previousMatch ? refinedSearchText(previousMatch, words) : words;
+    const searchText = mode === "typed" && continued ? refinedSearchText(continued, words) : words;
     const errorKey = textProblem(searchText, FIND_LIMITS);
     if (errorKey) {
       setNotice({ kind: "text", key: errorKey });
@@ -301,9 +304,13 @@ function HomeView({ children }: { children: ReactNode }) {
       }
       // Back to all auctions leaves the turn in history but ends this search.
       if (!stillActive()) return;
-      const matchingText = answer.results.length && !clarification ? searchText : previousMatch;
+      const matched = answer.results.length > 0 && !clarification;
+      const matchingText = matched ? searchText : previousMatch;
+      // 063C: a question or an empty answer leaves its words open for a typed reply.
+      const pendingText = matched ? null : searchText;
       const shown = mode === "typed" ? withLastCars(answer, search) : answer;
-      setSearch({ kind: "found", answer: shown, matchingText, expanded: shown !== answer && search?.kind === "found" && search.expanded });
+      const expanded = shown !== answer && search?.kind === "found" && search.expanded;
+      setSearch({ kind: "found", answer: shown, matchingText, pendingText, expanded });
       conversation.setPane("page");
       return;
     }
@@ -336,7 +343,8 @@ function HomeView({ children }: { children: ReactNode }) {
       return;
     }
     if (selling) void afterSellStep(sell.sendMessage(words), words);
-    else void find(words, "typed", isRefinement(words) ? search?.matchingText ?? null : null);
+    else if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words));
+    else void find(words, "typed", null);
   }
 
   /** §7: an explicit comparison, from the public facts of the last two cars opened, private. */

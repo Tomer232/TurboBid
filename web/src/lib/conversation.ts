@@ -29,7 +29,10 @@ export type SearchAction = SearchTurn | (FindChoice & { previousMatch: string | 
 
 export type Search =
   /** `expanded`: the buyer opened the rest of the matches, which Back to these results keeps (059A HR-2). */
-  | { kind: "found"; answer: FindOut; matchingText: string | null; expanded?: boolean }
+  /** `pendingText` (063C): the words of the search on screen when it asked a question or matched
+   * nothing; a typed reply continues them, as a choice would. `matchingText` stays the last
+   * search that found cars. */
+  | { kind: "found"; answer: FindOut; matchingText: string | null; pendingText?: string | null; expanded?: boolean }
   | { kind: "narrowed"; filters: FindFilters; matchingText: string };
 
 export interface SearchTurn extends FindGuidance {
@@ -72,6 +75,11 @@ export type Turn = SearchTurn | QuestionTurn | ComparisonTurn;
 
 /** §7: a short message after a search narrows or widens it; a longer one starts a new search. */
 const MOST_REFINEMENT_WORDS = 6;
+/** 063C: a message that opens with "also", "instead", "now" or the like refines the search
+ * however long it is, up to this many words; the combined text is still length-checked. */
+const MOST_LED_REFINEMENT_WORDS = 30;
+const REFINEMENT_LEAD_EN = /^(?:also|and|plus|instead|now|actually|but|rather|make (?:it|the|that)|change|switch)\b/iu;
+const REFINEMENT_LEAD_HE = /^(?:וגם|גם|במקום|עכשיו|בעצם|אבל|תשנה|תחליף|שנה|ו(?=[א-ת]))/u;
 
 // Spec 024 SA-1: a plate number alone is about the visitor's own car, never a refinement.
 const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
@@ -80,7 +88,25 @@ const PLATE_ALONE = /^\s*\d[\d\s-]{5,9}\d\s*$/;
 export function isRefinement(words: string): boolean {
   const trimmed = words.trim();
   if (trimmed === "" || PLATE_ALONE.test(trimmed)) return false;
-  return trimmed.split(/\s+/).length <= MOST_REFINEMENT_WORDS;
+  const count = trimmed.split(/\s+/).length;
+  if (count <= MOST_REFINEMENT_WORDS) return true;
+  return isLedRefinement(trimmed) && count <= MOST_LED_REFINEMENT_WORDS;
+}
+
+function isLedRefinement(words: string): boolean {
+  const trimmed = words.trim();
+  return REFINEMENT_LEAD_EN.test(trimmed) || REFINEMENT_LEAD_HE.test(trimmed);
+}
+
+/** 063C: the words a typed refinement continues. An answer to an open question continues the
+ * question's search, as its choices do; "also", "instead" or "now" after an empty search
+ * continues that search; anything else continues the last search that found cars. */
+export function continuedText(search: Search | null, words = ""): string | null {
+  if (!search) return null;
+  if (search.kind === "found" && search.pendingText) {
+    if (search.answer.clarification || isLedRefinement(words)) return search.pendingText;
+  }
+  return search.matchingText;
 }
 
 /** §7: let the server interpret later requirements in context. Validate the combined
