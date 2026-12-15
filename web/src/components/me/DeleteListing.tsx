@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
+import { forgetStoredIntake } from "@/components/sell-intake/intake-storage";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,6 +44,8 @@ export function DeleteListing({ listingId, title, onDeleted }: DeleteListingProp
     setProblem(null);
     try {
       await deleteListing(listingId);
+      // A listing keeps its draft's ID: the Sell view must not come back to the deleted car.
+      forgetStoredIntake(listingId);
       onDeleted(listingId);
     } catch (error) {
       setProblem(problemOf(error));

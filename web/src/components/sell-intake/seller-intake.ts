@@ -1,4 +1,4 @@
-import { lookUpPlate, sendSellTurn, writeListingText } from "@/lib/api/listing-browser";
+import { getSellDraft, lookUpPlate, sendSellTurn, writeListingText } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type {
   CarCard,
@@ -21,7 +21,7 @@ import { ListingCopy } from "@/components/draft-preview/listing-copy";
 import { Publication, type PublicationState } from "@/components/draft-preview/publication";
 import { UploadQueue, type UploadSnapshot } from "@/components/sell-uploads/upload-queue";
 import { DraftWrites, TERM_FIELDS, type DraftChange, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
-import { readStoredIntake, storeIntake } from "./intake-storage";
+import { readStoredIntake, storeIntake, type StoredIntake } from "./intake-storage";
 
 /** The question the conversation asked last; a bare number answers it. */
 export type AskedField = "starting_price" | "mileage";
@@ -93,6 +93,9 @@ const DURATION_WORDS = /\d+\s*(?:days?|d|hours?|h)\b|ימים|יום|שעות|ש
 const DEFAULT_TERMS: IntakeTerms = { duration: "7d" };
 
 const LISTABLE = new Set(["ok", "ok_personal_import"]);
+
+/** Answers to reading a stored draft that mean it is no longer this seller's open draft. */
+const DRAFT_GONE = new Set([403, 404, 409, 410]);
 
 /** L-16: the km at the car's last test, a lower bound for any reading. */
 export function registryKm(car: CarCard | PersonalImportCard | null): number | null {
@@ -166,15 +169,23 @@ export class SellerIntake {
     else this.startWrites();
   }
 
-  /** ADR 017: Sell, with the words that asked for it if any. Explicit, so saving may start. */
+  /** ADR 017: Sell, with the words that asked for it if any. Explicit, so saving may start.
+   * A car already published is done with: Sell opens empty again. */
   start(words: string | null): Promise<Problem | null> {
+    if (this.published()) this.leave();
     this.explicit = true;
     if (words) {
-      if (!this.state.plate && !plateIn(words)) this.resume();
-      return this.submit(words);
+      const reading = this.state.plate || plateIn(words) ? undefined : this.resume();
+      return reading ? reading.then(() => this.submit(words)) : this.submit(words);
     }
     if (!this.state.plate) this.resumeOrAskPlate();
     return Promise.resolve(null);
+  }
+
+  /** The car's draft is a listing now, converted by Publish or found on return. */
+  private published(): boolean {
+    const { destination, publishing } = this.state;
+    return destination !== null || ("listingId" in publishing && publishing.listingId !== null);
   }
 
   /** Back to Buy: the conversation ends, the saved draft stays. */
@@ -569,6 +580,8 @@ export class SellerIntake {
       if (!isCurrent()) return;
       if (destination) this.showDestination(destination);
       this.update({ publishing });
+      // Converted, the draft is a listing: this tab no longer has a car to come back to.
+      if (this.published()) storeIntake(null);
     });
   }
 
@@ -576,6 +589,7 @@ export class SellerIntake {
    * back, and nothing is sent. */
   private showDestination(destination: ListingDestinationOut): void {
     const first = this.state.destination?.id !== destination.id;
+    storeIntake(null);
     this.update({ destination, asked: null, save: "none" });
     if (first) this.say({ kind: "destination", destination });
   }
@@ -675,10 +689,11 @@ export class SellerIntake {
     return last?.kind === "ask" && last.topic === "plate";
   }
 
-  /** Keeps this tab's car for a reload or a sign-in return; terms only until the first save. */
+  /** Keeps this tab's car for a reload or a sign-in return; terms only until the first save.
+   * A car that became a listing is not kept. */
   private remember(): void {
     const { plate, intakeId, terms, readingSource } = this.state;
-    if (!plate || this.account === undefined) return;
+    if (!plate || this.account === undefined || this.published()) return;
     storeIntake({
       account: this.account, plate, intakeId, terms: this.account ? {} : terms, ...(readingSource && { readingSource }),
     });
@@ -687,17 +702,51 @@ export class SellerIntake {
   /** Until the session is known, neither: the account decides which car may come back. */
   private resumeOrAskPlate(): void {
     if (this.account === undefined) return;
-    this.resume();
-    if (!this.state.plate) this.ask("plate");
+    const isCurrent = this.claim();
+    const askUnlessResumed = () => {
+      if (isCurrent() && !this.state.plate) this.ask("plate");
+    };
+    const reading = this.resume();
+    if (reading) void reading.then(askUnlessResumed);
+    else askUnlessResumed();
   }
 
-  /** A reload or sign-in return: the car this tab was selling, for the same visitor or account. */
-  private resume(): void {
+  /** A reload or sign-in return: the car this tab was selling, for the same visitor or account,
+   * while its saved draft is still open. Sell never starts a draft from a stored plate alone.
+   * Returns the read of the saved draft when there is one to wait for. */
+  private resume(): Promise<void> | undefined {
     const stored = readStoredIntake();
     if (!stored || this.account === undefined) return;
-    if (stored.account !== null && stored.account !== this.account) return storeIntake(null);
+    if (stored.account !== null && stored.account !== this.account) {
+      storeIntake(null);
+      return;
+    }
+    if (!stored.intakeId) {
+      this.resumeCar(stored);
+      return;
+    }
+    const isCurrent = this.claim();
+    return this.isOpenDraft(stored.intakeId).then((open) => {
+      // The seller named a car or left while the draft was read: theirs wins.
+      if (open && isCurrent() && !this.state.plate) this.resumeCar(stored);
+    });
+  }
+
+  private resumeCar(stored: StoredIntake): void {
     this.chooseCar(stored.plate, false);
     this.update({ readingSource: stored.readingSource ?? null });
     if (Object.keys(stored.terms).length) this.update({ terms: stored.terms });
+  }
+
+  /** Whether the stored draft is still the seller's open draft. One that became a listing, or is
+   * gone, is forgotten; with no answer it stays stored for the next visit, unresumed. */
+  private async isOpenDraft(draftId: string): Promise<boolean> {
+    try {
+      if ((await getSellDraft(draftId)).kind === "intake") return true;
+    } catch (error) {
+      if (!DRAFT_GONE.has(problemOf(error).status)) return false;
+    }
+    storeIntake(null);
+    return false;
   }
 }
