@@ -26,8 +26,10 @@ import { cn } from "@/lib/utils";
 
 const PAGE = "flex flex-col gap-6 px-4 pt-6 pb-12";
 
-// CP-1: the car's name as the page's headline, in condensed display capitals.
-const CAR_NAME = "type-display text-[clamp(48px,6.2vw,96px)] leading-[0.9] wrap-anywhere";
+// CP-1: the car's name as the page's headline, in condensed display capitals. Its size is a
+// variable because the photo band under it subtracts the name's height from the first screen.
+const CAR_NAME_SIZE = "[--car-name-size:clamp(48px,5.2vw,80px)]";
+const CAR_NAME = "type-display text-(length:--car-name-size) leading-[0.9] wrap-anywhere";
 
 // CP-11: one column under 1,000px, the sidebar after the main column. From 1,000px a 280px
 // sidebar beside it (EndingSoon places itself); with no sidebar the main column takes the width.
@@ -103,7 +105,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
-    <div className={cn(PAGE, live && CHAT_DOCK_ROOM)}>
+    <div className={cn(PAGE, CAR_NAME_SIZE, live && CHAT_DOCK_ROOM)}>
       <CarQuestions
         key={listing.id}
         listingId={listing.id}
