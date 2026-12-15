@@ -1,6 +1,6 @@
 import type { TurnView } from "@/components/conversation/turn-views";
 import type { VisibleOccurrence } from "@/components/card/visible-cars";
-import { readReference, type CarReference } from "./car-words";
+import { onlyPicks, readReference, type CarReference } from "./car-words";
 import {
   MOST_CHOICES,
   candidatesOf,
@@ -131,10 +131,7 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
   const decide = (route: Route, listingIds: readonly string[], clarification: RoutingDecision["clarification"] = null): RoutingDecision =>
     ({ route, listingIds, words, clarification, turnId, explorationId: state.explorationId });
 
-  if (intent === "find" || intent === "sell") {
-    const next = startExploration(state, view.focusedListingId);
-    return { decision: { ...decide(intent, []), explorationId: next.explorationId }, state: next };
-  }
+  if (intent === "find" || intent === "sell") return findTurn(state, decide, view, intent);
 
   const shown = candidatesOf(view.visible, facts);
   const pool = [...shown, ...[...state.known.values()].filter((car) => !shown.some((seen) => seen.listingId === car.listingId))];
@@ -143,11 +140,19 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
 
   if (state.pending) {
     const chosen = choiceIn(state.pending, reference, view.visible.direction);
-    if (chosen && (intent !== "ask" || isPickOnly(words))) {
+    // A reply that only picks ("the second") keeps the question it answers; one that asks
+    // something of its own ("כמה עולה הראשון?") is that new question, never the pending bid.
+    if (chosen && (intent !== "ask" || onlyPicks(words))) {
       const { words: pendingWords, intent: pendingIntent, settled, choices } = state.pending;
       return carDecision(state, pendingWords, [...settled, ...chosen], intent === "ask" ? pendingIntent : intent, choices, turnId);
     }
   }
+
+  // A statement that points at no car on screen ("רכב כחול אוטומטי", "only automatics") searches
+  // or refines; so does a question with no car to be about.
+  const question = isQuestion(words);
+  const aboutCars = intent !== "ask" || reference.pointed || question;
+  if (!aboutCars) return findTurn(state, decide, view);
 
   // "It" is the car already being talked about, even when the words also say what it has.
   const pointsAtTarget = reference.pronoun && !reference.plural && target.length === 1 && intent !== "compare";
@@ -163,6 +168,9 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
   const offer = (reason: ClarifyReason, ids: readonly string[], settled: readonly string[] = []) =>
     clarify(state, decide, intent, reason, carsOf(ids, pool), settled);
   if (resolution.kind === "unclear") return offer(resolution.reason, resolution.listingIds);
+  if (resolution.kind === "unreferenced" && target.length === 0 && intent === "ask" && !reference.pronoun) {
+    return findTurn(state, decide, view);
+  }
   let listingIds = resolution.kind === "found" ? resolution.listingIds : target;
   if (intent === "compare" && listingIds.length < 2) listingIds = [...new Set([...target, ...listingIds])];
   if (listingIds.length === 0 || (intent === "compare" && listingIds.length < 2)) {
@@ -174,16 +182,27 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
   return carDecision(state, words, listingIds, intent, pool, turnId);
 }
 
-/** A typed reply this short ("the red one", "הראשון") picks a choice and keeps the question it
- * answers; a longer one asks something new. */
-const MOST_PICK_WORDS = 4;
-
-function isPickOnly(words: string): boolean {
-  return words.trim().split(/\s+/).length <= MOST_PICK_WORDS;
-}
-
 function carsOf(ids: readonly string[], pool: readonly Candidate[]): Candidate[] {
   return ids.map((id) => pool.find((car) => car.listingId === id)).filter((car): car is Candidate => !!car);
+}
+
+/** A search, a refinement or a sale: a new exploration, so nothing resolved before it carries
+ * on and replies from before it are stale. */
+function findTurn(
+  state: ReferenceState,
+  decide: (route: Route, ids: readonly string[]) => RoutingDecision,
+  view: TurnView,
+  route: "find" | "sell" = "find",
+): Routed {
+  const next = startExploration(state, view.focusedListingId);
+  return { decision: { ...decide(route, []), explorationId: next.explorationId }, state: next };
+}
+
+const QUESTION_EN = /\?|^(?:and |so |but )?(?:does|do|did|is|are|was|were|has|have|had|can|could|will|would|should|how|what|what's|which|when|where|why|who)\b/iu;
+const QUESTION_HE = /\?|(?<![א-ת])(?:כמה|מה|האם|איך|למה|מדוע|מתי|איפה|איזה|איזו|מי|יש|אין)(?![א-ת])/u;
+
+function isQuestion(words: string): boolean {
+  return QUESTION_EN.test(words) || QUESTION_HE.test(words);
 }
 
 /** The buyer picks one of the cars a clarification offered. The choice is checked again: it

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { VisibleCars, VisibleOccurrence } from "@/components/card/visible-cars";
+import { carFacts, type VisibleCars, type VisibleOccurrence } from "@/components/card/visible-cars";
+import type { ListingOut } from "@/lib/api/types";
+import { buyerListingTitle } from "@/lib/buyer-listing";
+import { asCard, liveListing } from "../../../test/fixtures.mjs";
 import type { TurnView } from "@/components/conversation/turn-views";
 import type { PublicCarFacts } from "./resolve-cars";
 import {
@@ -181,7 +184,8 @@ describe("065H: a fresh search within the same view generation starts a new expl
     expect(send(INITIAL_REFERENCE_STATE, "how many km?", onPage).decision.listingIds).toEqual([KIA]);
 
     const searched = send(INITIAL_REFERENCE_STATE, "find me a red car", onPage);
-    expect(send(searched.state, "how many km?", viewOf(HOME_HE, { focusedListingId: KIA })).decision.route).toBe("clarify");
+    // With no car left to be about, the question goes to Find rather than to the Kia.
+    expect(send(searched.state, "how many km?", viewOf(HOME_HE, { focusedListingId: KIA })).decision).toMatchObject({ route: "find", listingIds: [] });
     // Leaving the page and opening it again makes it the subject again.
     const left = send(searched.state, "השווה בין השניים הראשונים", viewOf(HOME_HE)).state;
     const reopened = startExploration(left);
@@ -283,4 +287,84 @@ describe("065H H2: routing never acts on the wrong car", () => {
       clarification: { reason: "several_match", intent: "bid" },
     });
   });
+});
+
+describe("065H: cards as the listing service states them", () => {
+  /** A card built the way home builds it: the registry's fields, the buyer title in Hebrew and
+   * 065G's facts from them. Make and colour are as data.gov.il writes them. */
+  function registryCard(listingId: string, car: Partial<ListingOut["car"]>, left: number): Card {
+    const card = asCard(liveListing(Date.parse("2026-12-15T10:00:00Z"))) as ListingOut;
+    const listing: ListingOut = { ...card, id: listingId, car: { ...card.car, trim: null, ...car } as ListingOut["car"] };
+    const facts = carFacts(listing, buyerListingTitle(listing, "he") ?? "");
+    return { ...facts, year: facts.year ?? 0, colour: facts.colour ?? "", top: 0, left };
+  }
+
+  const REGISTRY_HOME = [
+    registryCard(TOYOTA, { make_he: "טויוטה יפן", make_en: "TOYOTA", commercial_name: "COROLLA", colour_he: "כחול כהה מטל", year: 2019 }, 600),
+    registryCard(MITSUBISHI, { make_he: "מיצובישי יפן", make_en: "MITSUBISHI", commercial_name: "SPACE STAR", colour_he: "לבן", year: 2020 }, 300),
+    registryCard(SECOND_BLUE, { make_he: "טויוטה יפן", make_en: "TOYOTA", commercial_name: "COROLLA", colour_he: "כחול כהה מטל", year: 2019 }, 0),
+  ];
+
+  it("shows English registry names on a Hebrew page", () => {
+    expect(REGISTRY_HOME.map((card) => card.name)).toEqual(["TOYOTA COROLLA 2019", "MITSUBISHI SPACE STAR 2020", "TOYOTA COROLLA 2019"]);
+  });
+
+  it("resolves the Hebrew blue car, then the Mitsubishi, then bids on it", () => {
+    const home = viewOf(REGISTRY_HOME.slice(0, 2));
+    const blue = send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?", home);
+    expect(blue.decision).toMatchObject({ route: "ask", listingIds: [TOYOTA] });
+    const seats = send(blue.state, "כמה מושבים יש למיצובישי?", home);
+    expect(seats.decision).toMatchObject({ route: "ask", listingIds: [MITSUBISHI] });
+    expect(send(seats.state, "תציע עליו", viewOf([])).decision).toMatchObject({ route: "bid", listingIds: [MITSUBISHI] });
+  });
+
+  it("asks which of two blue Corollas is meant", () => {
+    expect(send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?", viewOf(REGISTRY_HOME)).decision).toMatchObject({
+      route: "clarify",
+      listingIds: [TOYOTA, SECOND_BLUE],
+    });
+  });
+
+  it("asks only where the colour check found the photos in conflict with the registry", () => {
+    const home = viewOf(REGISTRY_HOME.slice(0, 2));
+    const conflict = new Map([[TOYOTA, { listingId: TOYOTA, aliases: [], photoColour: "אפור" }]]);
+    expect(send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?", home, conflict).decision).toMatchObject({
+      route: "clarify",
+      listingIds: [TOYOTA],
+      clarification: { reason: "colour_conflict" },
+    });
+  });
+});
+
+describe("065H: words that describe a car to find stay with Find", () => {
+  it.each(["רכב כחול אוטומטי", "only automatics", "Mitsubishi under 80k", "טויוטה עד 90 אלף"])("%s", (words) => {
+    expect(send(INITIAL_REFERENCE_STATE, words).decision).toMatchObject({ route: "find", listingIds: [] });
+  });
+
+  it("a question about nothing on screen goes to Find too", () => {
+    expect(send(INITIAL_REFERENCE_STATE, "what is a good first car?").decision.route).toBe("find");
+  });
+});
+
+describe("065H: a short reply inherits the pending bid only when it just picks", () => {
+  const twoBlue = () => viewOf([...HOME_HE, { listingId: SECOND_BLUE, name: "מאזדה 3", year: 2020, colour: "כחול", price: 90_000, top: 400, left: 0 }]);
+
+  it.each([["הראשון", TOYOTA], ["the second one", SECOND_BLUE], ["הכחולה השנייה", SECOND_BLUE], ["that one please, the first", TOYOTA]])(
+    "%s picks for the bid",
+    (reply, listingId) => {
+      const view = twoBlue();
+      const asked = send(INITIAL_REFERENCE_STATE, "תציע על הכחול", view);
+      expect(send(asked.state, reply, view).decision).toMatchObject({ route: "bid", listingIds: [listingId], words: "תציע על הכחול" });
+    },
+  );
+
+  // A new question reads its position against the view, not against the choices offered.
+  it.each([["כמה עולה הראשון?", TOYOTA], ["is the first automatic?", TOYOTA], ["מה הקילומטראז׳ של השני?", MITSUBISHI]])(
+    "%s is a new question, never the bid",
+    (reply, listingId) => {
+      const view = twoBlue();
+      const asked = send(INITIAL_REFERENCE_STATE, "תציע על הכחול", view);
+      expect(send(asked.state, reply, view).decision).toMatchObject({ route: "ask", listingIds: [listingId], words: reply });
+    },
+  );
 });

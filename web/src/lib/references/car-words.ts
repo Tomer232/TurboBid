@@ -30,6 +30,10 @@ export interface CarReference {
   pronoun: boolean;
   /** "them", "both", "the first two": more than one car is meant. */
   plural: boolean;
+  /** The words point at a car already on screen: a definite name or colour ("הכחולה", "the
+   * Toyota", "למיצובישי"), a position, a side, a price or a pronoun. "רכב כחול" or "a blue car"
+   * describes a car to find instead. */
+  pointed: boolean;
 }
 
 const HEBREW_PREFIX = "[ובלמשכ]{0,2}ה?";
@@ -57,6 +61,15 @@ const COLOUR_WORDS: { colour: Colour; english: string; hebrew: string; registryO
   { colour: "pink", english: "pink", hebrew: "ורוד(?:ה|ים|ות)?" },
   { colour: "turquoise", english: "turquoise", hebrew: "טורקיז" },
 ];
+
+const HEBREW_ARTICLE = "(?:[ובשמכ]?ה|[לב])";
+const ENGLISH_ARTICLE = "\\b(?:the|this|that|these|those)\\s+(?:[a-z-]+\\s+)?";
+
+/** The text names a colour as one on screen: "הכחולה", "the blue one". */
+function pointsByColour(text: string): boolean {
+  return COLOUR_WORDS.some(({ english, hebrew }) =>
+    new RegExp(`${ENGLISH_ARTICLE}(?:${english})\\b|${NOT_HEBREW_BEFORE}${HEBREW_ARTICLE}(?:${hebrew})${NOT_HEBREW_AFTER}`, "u").test(text));
+}
 
 /** The colours a text names. "light blue" is not also blue. */
 export function coloursIn(text: string, { strict }: { strict: boolean }): Colour[] {
@@ -91,7 +104,10 @@ const EVERYDAY_WORDS = new Set(["seat", "smart", "mini", "מיני", "focus", "s
 
 interface Spelling {
   key: string;
+  /** Global, to take every occurrence out of the text. */
   pattern: RegExp;
+  /** The spelling with an article: "המיצובישי", "למיצובישי", "the Toyota". */
+  pointed: RegExp;
   everyday: boolean;
 }
 
@@ -102,27 +118,42 @@ function spellings(): Spelling[] {
   spellingPatterns ??= [...nameSpellings()]
     .map(([spelling, key]) => ({ spelling: normalizedName(spelling), key }))
     .sort((a, b) => b.spelling.length - a.spelling.length)
-    .map(({ spelling, key }) => ({
-      key,
-      everyday: EVERYDAY_WORDS.has(spelling),
-      pattern: /[א-ת]/u.test(spelling)
-        ? new RegExp(`(?:^| )${HEBREW_PREFIX}${spelling}(?= |$)`, "gu")
-        : new RegExp(`(?:^| )${spelling}(?= |$)`, "gu"),
-    }));
+    .map(({ spelling, key }) => {
+      const hebrew = /[א-ת]/u.test(spelling);
+      return {
+        key,
+        everyday: EVERYDAY_WORDS.has(spelling),
+        pattern: new RegExp(`(?:^| )${hebrew ? HEBREW_PREFIX : ""}${spelling}(?= |$)`, "gu"),
+        pointed: hebrew
+          ? new RegExp(`(?:^| )${HEBREW_ARTICLE}${spelling}(?= |$)`, "u")
+          : new RegExp(`(?:^| )(?:the|this|that)(?: [a-z0-9]+)? ${spelling}(?= |$)`, "u"),
+      };
+    });
   return spellingPatterns;
 }
 
-/** The known names in a text, and the text with them taken out. */
-function namesIn(text: string): { names: string[]; everyday: string[]; rest: string } {
+interface NamesRead {
+  names: string[];
+  everyday: string[];
+  /** Some name came with an article. */
+  pointed: boolean;
+  /** The text with the names taken out. */
+  rest: string;
+}
+
+function namesIn(text: string): NamesRead {
   let rest = normalizedName(text);
   const names = new Set<string>();
   const everyday = new Set<string>();
-  for (const { key, pattern, everyday: isEveryday } of spellings()) {
-    if (!pattern.test(rest)) continue;
-    (isEveryday ? everyday : names).add(key);
-    rest = rest.replace(pattern, " ");
+  let pointed = false;
+  for (const spelling of spellings()) {
+    const taken = rest.replace(spelling.pattern, " ");
+    if (taken === rest) continue;
+    (spelling.everyday ? everyday : names).add(spelling.key);
+    pointed ||= spelling.pointed.test(rest);
+    rest = taken;
   }
-  return { names: [...names], everyday: [...everyday], rest };
+  return { names: [...names], everyday: [...everyday], pointed, rest };
 }
 
 /** A car's display name and aliases as the names it can be called by: known keys, plus its
@@ -170,7 +201,7 @@ const ORDINALS_HE: [RegExp, number][] = [
   [/אחרו(?:ן|נה)/u, -1],
 ];
 /** A Hebrew ordinal is definite ("הראשון", "לראשונה"), so "יד ראשונה" (first owner) is not one. */
-const HEBREW_DEFINITE = "(?<![א-ת])(?:[ובשמכ]?ה|[לב])";
+const HEBREW_DEFINITE = `${NOT_HEBREW_BEFORE}${HEBREW_ARTICLE}`;
 
 function ordinalIn(text: string): Ordinal | null {
   const group = LEADING_GROUP_EN.exec(text) ?? LEADING_GROUP_HE.exec(text);
@@ -193,19 +224,42 @@ const PRONOUN = /\b(?:it|its|it's|this one|that one|this car|that car)\b|(?<![א
 
 export function readReference(words: string): CarReference {
   const text = words.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-  const colours = coloursIn(text, { strict: true });
-  const { names, everyday, rest } = namesIn(text);
+  const named = namesIn(text);
   const ordinal = ordinalIn(text);
   const yearMatch = YEAR.exec(text);
+  const price = CHEAPEST.test(text) ? "cheapest" : DEAREST.test(text) ? "dearest" : null;
+  const side = RIGHT.test(text) ? "right" : LEFT.test(text) ? "left" : null;
+  const pronoun = PRONOUN.test(text);
+  const plural = PLURAL.test(text) || (ordinal?.count ?? 1) > 1;
   return {
-    colours,
-    names,
-    softNames: [...everyday, ...wordsOf(rest)],
+    colours: coloursIn(text, { strict: true }),
+    names: named.names,
+    softNames: [...named.everyday, ...wordsOf(named.rest)],
     year: yearMatch ? Number(yearMatch[1]) : null,
-    price: CHEAPEST.test(text) ? "cheapest" : DEAREST.test(text) ? "dearest" : null,
-    side: RIGHT.test(text) ? "right" : LEFT.test(text) ? "left" : null,
+    price,
+    side,
     ordinal,
-    pronoun: PRONOUN.test(text),
-    plural: PLURAL.test(text) || (ordinal?.count ?? 1) > 1,
+    pronoun,
+    plural,
+    pointed: named.pointed || pointsByColour(text) || ordinal !== null || side !== null || price !== null || pronoun || plural,
   };
+}
+
+/** Everything the words of a reply say besides which car: "the second", "הכחולה", "that one
+ * please". A reply with other words in it ("כמה עולה הראשון?") asks something of its own. */
+const PICK_FILLERS = new Set([
+  "the", "a", "one", "ones", "car", "that", "this", "it", "i", "mean", "meant", "please", "yes", "on", "for",
+  "את", "זה", "זאת", "הזה", "הזאת", "הזו", "אחד", "אחת", "רכב", "הרכב", "מכונית", "המכונית", "כן", "בבקשה", "התכוונתי", "על",
+]);
+
+export function onlyPicks(words: string): boolean {
+  let text = words.normalize("NFKC").toLowerCase().replace(/[?!.,]/gu, " ");
+  const patterns = [
+    LEADING_GROUP_EN, LEADING_GROUP_HE, ORDINAL_EN, CHEAPEST, DEAREST, RIGHT, LEFT, YEAR, PRONOUN, PLURAL,
+    ...ORDINALS_HE.map(([word]) => new RegExp(`${HEBREW_DEFINITE}(?:${word.source})${NOT_HEBREW_AFTER}`, "u")),
+    ...COLOUR_WORDS.map(({ english, hebrew }) => new RegExp(`\\b(?:${english})\\b|${NOT_HEBREW_BEFORE}${HEBREW_PREFIX}(?:${hebrew})${NOT_HEBREW_AFTER}`, "u")),
+  ];
+  for (const pattern of patterns) text = text.replace(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`), " ");
+  const rest = namesIn(text).rest;
+  return rest.split(" ").every((word) => word === "" || PICK_FILLERS.has(word));
 }

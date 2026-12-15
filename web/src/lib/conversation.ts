@@ -23,6 +23,9 @@ export interface ComparedCar {
   ownerCount: number | null;
   gearbox: string | null;
   fuel: string | null;
+  /** 065H: the colour the photos show, only where the listing's colour check found it in
+   * conflict with the registry, so a reference by colour asks which car is meant. */
+  conflictingPhotoColour?: string | null;
 }
 
 export type SearchAction = SearchTurn | (FindChoice & { previousMatch: string | null });
@@ -208,7 +211,14 @@ export function comparedCarOf(listing: ListingDetailOut, title: string): Compare
     ownerCount: car?.owner_count ?? null,
     gearbox: car?.specs?.gearbox ?? null,
     fuel: car?.fuel ?? null,
+    conflictingPhotoColour: photoColourInConflict(listing.colour_check),
   };
+}
+
+/** The photos' colour label, only where the check itself found it in conflict with the registry. */
+function photoColourInConflict(check: ListingDetailOut["colour_check"]): string | null {
+  const conflict = check?.pairs.some(({ sources, result }) => result === "conflict" && sources.includes("photos") && sources.includes("registry"));
+  return conflict ? check?.photos.label ?? null : null;
 }
 
 /** The listing a turn is about, or null for a search or a comparison. */

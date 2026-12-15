@@ -92,7 +92,7 @@ describe("spec 049 §7: comparing cars", () => {
   it("keeps only the public listing facts, and none it does not state", () => {
     const compared = comparedCarOf(liveListing(NOW), "Mazda 3 Sport 2021");
     expect(compared).toMatchObject({ title: "Mazda 3 Sport 2021", price: 72500, gearbox: "automatic", fuel: "petrol" });
-    expect(Object.keys(compared).sort()).toEqual(["fuel", "gearbox", "listingId", "mileage", "names", "ownerCount", "price", "title", "year"]);
+    expect(Object.keys(compared).sort()).toEqual(["conflictingPhotoColour", "fuel", "gearbox", "listingId", "mileage", "names", "ownerCount", "price", "title", "year"]);
   });
 });
 

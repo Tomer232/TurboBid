@@ -10,7 +10,8 @@ export interface PublicCarFacts {
   listingId: string;
   aliases: readonly string[];
   photoColour: string | null;
-  live: boolean;
+  /** False once the listing service reports it closed or removed; unknown otherwise. */
+  live?: boolean;
 }
 
 /** A car a reference can pick, once per listing. */
