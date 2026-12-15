@@ -7,6 +7,7 @@ import { carsOnSale, MASTHEAD_CARS } from "@/components/home/cars-on-sale";
 import { EmptyNotice } from "@/components/home/EmptyNotice";
 import { FilterPanel } from "@/components/home/FilterPanel";
 import { HomeSearch } from "@/components/home/HomeSearch";
+import { sellerDraftsEnabled } from "@/lib/seller-drafts";
 import { LIST_ID } from "@/components/home/list-id";
 import { LiveInventory } from "@/components/home/LiveInventory";
 import { Masthead } from "@/components/home/Masthead";
@@ -113,7 +114,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
 
   if (!("code" in ranked) && ranked.total === 0) {
     return (
-      <HomeSearch>
+      <HomeSearch sellerDrafts={sellerDraftsEnabled()}>
         <Masthead listings={[]} />
         {pageHeading}
         <div id={LIST_ID} tabIndex={-1} className={LIST_SECTION}>
@@ -127,7 +128,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
   }
 
   return (
-    <HomeSearch>
+    <HomeSearch sellerDrafts={sellerDraftsEnabled()}>
       <LiveInventory
         rankedQuery={ROW_QUERIES.ranked.toString()}
         ranked={ranked}

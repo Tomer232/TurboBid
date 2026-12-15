@@ -32,7 +32,7 @@ function SellerLine({ children }: { children: ReactNode }) {
 }
 
 /** A line from TurboBid, at the start of the row. */
-function TurboBidLine({ children }: { children: ReactNode }) {
+export function TurboBidLine({ children }: { children: ReactNode }) {
   const t = useTranslations("sell_chat");
   return (
     // The agent's lines stand on its lilac rule.

@@ -1,0 +1,438 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/request";
+import type { PlateLookupOut, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
+import { plateLookup, PLATES, REGISTRY_MILEAGE } from "../../../test/fixtures.mjs";
+import { SellerIntake, type IntakeEntry } from "./seller-intake";
+
+const api = vi.hoisted(() => ({
+  lookUpPlate: vi.fn(),
+  sendSellTurn: vi.fn(),
+  startSellDraft: vi.fn(),
+  changeSellDraft: vi.fn(),
+  getSellDraft: vi.fn(),
+}));
+vi.mock("@/lib/api/listing-browser", () => api);
+
+const ACCOUNT = "u-1";
+const DRAFT_ID = "d1000000-0000-4000-8000-000000000001";
+const OTHER_PLATE = "7654321";
+
+function draftOut(revision: number, terms: SellDraftTerms = {}): SellDraftOut {
+  const car = plateLookup(PLATES.ok).car as SellDraftOut["car"];
+  return {
+    kind: "intake", id: DRAFT_ID, revision, car, terms, title: { he: "", en: "" },
+    missing: [], next_step: "photos", saved_at: "2026-12-15T10:00:00Z",
+  };
+}
+
+/** The server's draft: each accepted change adds a revision with the terms sent. */
+function serverDraft(start: SellDraftTerms = {}) {
+  let terms = { ...start };
+  let revision = 1;
+  api.startSellDraft.mockImplementation(async () => draftOut(revision, terms));
+  api.getSellDraft.mockImplementation(async () => draftOut(revision, terms));
+  api.changeSellDraft.mockImplementation(async (_id: string, change: SellDraftPatchIn) => {
+    const { expected_revision, operation_id, ...sent } = change;
+    void operation_id;
+    if (expected_revision !== revision) throw new ApiError({ status: 409, code: "draft_changed", request_id: null });
+    terms = { ...terms, ...sent };
+    revision += 1;
+    return draftOut(revision, terms);
+  });
+  return { terms: () => terms, bump: () => (revision += 1) };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+async function settle() {
+  for (let round = 0; round < 10; round += 1) await new Promise((done) => setTimeout(done, 0));
+}
+
+function topics(entries: IntakeEntry[]): string[] {
+  return entries.map((entry) => (entry.kind === "ask" ? `ask:${entry.topic}` : entry.kind === "problem" ? `problem:${entry.problem.code}` : entry.kind));
+}
+
+function parsed(draft: SellTurnOut["draft"], problems: SellTurnOut["problems"] = []): SellTurnOut {
+  return { draft, car: null, listing: null, missing: [], problems, ready: false };
+}
+
+function signedIn(): SellerIntake {
+  const intake = new SellerIntake();
+  intake.setAccount(ACCOUNT);
+  return intake;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  api.lookUpPlate.mockImplementation(async (plate: string) => plateLookup(plate));
+});
+
+describe("065B B1: the price question comes before the registry answers", () => {
+  it("asks the price at once, takes an early price for that plate, then saves both terms in one change", async () => {
+    serverDraft();
+    const lookup = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(lookup.promise);
+    const intake = signedIn();
+
+    void intake.start("אני רוצה למכור את 12-345-678");
+    expect(topics(intake.state.entries)).toEqual(["seller", "ask:starting_price"]);
+    await intake.submit("45,000");
+    expect(intake.state.terms.starting_price).toBe(45_000);
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+
+    lookup.resolve(plateLookup(PLATES.ok));
+    await settle();
+    expect(api.sendSellTurn).not.toHaveBeenCalled();
+    expect(api.startSellDraft).toHaveBeenCalledWith(PLATES.ok, expect.any(String));
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(1);
+    expect(api.changeSellDraft.mock.calls[0][1]).toMatchObject({ starting_price: 45_000, duration: "7d", expected_revision: 1 });
+    expect(intake.state.save).toBe("saved");
+    expect(topics(intake.state.entries)).toEqual(["seller", "ask:starting_price", "seller", "value", "ask:photos", "car"]);
+  });
+
+  it("reads a plate and a price in one message with one parser call and asks no price", async () => {
+    serverDraft();
+    api.sendSellTurn.mockResolvedValue(parsed({ plate: PLATES.ok, starting_price: 45_000 }));
+    const intake = signedIn();
+    await intake.start("למכור 12-345-678 ב-45 אלף");
+    await settle();
+    expect(api.sendSellTurn).toHaveBeenCalledTimes(1);
+    expect(api.sendSellTurn.mock.calls[0][0]).toMatchObject({ draft: { plate: PLATES.ok } });
+    expect(topics(intake.state.entries)).not.toContain("ask:starting_price");
+    expect(api.changeSellDraft.mock.calls[0][1]).toMatchObject({ starting_price: 45_000, duration: "7d" });
+  });
+
+  it("drops a corrected plate's late answers, and its price never reaches the new car", async () => {
+    serverDraft();
+    const first = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(first.promise);
+    const intake = signedIn();
+    void intake.start(`sell ${OTHER_PLATE}`);
+    await intake.submit("45000");
+    await intake.submit("12-345-678");
+    first.resolve(plateLookup(OTHER_PLATE));
+    await settle();
+
+    expect(intake.state.plate).toBe(PLATES.ok);
+    expect(intake.state.terms.starting_price).toBeUndefined();
+    expect(api.startSellDraft).toHaveBeenCalledTimes(1);
+    expect(api.startSellDraft).toHaveBeenCalledWith(PLATES.ok, expect.any(String));
+    expect(api.changeSellDraft.mock.calls[0][1]).not.toHaveProperty("starting_price");
+    expect(intake.state.asked).toBe("starting_price");
+  });
+
+  it.each([PLATES.vehicle_inactive, PLATES.plate_not_found])("refuses %s before any write and asks for another plate", async (plate) => {
+    const intake = signedIn();
+    await intake.start(plate);
+    await settle();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(intake.state.plate).toBeNull();
+    expect(topics(intake.state.entries).slice(-2)).toEqual([`problem:${plateLookup(plate).outcome}`, "ask:plate"]);
+  });
+
+  it("lets go of a car another seller has listed", async () => {
+    api.startSellDraft.mockRejectedValue(new ApiError({ status: 409, code: "plate_already_listed", request_id: null }));
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    expect(intake.state.plate).toBeNull();
+    expect(intake.state.terms).toEqual({});
+    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:plate_already_listed", "ask:plate"]);
+  });
+
+  it("resumes the seller's own listing for the car instead of a new draft", async () => {
+    api.startSellDraft.mockResolvedValue({ kind: "listing", id: DRAFT_ID, status: "live" });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    expect(intake.state.destination).toEqual({ kind: "listing", id: DRAFT_ID, status: "live" });
+    expect(intake.state.asked).toBeNull();
+    expect(api.changeSellDraft).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing before sign-in, then carries the car and its price into the draft after the return", async () => {
+    const server = serverDraft();
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(PLATES.ok);
+    await visitor.submit("45000");
+    await settle();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(topics(visitor.state.entries)).toContain("sign_in");
+
+    // The sign-in page loads the site again: a new tab memory, the same session storage.
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    expect(api.startSellDraft).toHaveBeenCalledWith(PLATES.ok, expect.any(String));
+    expect(server.terms()).toMatchObject({ starting_price: 45_000, duration: "7d" });
+    expect(returned.state.asked).toBeNull();
+  });
+
+  it("after a refresh resumes the saved draft with its terms, asking nothing already known", async () => {
+    serverDraft({ starting_price: 45_000, duration: "24h", reserve_price: 50_000 });
+    const first = signedIn();
+    await first.start(PLATES.ok);
+    await settle();
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state.terms).toEqual({ starting_price: 45_000, duration: "24h", reserve_price: 50_000 });
+    expect(topics(reloaded.state.entries)).not.toContain("ask:starting_price");
+    expect(api.changeSellDraft).not.toHaveBeenCalled();
+  });
+
+  it("never resumes another account's car", async () => {
+    serverDraft();
+    await signedIn().start(PLATES.ok);
+    await settle();
+    const other = new SellerIntake();
+    other.setAccount("u-2");
+    await other.start(null);
+    expect(api.startSellDraft).toHaveBeenCalledTimes(1);
+    expect(other.state.plate).toBeNull();
+  });
+
+  it("reloads a draft changed elsewhere and sends the change again with a new operation", async () => {
+    const server = serverDraft({ duration: "7d" });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    server.bump();
+    await intake.submit("45000");
+    await settle();
+    const [stale, again] = api.changeSellDraft.mock.calls.map(([, change]) => change as SellDraftPatchIn);
+    expect(api.getSellDraft).toHaveBeenCalledTimes(1);
+    expect(again.expected_revision).toBe(stale.expected_revision + 1);
+    expect(again.operation_id).not.toBe(stale.operation_id);
+    expect(server.terms().starting_price).toBe(45_000);
+    expect(intake.state.save).toBe("saved");
+  });
+
+  it("retries a save with no answer under the same operation ID", async () => {
+    serverDraft({ duration: "7d" });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    api.changeSellDraft.mockRejectedValueOnce(new ApiError({ status: 0, code: "network_error", request_id: null }));
+    await intake.submit("45000");
+    await settle();
+    expect(intake.state.save).toBe("failed");
+    intake.retrySave();
+    await settle();
+    const [lost, retried] = api.changeSellDraft.mock.calls.map(([, change]) => change as SellDraftPatchIn);
+    expect(retried).toEqual(lost);
+    expect(intake.state.save).toBe("saved");
+  });
+
+  it("keeps the conversation going when saving drafts is switched off", async () => {
+    api.startSellDraft.mockRejectedValue(new ApiError({ status: 409, code: "draft_writes_disabled", request_id: null }));
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    await intake.submit("45000");
+    expect(intake.state.save).toBe("disabled");
+    expect(intake.state.terms.starting_price).toBe(45_000);
+    expect(topics(intake.state.entries)).toContain("writes_off");
+    expect(api.changeSellDraft).not.toHaveBeenCalled();
+  });
+
+  it("never writes for a bare lookup", async () => {
+    const intake = signedIn();
+    await intake.submit(PLATES.ok);
+    await settle();
+    expect(api.lookUpPlate).toHaveBeenCalled();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+  });
+
+  it("ends the car when another account signs in", async () => {
+    serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    intake.setAccount("u-2");
+    expect(intake.state.plate).toBeNull();
+    expect(intake.state.entries).toEqual([]);
+  });
+});
+
+describe("065B B2: a number answers only the question asked", () => {
+  async function pricedCar(server = serverDraft()) {
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    return Object.assign(intake, { server });
+  }
+
+  it("fills the price and nothing else", async () => {
+    const intake = await pricedCar();
+    expect(intake.state.terms).toEqual({ starting_price: 45_000, duration: "7d" });
+    expect(intake.state.asked).toBeNull();
+    expect(api.sendSellTurn).not.toHaveBeenCalled();
+  });
+
+  it("asks the kilometres once files settle without a reading, refusing a reading below the registry", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(null);
+    intake.filesSettled(null);
+    expect(topics(intake.state.entries).filter((topic) => topic === "ask:mileage")).toHaveLength(1);
+    await intake.submit(String(REGISTRY_MILEAGE.km - 1));
+    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:mileage_below_registry", "ask:mileage"]);
+    await intake.submit("90,000");
+    await settle();
+    expect(intake.state.terms.mileage).toBe(90_000);
+    expect(intake.state.readingSource).toBe("typed");
+    expect(api.changeSellDraft).toHaveBeenLastCalledWith(DRAFT_ID, expect.objectContaining({ mileage: 90_000 }));
+  });
+
+  it("takes typed kilometres at any time, and a meter reading never replaces them", async () => {
+    serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("95,000 ק״מ");
+    expect(intake.state.terms.mileage).toBe(95_000);
+    expect(intake.state.asked).toBe("starting_price");
+    await intake.submit("45000");
+    intake.filesSettled(99_000);
+    expect(intake.state.terms.mileage).toBe(95_000);
+    expect(topics(intake.state.entries)).not.toContain("ask:mileage");
+    expect(api.sendSellTurn).not.toHaveBeenCalled();
+  });
+
+  it("uses a usable meter reading and asks no kilometres", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(88_000);
+    expect(intake.state.terms.mileage).toBe(88_000);
+    expect(intake.state.readingSource).toBe("meter");
+    expect(topics(intake.state.entries)).not.toContain("ask:mileage");
+  });
+
+  it("refuses a price outside the limits and asks again", async () => {
+    serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("100");
+    expect(intake.state.terms.starting_price).toBeUndefined();
+    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:starting_price_too_low", "ask:starting_price"]);
+  });
+
+  it("saves an explicit length and reserve, which survive a reload", async () => {
+    const intake = await pricedCar();
+    const { server } = intake;
+    api.sendSellTurn.mockResolvedValue(parsed({ plate: PLATES.ok, starting_price: 45_000, duration: "24h", reserve_price: 50_000 }));
+    await intake.submit("רק 24 שעות, ומחיר מינימום 50 אלף");
+    await settle();
+    expect(server.terms()).toMatchObject({ duration: "24h", reserve_price: 50_000, starting_price: 45_000 });
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state.terms).toEqual({ starting_price: 45_000, duration: "24h", reserve_price: 50_000 });
+  });
+
+  it("drops a parser answer that arrives after the seller left", async () => {
+    const answer = deferred<SellTurnOut>();
+    api.sendSellTurn.mockReturnValueOnce(answer.promise);
+    const intake = await pricedCar();
+    const sent = intake.submit("תוריד ל-42 אלף");
+    intake.leave();
+    answer.resolve(parsed({ plate: PLATES.ok, starting_price: 42_000 }));
+    await sent;
+    expect(intake.state.entries).toEqual([]);
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("065B review: early guest terms and a refused price after the draft starts", () => {
+  function priceQuestions(intake: SellerIntake): number {
+    return topics(intake.state.entries).filter((topic) => topic === "ask:starting_price").length;
+  }
+
+  it("keeps a guest's price typed before the registry answers, and brings it into the draft after sign-in", async () => {
+    const server = serverDraft();
+    const lookup = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(lookup.promise);
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    void visitor.start(PLATES.ok);
+    await visitor.submit("45000");
+    lookup.resolve(plateLookup(PLATES.ok));
+    await settle();
+    expect(visitor.state.save).toBe("sign_in");
+    expect(JSON.parse(sessionStorage.getItem("turbobid.sell.intake")!)).toEqual({
+      account: null, plate: PLATES.ok, intakeId: null, terms: { starting_price: 45_000 },
+    });
+
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    expect(server.terms()).toMatchObject({ starting_price: 45_000, duration: "7d" });
+    expect(priceQuestions(returned)).toBe(0);
+  });
+
+  it("keeps a guest's terms with their own plate only", async () => {
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(OTHER_PLATE);
+    await visitor.submit("45000");
+    await visitor.submit(PLATES.ok);
+    await settle();
+    expect(JSON.parse(sessionStorage.getItem("turbobid.sell.intake")!)).toMatchObject({ plate: PLATES.ok, terms: {} });
+  });
+
+  const REFUSED_PRICE = parsed({ plate: PLATES.ok }, [{ field: "starting_price", code: "starting_price_too_low" }]);
+
+  it("asks the price once when the parser refuses it after the draft has started", async () => {
+    serverDraft();
+    const answer = deferred<SellTurnOut>();
+    api.sendSellTurn.mockReturnValueOnce(answer.promise);
+    const intake = signedIn();
+    const sent = intake.start("למכור 12-345-678 ב-100");
+    await settle();
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(priceQuestions(intake)).toBe(0);
+
+    answer.resolve(REFUSED_PRICE);
+    await sent;
+    await settle();
+    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:starting_price_too_low", "ask:starting_price"]);
+    expect(priceQuestions(intake)).toBe(1);
+    expect(intake.state.asked).toBe("starting_price");
+  });
+
+  it("asks the price once when the parser refuses it before the draft has started", async () => {
+    serverDraft();
+    const lookup = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(lookup.promise);
+    api.sendSellTurn.mockResolvedValueOnce(REFUSED_PRICE);
+    const intake = signedIn();
+    await intake.start("למכור 12-345-678 ב-100");
+    expect(priceQuestions(intake)).toBe(1);
+
+    lookup.resolve(plateLookup(PLATES.ok));
+    await settle();
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(priceQuestions(intake)).toBe(1);
+    expect(intake.state.asked).toBe("starting_price");
+  });
+
+  it("asks the price once the parser finishes without one after the draft has started", async () => {
+    serverDraft();
+    const answer = deferred<SellTurnOut>();
+    api.sendSellTurn.mockReturnValueOnce(answer.promise);
+    const intake = signedIn();
+    const sent = intake.start("למכור 12-345-678 לפני 3 שנים");
+    await settle();
+    answer.resolve(parsed({ plate: PLATES.ok }));
+    await sent;
+    expect(priceQuestions(intake)).toBe(1);
+  });
+});

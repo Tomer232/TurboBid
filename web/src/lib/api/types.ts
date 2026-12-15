@@ -927,3 +927,58 @@ export interface PlatePhotoOut {
 export type ListingPatchIn = Partial<Pick<SellerListingOut, "mileage" | "starting_price" | "reserve_price" | "duration">> & {
   title_overrides?: TitleOverridesIn;
 };
+
+// ---------- private seller drafts (PD-2 to PD-4, 065B) ----------
+
+/** The auction terms a draft holds; a term not given yet is left out or null. */
+export interface SellDraftTerms {
+  mileage?: number | null;
+  starting_price?: number | null;
+  reserve_price?: number | null;
+  duration?: Duration | null;
+  custom_ends_at?: string | null;
+}
+
+export type DraftStep = "photos" | "mileage" | "starting_price" | "reserve_price" | "duration" | "documents";
+
+/** 059G DF-2: one private file of a draft, for its owner only. */
+export interface DraftFileOut {
+  id: string;
+  purpose: "gallery" | "odometer" | "document";
+  status: string;
+  position: number;
+  original_filename: string;
+}
+
+/** PD-4: the owner's private draft. It carries no plate: the browser keeps the one it started. */
+export interface SellDraftOut {
+  kind: "intake";
+  id: string;
+  revision: number;
+  car: CarCard | PersonalImportCard;
+  title: LocalizedText;
+  terms: SellDraftTerms;
+  files?: DraftFileOut[];
+  missing: ("mileage" | "starting_price" | "duration" | "custom_ends_at")[];
+  next_step: DraftStep | "review";
+  saved_at: string;
+}
+
+/** The seller's own listing that a draft became, or that already covers the car. */
+export interface ListingDestinationOut {
+  kind: "listing";
+  id: string;
+  status: ListingStatus;
+}
+
+export type SellDraftDestination = SellDraftOut | ListingDestinationOut;
+
+/** PD-3: only the fields sent change, as one revision. */
+export interface SellDraftPatchIn {
+  expected_revision: number;
+  operation_id: string;
+  mileage?: number | null;
+  starting_price?: number | null;
+  reserve_price?: number | null;
+  duration?: Duration | null;
+}

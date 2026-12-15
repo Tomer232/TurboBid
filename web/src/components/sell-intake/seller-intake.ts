@@ -1,0 +1,447 @@
+import { lookUpPlate, sendSellTurn } from "@/lib/api/listing-browser";
+import { problemOf } from "@/lib/api/request";
+import type {
+  CarCard,
+  ListingDestinationOut,
+  PersonalImportCard,
+  PlateLookupOut,
+  Problem,
+  SellDraft,
+  SellDraftOut,
+  SellTurnOut,
+} from "@/lib/api/types";
+import { isPersonalImport } from "@/lib/car";
+import { amountIn, isBareAmount, mileageProblem, plateIn, startingPriceProblem, withoutPlate } from "@/lib/sell-intake";
+import { DraftWrites, TERM_FIELDS, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
+import { readStoredIntake, storeIntake } from "./intake-storage";
+
+/** The question the conversation asked last; a bare number answers it. */
+export type AskedField = "starting_price" | "mileage";
+
+/** One line of the seller conversation, worded by the page from its catalogue. */
+export type IntakeLine =
+  | { kind: "seller"; text: string }
+  | { kind: "ask"; topic: "plate" | "starting_price" | "photos" | "mileage" }
+  | { kind: "car"; plate: string; car: CarCard | PersonalImportCard; lookup: PlateLookupOut }
+  | { kind: "value"; field: TermField; value: number | string }
+  | { kind: "problem"; problem: Problem }
+  | { kind: "destination"; destination: ListingDestinationOut }
+  | { kind: "sign_in" }
+  | { kind: "writes_off" };
+
+export type IntakeEntry = IntakeLine & { id: number };
+
+/** Whether the draft is saved: never before sign-in, and not while saving is switched off. */
+export type SaveState = "none" | "sign_in" | "saving" | "saved" | "failed" | "disabled";
+
+/** Where the meter reading came from: typed by the seller or read from an uploaded meter. */
+export type ReadingSource = "typed" | "meter";
+
+export interface IntakeState {
+  entries: IntakeEntry[];
+  plate: string | null;
+  car: CarCard | PersonalImportCard | null;
+  lookingUp: boolean;
+  intakeId: string | null;
+  destination: ListingDestinationOut | null;
+  terms: IntakeTerms;
+  readingSource: ReadingSource | null;
+  asked: AskedField | null;
+  photosAsked: boolean;
+  filesSettled: boolean;
+  mileageAsked: boolean;
+  save: SaveState;
+  /** A message is being read by the sell parser. */
+  reading: boolean;
+}
+
+const EMPTY: IntakeState = {
+  entries: [], plate: null, car: null, lookingUp: false, intakeId: null, destination: null,
+  terms: {}, readingSource: null, asked: null, photosAsked: false, filesSettled: false,
+  mileageAsked: false, save: "none", reading: false,
+};
+
+/** Terms a new draft starts with when the seller says nothing about them: seven days, no reserve. */
+const DEFAULT_TERMS: IntakeTerms = { duration: "7d" };
+
+const LISTABLE = new Set(["ok", "ok_personal_import"]);
+
+function registryKm(car: CarCard | PersonalImportCard | null): number | null {
+  return car && !isPersonalImport(car) ? (car.last_test_km ?? null) : null;
+}
+
+/** 065B: the seller conversation for one car at a time. It asks for the opening price as soon
+ * as a plate is known, while the registry answers; a bare number fills only the question asked;
+ * anything else goes to the sell parser once. After an explicit sale and sign-in, every term is
+ * saved to the seller's private draft. A new plate starts a new car: nothing crosses vehicles,
+ * and answers for the old car are dropped. It lives in the tab's memory, outside React, so a
+ * remount (a language switch) carries on with it. */
+export class SellerIntake {
+  state: IntakeState = EMPTY;
+  private account: string | null | undefined = undefined;
+  private explicit = false;
+  /** Counts cars and resets: a step that answers after either belongs to a car that is gone. */
+  private generation = 0;
+  private writes: DraftWrites | null = null;
+  private nextId = 0;
+  private listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  read = (): IntakeState => this.state;
+
+  private update(change: Partial<IntakeState>): void {
+    this.state = { ...this.state, ...change };
+    this.listeners.forEach((listener) => listener());
+  }
+
+  private say(...lines: IntakeLine[]): void {
+    const added = lines.map((line) => ({ ...line, id: this.nextId++ }));
+    this.update({ entries: [...this.state.entries, ...added] });
+  }
+
+  private claim(): () => boolean {
+    const generation = this.generation;
+    return () => this.generation === generation;
+  }
+
+  /** The signed-in account, null when signed out. Another account never sees this one's car;
+   * signing in carries a visitor's car into their new draft. */
+  setAccount(account: string | null): void {
+    const previous = this.account;
+    this.account = account;
+    if (previous === account) return;
+    if (previous) {
+      this.leave();
+      storeIntake(null);
+      return;
+    }
+    if (!this.explicit) return;
+    if (!this.state.plate) this.resumeOrAskPlate();
+    else this.startWrites();
+  }
+
+  /** ADR 017: Sell, with the words that asked for it if any. Explicit, so saving may start. */
+  start(words: string | null): Promise<Problem | null> {
+    this.explicit = true;
+    if (words) {
+      if (!this.state.plate && !plateIn(words)) this.resume();
+      return this.submit(words);
+    }
+    if (!this.state.plate) this.resumeOrAskPlate();
+    return Promise.resolve(null);
+  }
+
+  /** Back to Buy: the conversation ends, the saved draft stays. */
+  leave(): void {
+    this.generation += 1;
+    this.writes?.stop();
+    this.writes = null;
+    this.explicit = false;
+    this.state = EMPTY;
+    this.listeners.forEach((listener) => listener());
+  }
+
+  /** A seller message. A refusal of the parser is returned; the conversation keeps its values. */
+  async submit(words: string): Promise<Problem | null> {
+    const text = words.trim();
+    if (!text) return null;
+    this.say({ kind: "seller", text });
+    const plate = plateIn(text, this.state.asked !== null && isBareAmount(text));
+    const rest = plate ? withoutPlate(text, plate) : text;
+    const hasNumber = /\d/u.test(rest);
+    if (plate && plate !== this.state.plate) this.chooseCar(plate, !hasNumber);
+    if (isBareAmount(rest) && this.fillAmount(rest)) return null;
+    // Words with no number beside a plate add nothing a model call would find; without any car
+    // yet, they can only be asked for the plate.
+    if ((plate && !hasNumber) || !(this.state.plate || hasNumber)) {
+      if (!this.state.plate) this.ask("plate");
+      return null;
+    }
+    return this.parse(text);
+  }
+
+  /** 065D: the seller's files finished or were skipped, with the meter reading if one was read. */
+  filesSettled(reading: number | null): void {
+    this.update({ filesSettled: true });
+    const { readingSource } = this.state;
+    if (reading !== null && readingSource !== "typed") this.setMileage(reading, "meter");
+    this.askNext();
+  }
+
+  /** Sends the failed save again. */
+  retrySave(): void {
+    this.writes?.retry();
+  }
+
+  private chooseCar(plate: string, askPriceNow: boolean): void {
+    this.leaveCar();
+    this.update({ plate, lookingUp: true });
+    this.remember();
+    if (askPriceNow) this.ask("starting_price");
+    void this.lookUp(plate);
+  }
+
+  /** Ends the current car, keeping the log: its draft stays saved, its answers are dropped. */
+  private leaveCar(): void {
+    this.generation += 1;
+    this.writes?.stop();
+    this.writes = null;
+    const { entries, save } = this.state;
+    this.state = { ...EMPTY, entries, save: save === "disabled" ? "disabled" : "none" };
+  }
+
+  private async lookUp(plate: string): Promise<void> {
+    const isCurrent = this.claim();
+    try {
+      const lookup = await lookUpPlate(plate);
+      if (!isCurrent()) return;
+      if (!LISTABLE.has(lookup.outcome) || !lookup.car) return this.refuseCar({ status: 422, code: lookup.outcome, request_id: null });
+      this.update({ car: lookup.car, lookingUp: false });
+      this.say({ kind: "car", plate, car: lookup.car, lookup });
+      this.startWrites();
+      this.askNext();
+    } catch (error) {
+      if (isCurrent()) this.refuseCar(problemOf(error));
+    }
+  }
+
+  /** The car cannot be sold here: the plate and everything typed for it are let go. */
+  private refuseCar(problem: Problem): void {
+    this.leaveCar();
+    storeIntake(null);
+    this.say({ kind: "problem", problem });
+    this.ask("plate", true);
+  }
+
+  /** ADR 017: an explicit sale by a signed-in seller saves privately; a bare lookup never does. */
+  private startWrites(): void {
+    const { plate, car, save } = this.state;
+    if (!plate || !car || !this.explicit || this.writes || save === "disabled" || this.account === undefined) return;
+    if (!this.account) {
+      if (save !== "sign_in") this.say({ kind: "sign_in" });
+      this.update({ save: "sign_in" });
+      this.remember();
+      return;
+    }
+    const isCurrent = this.claim();
+    this.writes = new DraftWrites(plate, (outcome) => {
+      if (isCurrent()) this.written(outcome);
+    });
+    this.update({ save: "saving" });
+    this.writes.queue(this.typedTerms());
+    void this.writes.start();
+  }
+
+  /** The terms typed for this car so far, which the first save sends. */
+  private typedTerms(): IntakeTerms {
+    return Object.fromEntries(TERM_FIELDS.filter((field) => this.state.terms[field] !== undefined).map((field) => [field, this.state.terms[field]]));
+  }
+
+  private written(outcome: WriteOutcome): void {
+    switch (outcome.kind) {
+      case "saved":
+        return this.adopt(outcome.draft);
+      case "destination":
+        this.update({ destination: outcome.destination, asked: null, save: "none" });
+        this.say({ kind: "destination", destination: outcome.destination });
+        return;
+      case "refused":
+        return outcome.field ? this.refuseTerm(outcome.field, outcome.problem) : this.refuseCar(outcome.problem);
+      case "disabled":
+        this.writes = null;
+        this.update({ save: "disabled" });
+        this.say({ kind: "writes_off" });
+        return;
+      case "sign_in":
+        this.writes = null;
+        this.update({ save: "sign_in" });
+        this.say({ kind: "sign_in" });
+        return;
+      case "failed":
+        this.update({ save: "failed" });
+        this.askNext();
+    }
+  }
+
+  /** The server's draft: its terms fill what this tab has not changed, then defaults apply. */
+  private adopt(draft: SellDraftOut): void {
+    const writes = this.writes!;
+    const terms = { ...this.state.terms };
+    for (const field of TERM_FIELDS) {
+      const saved = draft.terms[field];
+      if (!writes.isUnsaved(field)) {
+        if (saved == null) delete terms[field];
+        else Object.assign(terms, { [field]: saved });
+      }
+    }
+    const defaults = Object.fromEntries(Object.entries(DEFAULT_TERMS).filter(([field]) => terms[field as TermField] === undefined));
+    this.update({ terms: { ...terms, ...defaults }, intakeId: draft.id, save: writes.busy ? "saving" : "saved" });
+    this.remember();
+    if (Object.keys(defaults).length) writes.queue(defaults);
+    this.askNext();
+  }
+
+  private refuseTerm(field: TermField, problem: Problem): void {
+    const terms = { ...this.state.terms };
+    delete terms[field];
+    this.update({ terms, readingSource: field === "mileage" ? null : this.state.readingSource });
+    this.say({ kind: "problem", problem });
+    if (field === "starting_price" || field === "mileage") this.ask(field, true);
+  }
+
+  /** A bare amount answers the question asked, or the field its unit names. */
+  private fillAmount(words: string): boolean {
+    const amount = amountIn(words)!;
+    const field = amount.unit === "km" ? "mileage" : amount.unit === "ils" ? "starting_price" : this.state.asked;
+    if (!field) return false;
+    if (!this.state.plate) {
+      this.say({ kind: "problem", problem: { status: 422, code: "plate_required_first", request_id: null } });
+      this.ask("plate", true);
+      return true;
+    }
+    if (field === "mileage") this.setMileage(amount.value, "typed");
+    else this.setPrice(amount.value);
+    this.askNext();
+    return true;
+  }
+
+  private setPrice(price: number): void {
+    const code = startingPriceProblem(price);
+    if (code) return this.refuseLocally("starting_price", code);
+    this.setTerms({ starting_price: price });
+  }
+
+  private setMileage(km: number, source: ReadingSource): void {
+    const code = mileageProblem(km, registryKm(this.state.car));
+    if (code) return this.refuseLocally("mileage", code);
+    this.update({ readingSource: source });
+    this.setTerms({ mileage: km });
+  }
+
+  private refuseLocally(field: AskedField, code: string): void {
+    this.say({ kind: "problem", problem: { status: 422, code, request_id: null } });
+    this.ask(field, true);
+  }
+
+  private setTerms(change: IntakeTerms): void {
+    this.update({ terms: { ...this.state.terms, ...change }, ...(this.writes && { save: "saving" as const }) });
+    for (const [field, value] of Object.entries(change)) this.say({ kind: "value", field: field as TermField, value });
+    this.writes?.queue(change);
+    // A visitor's terms wait in the tab for the save after sign-in, whenever they were typed.
+    this.remember();
+  }
+
+  /** One sell-parser call for words that are more than a number. */
+  private async parse(text: string): Promise<Problem | null> {
+    const isCurrent = this.claim();
+    const { asked } = this.state;
+    const sent = this.parserDraft();
+    this.update({ reading: true });
+    try {
+      const answer = await sendSellTurn({ text, draft: sent, asked: asked ? [asked] : [] });
+      if (!isCurrent()) return null;
+      // Reading ends first, so the question that follows the answer is no longer held back.
+      this.update({ reading: false });
+      this.understood(answer, sent);
+      return null;
+    } catch (error) {
+      if (!isCurrent()) return null;
+      this.update({ reading: false });
+      this.askNext();
+      return problemOf(error);
+    }
+  }
+
+  private parserDraft(): SellDraft {
+    const { plate, terms } = this.state;
+    const duration = terms.duration === "custom" ? undefined : terms.duration;
+    return Object.fromEntries(Object.entries({ ...terms, duration, plate: plate ?? undefined }).filter(([, value]) => value !== undefined));
+  }
+
+  /** The parser's reading of the message: a new plate starts a new car. Only the terms the
+   * message changed apply, so the old car's values never reach the new one. */
+  private understood(answer: SellTurnOut, sent: SellDraft): void {
+    const plate = answer.draft.plate ?? null;
+    if (plate !== null && plate !== this.state.plate) this.chooseCar(plate, false);
+    const base = sent;
+    const valueProblems = new Set(answer.problems.map((problem) => problem.field));
+    for (const { field, code } of answer.problems.filter((problem) => problem.field !== "plate")) {
+      this.say({ kind: "problem", problem: { status: 422, code, request_id: null } });
+      if (field === "starting_price" || field === "mileage") this.ask(field, true);
+    }
+    if (answer.draft.starting_price != null && answer.draft.starting_price !== base.starting_price && !valueProblems.has("starting_price")) this.setPrice(answer.draft.starting_price);
+    if (answer.draft.mileage != null && answer.draft.mileage !== base.mileage && !valueProblems.has("mileage")) this.setMileage(answer.draft.mileage, "typed");
+    const explicit: IntakeTerms = {};
+    if (answer.draft.reserve_price != null && answer.draft.reserve_price !== base.reserve_price) explicit.reserve_price = answer.draft.reserve_price;
+    if (answer.draft.duration != null && answer.draft.duration !== base.duration) explicit.duration = answer.draft.duration;
+    if (Object.keys(explicit).length) this.setTerms(explicit);
+    this.askNext();
+  }
+
+  /** The next question, asked once: the price, then photos with the optional licence and meter,
+   * then the kilometres once files have settled without a reading. Optional terms are never asked. */
+  private askNext(): void {
+    const { plate, destination, terms, photosAsked, filesSettled, mileageAsked, reading } = this.state;
+    // The parser or the resumed draft may still bring the answer; they ask once they arrive.
+    if (!plate || destination || reading || this.awaitingDraft()) return;
+    if (terms.starting_price === undefined) return this.ask("starting_price");
+    if (!photosAsked) {
+      this.update({ photosAsked: true, asked: null });
+      this.say({ kind: "ask", topic: "photos" });
+      return;
+    }
+    if (filesSettled && terms.mileage === undefined && !mileageAsked) {
+      this.update({ mileageAsked: true });
+      this.ask("mileage");
+      return;
+    }
+    if (this.state.asked && terms[this.state.asked] !== undefined) this.update({ asked: null });
+  }
+
+  private awaitingDraft(): boolean {
+    return this.writes !== null && this.state.intakeId === null && this.state.save === "saving";
+  }
+
+  /** Asks for `field` once; `again` repeats the question after a refused answer. */
+  private ask(field: AskedField | "plate", again = false): void {
+    const asked = field === "plate" ? null : field;
+    const current = field === "plate" ? this.lastAskedPlate() : this.state.asked === field;
+    if (current && !again) return;
+    this.update({ asked });
+    this.say({ kind: "ask", topic: field });
+  }
+
+  private lastAskedPlate(): boolean {
+    const last = this.state.entries.at(-1);
+    return last?.kind === "ask" && last.topic === "plate";
+  }
+
+  /** Keeps this tab's car for a reload or a sign-in return; terms only until the first save. */
+  private remember(): void {
+    const { plate, intakeId, terms } = this.state;
+    if (!plate || this.account === undefined) return;
+    storeIntake({ account: this.account, plate, intakeId, terms: this.account ? {} : terms });
+  }
+
+  /** Until the session is known, neither: the account decides which car may come back. */
+  private resumeOrAskPlate(): void {
+    if (this.account === undefined) return;
+    this.resume();
+    if (!this.state.plate) this.ask("plate");
+  }
+
+  /** A reload or sign-in return: the car this tab was selling, for the same visitor or account. */
+  private resume(): void {
+    const stored = readStoredIntake();
+    if (!stored || this.account === undefined) return;
+    if (stored.account !== null && stored.account !== this.account) return storeIntake(null);
+    this.chooseCar(stored.plate, false);
+    if (Object.keys(stored.terms).length) this.update({ terms: stored.terms });
+  }
+}
