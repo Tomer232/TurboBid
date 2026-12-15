@@ -5,6 +5,8 @@
 - The why line quotes the matched catalog values, and the criteria carry stable `catalog:`, `prefer.catalog:` and `prefer.signal.` keys that can be removed one by one.
 - Find asks once about towing brakes, a vague style, an opening roof, an equipment reading the words disagree with, or a contradiction. A panoramic roof and child-seat fit are explained as not recorded.
 
+- A typed reply to a Find question continues the question's search, as its choices do, and a refinement opening with also, instead or now (וגם, במקום, עכשיו) refines the search however long it is.
+
 ### Changed
 
 - 048 B066 ("something fun to drive would be nice, as long as it's automatic") now ranks automatics by performance and discloses it, instead of reporting an unused enjoyment preference (ADR 016). The search evaluation scores applied, family and unsupported disclosures separately, plus a horsepower tie-break check.
