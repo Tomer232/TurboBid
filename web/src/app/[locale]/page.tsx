@@ -51,6 +51,16 @@ async function loadPage(query: URLSearchParams): Promise<ListingPage | Problem> 
   }
 }
 
+/** 065A: closed auctions left the primary navigation for this secondary link on live home. */
+function ClosedAuctionsLink() {
+  const header = useTranslations("header");
+  return (
+    <Link href={{ pathname: "/", query: { status: "closed" } }} className="touch-target relative px-2 font-semibold whitespace-nowrap">
+      {header("closed")}
+    </Link>
+  );
+}
+
 interface AllAuctionsProps {
   query: URLSearchParams;
   firstPage: ListingPage | Problem;
@@ -61,7 +71,6 @@ interface AllAuctionsProps {
  * button. The list starts again whenever its query changes. */
 function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
   const t = useTranslations("browse");
-  const header = useTranslations("header");
   const closed = query.get("status") === "closed";
   const Heading = heading;
   const emptyMessage = closed ? t("closed_empty") : countPanelFilters(query) > 0 ? t("filtered_empty") : t("empty");
@@ -73,12 +82,7 @@ function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
           {closed ? t("closed_title") : t("list_title")}
         </Heading>
         <div className="flex flex-wrap items-center gap-2">
-          {/* 065A: closed auctions left the primary navigation for this secondary link. */}
-          {!closed && (
-            <Link href={{ pathname: "/", query: { status: "closed" } }} className="touch-target relative px-2 font-semibold whitespace-nowrap">
-              {header("closed")}
-            </Link>
-          )}
+          {!closed && <ClosedAuctionsLink />}
           <FilterPanel query={query.toString()} />
           {!closed && <SortMenu query={query.toString()} />}
         </div>
@@ -116,6 +120,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
           <EmptyNotice>
             {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
           </EmptyNotice>
+          <ClosedAuctionsLink />
         </div>
       </HomeSearch>
     );

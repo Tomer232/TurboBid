@@ -104,10 +104,22 @@ class HomeComposer {
     };
   }
 
-  /** The search came back: unlock the bar. */
-  settle(): void {
+  /** The search `turnId` came back: unlock the bar, unless a newer search or a view change took
+   * it over, which unlocks it itself. */
+  settle(turnId: string): void {
+    if (this.activeSearch !== turnId) return;
+    this.unlock();
+  }
+
+  private unlock(): void {
     this.finding = false;
     this.bar?.setFinding(false);
+  }
+
+  /** 065A: no search on its way changes the page from now on, and the bar is free at once. */
+  endSearch(): void {
+    this.activeSearch = null;
+    this.unlock();
   }
 
   /** A refused search's words come back to the bar, unless new ones were typed meanwhile. */
@@ -224,7 +236,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
 
   /** 065A: a search still on its way no longer changes the page once the sell view opens. */
   function openSellView() {
-    composer.activeSearch = null;
+    composer.endSearch();
     setSearch(null);
     setSelling(true);
   }
@@ -342,7 +354,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
       composer.bar?.setNotice({ kind: "problem", problem: problemOf(error), namespace: "find" });
       return;
     } finally {
-      composer.settle();
+      composer.settle(turn.id);
     }
     if (answer.intent !== "sell") {
       const { filters, criteria, clarification, notices, alternatives } = answer;
@@ -425,7 +437,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
   }
 
   function leaveSellView() {
-    composer.activeSearch = null;
+    composer.endSearch();
     setSearch(null);
     setSelling(false);
     sell.reset();

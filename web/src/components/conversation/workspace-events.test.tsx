@@ -166,6 +166,37 @@ describe("065A: the first buyer turn", () => {
     expect(document.querySelectorAll("li[data-turn]")).toHaveLength(1);
   });
 
+  it("A2: Sell frees the bar at once; after Back a new search stays locked though the old reply settles first", async () => {
+    const replies: ((response: Response) => void)[] = [];
+    fetch.mockImplementation(() => new Promise((resolve) => replies.push(resolve)));
+    renderApp();
+    await userEvent.type(bar(), "family car{Enter}");
+    expect(screen.getByRole("button", { name: "Find" })).toBeDisabled();
+
+    clickLink("Sell");
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Attach a photo of the plate or the vehicle licence" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Take a photo" })).toBeEnabled();
+    await userEvent.type(bar(), "x");
+    expect(bar()).toHaveValue("x");
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to all auctions" }));
+    expect(screen.getByRole("button", { name: "Find" })).toBeEnabled();
+    await userEvent.clear(bar());
+    await userEvent.type(bar(), "sports car{Enter}");
+    expect(replies).toHaveLength(2);
+
+    await act(async () => replies[0](jsonResponse(200, findAnswer(NOW, "en"))));
+    expect(screen.getByRole("button", { name: "Find" })).toBeDisabled();
+    expect(document.querySelectorAll('main [data-filter], [data-filter]:not([data-testid="conversation"] *)')).toHaveLength(0);
+    await userEvent.type(bar(), "red car{Enter}");
+    expect(replies).toHaveLength(2);
+
+    await act(async () => replies[1](jsonResponse(200, findAnswer(NOW, "en"))));
+    expect(screen.getByRole("button", { name: "Find" })).toBeEnabled();
+    expect(document.querySelectorAll('[data-filter]:not([data-testid="conversation"] *)').length).toBeGreaterThan(0);
+  });
+
   it("A2: a late reply about selling, after Sell, sends nothing more to the sell chat", async () => {
     let answer!: (response: Response) => void;
     fetch.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
