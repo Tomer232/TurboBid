@@ -2,9 +2,7 @@ import { useTranslations } from "next-intl";
 import { fuelLabel } from "@/components/find/FilterChips";
 import { useFormats } from "@/i18n/format";
 import type { FindFilters } from "@/lib/api/types";
-
-// The seats the server reads a family car as; any other count was the buyer's own.
-const FAMILY_CAR_SEATS = 5;
+import { FAMILY_CAR_SEATS } from "@/lib/find-summary";
 
 /** After chip removal the original words are stale. Rebuild only the surviving conditions,
  * using the same public labels as the chips and the server's additional criteria, an order

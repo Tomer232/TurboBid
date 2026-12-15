@@ -5,7 +5,7 @@ import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
 import { BADGE_ORDER, type FindFilters, type FindGuidance, type Fuel } from "@/lib/api/types";
-import { fuelNames } from "@/lib/find-summary";
+import { FAMILY_CAR_SEATS, fuelNames } from "@/lib/find-summary";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 // What the agent understood, in its lilac.
@@ -37,10 +37,15 @@ function chipsOf(filters: FindFilters, family: boolean, t: Translate, formats: F
   }
   if (fuel?.length) chips.push({ filter: "fuel", label: fuelLabel(fuel, t, formats) });
   if (gearbox) chips.push({ filter: "gearbox", label: t(`enums.gearbox.${gearbox}`) });
-  if (min_seats != null) {
-    chips.push({ filter: "min_seats", label: t(family ? "find.chips.family_seats" : "find.chips.min_seats", { count: min_seats }) });
+  if (family) {
+    const label = min_seats === FAMILY_CAR_SEATS
+      ? t("find.chips.family_seats", { count: min_seats })
+      : t("find.family_words");
+    chips.push({ filter: "family", label });
   }
-  if (family && min_seats == null) chips.push({ filter: "family", label: t("find.family_words") });
+  if (min_seats != null && (!family || min_seats !== FAMILY_CAR_SEATS)) {
+    chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
+  }
   if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
   if (min_seller_level != null) chips.push({ filter: "min_seller_level", label: t("find.chips.min_seller_level", { level: min_seller_level }) });
@@ -58,6 +63,7 @@ function useChips(filters: FindFilters, criteria: FindGuidance["criteria"], fami
   const formats = useFormats();
   const chips = chipsOf(filters, family, t, formats);
   for (const { key, label } of criteria ?? []) {
+    if (family && key === "family") continue;
     chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
   }
   return chips;

@@ -1,5 +1,8 @@
 import type { FindOut, FindSort, Fuel } from "./api/types";
 
+// 065Q applies this minimum with family unless the buyer supplies a seat limit.
+export const FAMILY_CAR_SEATS = 5;
+
 /** 065S S2, S3: what a search's reply says about its matches, kept with its turn so a restored
  * turn says the same. `exact` is false when an older answer gave no total, so the count is only
  * what came back. */
@@ -9,6 +12,7 @@ export interface FindSummary {
   /** The cards shown before Show more. */
   visible: number;
   sort: FindSort;
+  orderAnnounced: boolean;
   family: boolean;
   /** The first card's current price, under a price order only. */
   leadPrice: number | null;
@@ -20,11 +24,13 @@ export function summaryOf(answer: FindOut): FindSummary {
   const returned = answer.results.length + answer.more.length;
   const sort = answer.sort ?? "relevance";
   const lead = answer.results[0]?.listing;
+  const order = answer.criteria?.find(({ key }) => key === "sort")?.label;
   return {
     total: answer.total_matches ?? returned,
     exact: answer.total_matches != null,
     visible: answer.results.length,
     sort,
+    orderAnnounced: Boolean(order && answer.notices?.some((notice) => notice.toLowerCase().startsWith(order.toLowerCase()))),
     family: answer.family === true,
     leadPrice: lead && PRICE_ORDERS.includes(sort) ? (lead.current_price ?? lead.starting_price) : null,
   };

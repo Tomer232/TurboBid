@@ -16,7 +16,7 @@ export function MatchSummary({ summary }: { summary: FindSummary }) {
     <p className="text-agent-ink">
       {t(found, { count: total })}
       {sort === "relevance" && total > visible && visible > 1 && <> {t("best_visible", { count: visible })}</>}
-      {sort !== "relevance" && total > 1 && <> {t("sorted", { order: tFind(`order.${sort}`) })}</>}
+      {sort !== "relevance" && total > 1 && !summary.orderAnnounced && <> {t("sorted", { order: tFind(`order.${sort}`) })}</>}
       {leadPrice !== null && (sort === "price_asc" || sort === "price_desc") && (
         <> {t.rich(`lead_price.${sort}`, { price: formats.price(leadPrice), ...BIDI_TAGS })}</>
       )}

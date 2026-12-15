@@ -217,7 +217,7 @@ describe("065S S4: refinements keep applied preferences and ordering", () => {
     vi.spyOn(window, "matchMedia").mockImplementation(
       (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
     );
-    const criteria = [{ key: "sort", label: order }, { key: "prefer.roof", label: preference }];
+    const criteria = [{ key: "family", label: family }, { key: "sort", label: order }, { key: "prefer.roof", label: preference }];
     const applied = { criteria, family: true, sort: "price_asc" } as const;
     const sent = answerRequests(
       answer(2, { ...applied, filters: { max_price: 60_000 } }, locale),
@@ -274,10 +274,39 @@ describe("065S S2: counts at each size", () => {
 });
 
 describe("065S S3: the order applied, said plainly", () => {
+  // The public criteria and notices from 065P's answer_find_request, with synthetic cards.
+  it.each([
+    ["en", "cheapest family car", "family car", "cheapest first", "Cheapest first, across every matching car (240).", "Show 195 more matches"],
+    ["he", "רכב המשפחה הזול ביותר", "רכב משפחתי", "הכי זול קודם", "הכי זול קודם, מתוך כל הרכבים המתאימים (240).", "הצגת 195 רכבים מתאימים נוספים"],
+  ] as const)("%s: one family and one order across 240 matches, including an unbid leader", async (locale, words, family, order, notice, more) => {
+    const response = answer(200, {
+      filters: { min_seats: 5 }, family: true, sort: "price_asc", total_matches: 240, ranking: "trust_only",
+      criteria: [{ key: "family", label: family }, { key: "sort", label: order }],
+      notices: [notice],
+    }, locale);
+    response.results[0].listing.current_price = null;
+    response.results[0].listing.starting_price = 48_000;
+    const sent = answerRequests(response, answer(1, { criteria: [{ key: "sort", label: order }], sort: "price_asc" }, locale));
+    renderApp(locale);
+    await search(words);
+    expect(reply()).toHaveTextContent(notice);
+    expect(reply()).toHaveTextContent("48,000");
+    expect(reply()).not.toHaveTextContent(/Sorted |מסודרים/);
+    expect(heading()).toHaveTextContent("240");
+    expect(resultChips()).toHaveLength(2);
+    expect(understoodChips()).toEqual(resultChips());
+    expect(resultChips()[1]).toBe(order);
+    expect(screen.getAllByRole("article")).toHaveLength(5);
+    expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+    await removeChip("family");
+    expect(sent).toEqual([words, order]);
+    expect(resultChips()).toEqual([order]);
+  });
+
   const CHEAPEST_FAMILY = (locale: Locale, label: string) =>
     answer(12, {
       filters: { min_seats: 5 }, family: true, sort: "price_asc", total_matches: 12,
-      criteria: [{ key: "sort", label }],
+      criteria: [{ key: "family", label: locale === "he" ? "רכב משפחתי" : "family car" }, { key: "sort", label }],
       results: [match(1, 48_000), match(2, 51_000), match(3, 53_000), match(4, 60_000), match(5, 61_000)],
     }, locale);
 
@@ -309,7 +338,7 @@ describe("065S S3: the order applied, said plainly", () => {
 
     const again = answerRequests(CHEAPEST_FAMILY("he", "הכי זול קודם"), answer(30, { sort: "price_asc", criteria: [{ key: "sort", label: "הכי זול קודם" }] }, "he"));
     await search("רכב המשפחה הזול ביותר");
-    await removeChip("min_seats");
+    await removeChip("family");
     expect(again[1]).toBe("הכי זול קודם");
   });
 
