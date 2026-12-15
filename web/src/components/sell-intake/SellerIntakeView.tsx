@@ -6,6 +6,7 @@ import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
+import { DraftCardSection } from "@/components/draft-preview/DraftCardSection";
 import { ChatLineItem, TurboBidLine } from "@/components/sell-chat/ChatLines";
 import { useRevealNewest } from "@/components/sell-chat/useRevealNewest";
 import { DraftUploads } from "@/components/sell-uploads/DraftUploads";
@@ -136,6 +137,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
         </ol>
       </div>
       {uploads && uploadQueue && <DraftUploads uploads={uploads} queue={uploadQueue} />}
+      <DraftCardSection intake={intake} />
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
       <div ref={endRef} aria-hidden="true" />
     </div>

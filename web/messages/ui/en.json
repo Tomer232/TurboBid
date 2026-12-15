@@ -1574,6 +1574,73 @@
     "cancel": "Cancel",
     "saved": "Title saved."
   },
+  "draft_card": {
+    "ready": "Your listing is ready. Publish it or tell me what to change.",
+    "heading": "Your listing before it goes live",
+    "cover_alt": "The listing's first photo",
+    "photo_count": "Photo 1 of {count}",
+    "photo_reviewing": "Photo being checked",
+    "photo_attention": "Replace this photo",
+    "no_photo": "No photo yet",
+    "km": "<ltr>{km}</ltr> km",
+    "km_from_meter": "from the meter photo",
+    "owners": "{count, plural, =1 {First owner} =2 {Second owner} =3 {Third owner} other {Owner no. #}}",
+    "starting_price": "Starting price",
+    "reserve": "Your reserve <ltr>{amount}</ltr>, seen only by you",
+    "badges_label": "Checks",
+    "badge": {
+      "neutral": {
+        "seller": "Seller: not checked yet",
+        "car": "Car: not checked yet"
+      },
+      "pending": {
+        "seller": "Seller: checking",
+        "car": "Car: checking"
+      }
+    },
+    "features_label": "Features of this model, from the Ministry of Transport catalog",
+    "feature": {
+      "horsepower": "<ltr>{horsepower}</ltr> HP",
+      "four_wheel_drive": "4×4",
+      "sunroof": "Sunroof",
+      "airbags": "<ltr>{count}</ltr> airbags"
+    },
+    "duration": "Auction length",
+    "publish": "Publish",
+    "blocker": {
+      "mileage": "Tell me the km to publish.",
+      "starting_price": "Tell me the opening price to publish.",
+      "duration": "Choose how long the auction runs to publish.",
+      "photo": "Add a photo to publish.",
+      "photo_review": "The photos are still being checked.",
+      "photo_attention": "Replace the photos that cannot be shown.",
+      "files_pending": "Waiting for your files.",
+      "saving": "Saving your changes."
+    },
+    "state": {
+      "converting": "Saving your listing.",
+      "submitting": "Sending it for its checks.",
+      "checking": "Checking the listing. It goes live when the checks finish.",
+      "checking_slow": "The checks are taking longer than usual. The listing page shows how they are going.",
+      "live": "Your listing is live.",
+      "check_failed": "The checks did not pass. The listing page says why.",
+      "changed": "The draft changed while you were publishing. Look it over and press Publish again."
+    },
+    "open_listing": "Open the listing",
+    "retry": "Try again",
+    "unsupported": {
+      "no_evidence": "The records for this car do not show {claim}, so the listing does not say it.",
+      "contradicts_evidence": "The records for this car do not support {claim}, so the listing does not say it.",
+      "not_checkable": "No record can confirm {claim}, so the listing does not say it."
+    },
+    "claim": {
+      "roof_window": "a sunroof",
+      "four_wheel_drive": "four-wheel drive",
+      "first_owner": "a first owner",
+      "accident_free": "no accidents",
+      "condition": "its condition"
+    }
+  },
   "sell_uploads": {
     "label": "Photos and paperwork",
     "add": "Add photos, licence or odometer",
