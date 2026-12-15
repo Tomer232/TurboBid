@@ -407,3 +407,61 @@ describe("065H: a comparison with no car on screen", () => {
     expect(routed.state.pending).toBeNull();
   });
 });
+
+describe("065H review of #318: one car must fit every word that describes it", () => {
+  it.each([
+    "does the green Toyota have a towbar?",
+    "does the Toyota from 2020 have cruise control?",
+    "לטויוטה הלבנה יש וו גרירה?",
+  ])("%s asks again instead of taking the blue 2019 Toyota", (words) => {
+    const routed = send(INITIAL_REFERENCE_STATE, words);
+    expect(routed.decision).toMatchObject({ route: "clarify", listingIds: [], clarification: { reason: "no_match", intent: "ask" } });
+  });
+
+  it("still takes the Toyota when every word fits it", () => {
+    expect(send(INITIAL_REFERENCE_STATE, "does the blue Toyota from 2019 have a towbar?").decision).toMatchObject({ route: "ask", listingIds: [TOYOTA] });
+  });
+
+  it("still compares two cars named each by its own words", () => {
+    expect(send(INITIAL_REFERENCE_STATE, "compare the blue Toyota with the red Kia").decision).toMatchObject({
+      route: "compare",
+      listingIds: [TOYOTA, KIA],
+    });
+  });
+});
+
+describe("065H review of #318: a car the words pick outranks \"it\"", () => {
+  it.each([
+    ["does the red car have its service history?", KIA],
+    ["is the Hyundai price final, or can it go lower?", HYUNDAI],
+    ["תציע על האדומה, היא נראית טוב", KIA],
+  ])("after the Toyota, %s", (words, listingId) => {
+    const toyota = send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?");
+    expect(toyota.decision.listingIds).toEqual([TOYOTA]);
+    expect(send(toyota.state, words).decision.listingIds).toEqual([listingId]);
+  });
+
+  it.each(["is it blue?", "does it have its service history?", "תציע עליו"])("after the Toyota, %s is still about it", (words) => {
+    const toyota = send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?");
+    expect(send(toyota.state, words).decision.listingIds).toEqual([TOYOTA]);
+  });
+});
+
+describe("065H review of #318: a car reported gone is not remembered", () => {
+  const goneToyota = new Map([[TOYOTA, { listingId: TOYOTA, aliases: [], photoColour: null, live: false }]]);
+
+  it("is not found again by its name", () => {
+    const toyota = send(INITIAL_REFERENCE_STATE, "does the Toyota have a sunroof?");
+    expect(toyota.decision).toMatchObject({ route: "ask", listingIds: [TOYOTA] });
+    const again = send(toyota.state, "does the Toyota have a towbar?", viewOf(HOME_HE), goneToyota);
+    expect(again.decision.route).toBe("clarify");
+    expect(again.decision.listingIds).not.toContain(TOYOTA);
+  });
+
+  it("is no longer what \"it\" means, so no bid goes to it", () => {
+    const toyota = send(INITIAL_REFERENCE_STATE, "does the Toyota have a sunroof?");
+    const bid = send(toyota.state, "תציע עליו", viewOf(HOME_HE), goneToyota);
+    expect(bid.decision.route).toBe("clarify");
+    expect(bid.decision.listingIds).not.toContain(TOYOTA);
+  });
+});

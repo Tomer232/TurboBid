@@ -10,3 +10,4 @@
 
 - 065H: a statement describing the car the buyer wants, such as "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו" or a small car for a student, searches even when a car is in focus and the words say "it"; questions and bids about the car in focus still go to it.
 - 065H: "compare these two" with no car on screen compares the last two cars opened, as before, instead of offering an empty choice.
+- 065H: a car is taken for a question or bid only when it fits every word describing it ("the green Toyota" is not the blue one on screen); a car the words pick by name, colour, position, side or price outranks "it"; and a car the listing service reports gone is neither found again by name nor meant by "it".

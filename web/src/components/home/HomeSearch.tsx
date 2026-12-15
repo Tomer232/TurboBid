@@ -496,12 +496,13 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   }
 
   /** 065H: a turn about shown cars goes to whoever answers or bids (065I, 065J), and a
-   * clarification is offered only when someone takes its turn and it has cars to offer. False
-   * leaves it to the earlier paths, so nothing goes unanswered: "compare these two" with no
-   * car on screen still compares the last two cars opened (§7). */
+   * clarification is offered only when someone takes its turn. False leaves it to the earlier
+   * paths, so nothing goes unanswered: "compare these two" with no car on screen still compares
+   * the last two cars opened (§7). */
   function sendCarTurn(decision: RoutingDecision, view: TurnView): boolean {
     if (decision.route === "clarify") {
-      if (decision.listingIds.length === 0) return false;
+      const nothingToCompare = decision.clarification?.intent === "compare" && decision.listingIds.length === 0;
+      if (nothingToCompare) return false;
       if (!decision.clarification || !references.takes(decision.clarification.intent)) return false;
       setNotice({ kind: "reference", decision, view });
     } else if (!references.deliver(decision)) {

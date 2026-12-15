@@ -242,6 +242,16 @@ describe("065H: home turns about shown cars", () => {
     expect(bar()).toHaveValue("");
   });
 
+  it("tells the buyer no car fits a description only partly met, and sends nothing", async () => {
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    await userEvent.type(bar(), "לטויוטה הלבנה יש וו גרירה?{Enter}");
+
+    expect(await screen.findByText(/אף רכב|לא מתאים|No car/u)).toBeInTheDocument();
+    expect(taken).toEqual([]);
+    expect(findCalls()).toBe(0);
+  });
+
   it("a search for a blue car still goes to Find, once", async () => {
     const taken: CarTurn[] = [];
     const heard: WorkspaceEvent[] = [];

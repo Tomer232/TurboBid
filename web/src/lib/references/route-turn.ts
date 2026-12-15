@@ -151,9 +151,12 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
   if (intent === "ask" && describesWantedCar(words)) return findTurn(state, decide, view);
 
   const shown = candidatesOf(view.visible, facts);
-  const pool = [...shown, ...[...state.known.values()].filter((car) => !shown.some((seen) => seen.listingId === car.listingId))];
+  // A car the listing service reports gone is neither remembered nor what "it" means any more.
+  const gone = (listingId: string) => facts?.get(listingId)?.live === false;
+  const remembered = [...state.known.values()].filter((car) => !gone(car.listingId) && !shown.some((seen) => seen.listingId === car.listingId));
+  const pool = [...shown, ...remembered];
   const reference = readReference(words);
-  const target = currentTarget(state, view);
+  const target = currentTarget(state, view).filter((listingId) => !gone(listingId));
 
   if (state.pending) {
     const chosen = choiceIn(state.pending, reference, view.visible.direction);
@@ -171,8 +174,9 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
   const aboutCars = intent !== "ask" || reference.pointed || question;
   if (!aboutCars) return findTurn(state, decide, view);
 
-  // "It" is the car already being talked about, even when the words also say what it has.
-  const pointsAtTarget = reference.pronoun && !reference.plural && target.length === 1 && intent !== "compare";
+  // "It" is the car already being talked about, even when the words also say what it has,
+  // unless they pick a car themselves.
+  const pointsAtTarget = reference.pronoun && !reference.selects && !reference.plural && target.length === 1 && intent !== "compare";
   const resolution: Resolution = pointsAtTarget
     ? { kind: "unreferenced" }
     : resolveReference(reference, {

@@ -72,14 +72,18 @@ interface Pool {
   wantsSeveral: boolean;
 }
 
-/** Picks the cars `reference` describes. Names, colours and year combine; a position, side or
- * price then picks among the cars they leave. */
+/** Picks the cars `reference` describes. Names, colours and year combine: one car must have
+ * every one of them, while a comparison or "both" may name each car by its own. A position,
+ * side or price then picks among the cars they leave. */
 export function resolveReference(reference: CarReference, pool: Pool): Resolution {
   const features = featuresOf(reference, pool.candidates);
   const selects = reference.price !== null || reference.side !== null || reference.ordinal !== null;
   if (features.length === 0 && !selects) return { kind: "unreferenced" };
 
+  const several = pool.wantsSeveral || reference.plural;
   let matches = features.length > 0 ? bestMatches(pool.candidates, features) : [...pool.candidates];
+  // "The green Toyota" is not the blue one on screen: a car matching only some words is not it.
+  if (!several) matches = matches.filter((car) => features.every((feature) => feature(car)));
   if (pool.overflow && !(features.length === 0 && reference.ordinal?.from === "start" && !reference.side && !reference.price)) {
     // Cars past the cap went unrecorded, so a match among the recorded ones may not be the only one.
     return unclear("overflow", matches);
@@ -91,7 +95,7 @@ export function resolveReference(reference: CarReference, pool: Pool): Resolutio
   if (matches.length === 0) return { kind: "unclear", reason: "no_match", listingIds: [] };
   const conflicted = matches.filter((car) => colourConflicts(car, reference.colours));
   if (conflicted.length > 0) return unclear("colour_conflict", matches);
-  if (matches.length === 1 || pool.wantsSeveral || reference.plural) {
+  if (matches.length === 1 || several) {
     return { kind: "found", listingIds: matches.map((car) => car.listingId) };
   }
   return unclear("several_match", matches);

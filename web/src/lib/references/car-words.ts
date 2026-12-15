@@ -30,6 +30,10 @@ export interface CarReference {
   pronoun: boolean;
   /** "them", "both", "the first two": more than one car is meant. */
   plural: boolean;
+  /** The words pick a shown car themselves, by a definite name or colour, a position, a side
+   * or a price, so "it" in them does not decide which car: "does the red car have its service
+   * history?". */
+  selects: boolean;
   /** The words point at a car already on screen: a definite name or colour ("הכחולה", "the
    * Toyota", "למיצובישי"), a position, a side, a price or a pronoun. "רכב כחול" or "a blue car"
    * describes a car to find instead. */
@@ -231,6 +235,7 @@ export function readReference(words: string): CarReference {
   const side = RIGHT.test(text) ? "right" : LEFT.test(text) ? "left" : null;
   const pronoun = PRONOUN.test(text);
   const plural = PLURAL.test(text) || (ordinal?.count ?? 1) > 1;
+  const selects = named.pointed || pointsByColour(text) || ordinal !== null || side !== null || price !== null;
   return {
     colours: coloursIn(text, { strict: true }),
     names: named.names,
@@ -241,7 +246,8 @@ export function readReference(words: string): CarReference {
     ordinal,
     pronoun,
     plural,
-    pointed: named.pointed || pointsByColour(text) || ordinal !== null || side !== null || price !== null || pronoun || plural,
+    selects,
+    pointed: selects || pronoun || plural,
   };
 }
 
