@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
 import type { DraftFileOut, PlateLookupOut, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
 import { plateLookup, PLATES, REGISTRY_MILEAGE } from "../../../test/fixtures.mjs";
+import { SERVER_CALLS } from "@/components/draft-preview/publication";
+import { forgetStoredIntake } from "./intake-storage";
 import { SellerIntake, type IntakeEntry } from "./seller-intake";
 
 const api = vi.hoisted(() => ({
@@ -775,5 +777,100 @@ describe("065E: card edits, the listing's copy and Publish in the conversation",
     await settle();
     expect(intake.state.publishing).toEqual({ kind: "live", listingId: DRAFT_ID });
     expect(api.submitListing).not.toHaveBeenCalled();
+  });
+
+  it("forgets the car once Publish converts the draft, so Sell opens empty and starts no draft", async () => {
+    const { intake } = await cardShown();
+    vi.spyOn(SERVER_CALLS, "complete").mockResolvedValue({ kind: "listing", id: DRAFT_ID, status: "draft" });
+    api.submitListing.mockResolvedValue({});
+    api.getSellerListing.mockResolvedValue({ status: "live", badges: [] });
+    await intake.publish();
+    await settle();
+    expect(intake.state.publishing).toEqual({ kind: "live", listingId: DRAFT_ID });
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+
+    // The seller deletes the listing, then opens Sell again on a later visit.
+    api.startSellDraft.mockClear();
+    api.lookUpPlate.mockClear();
+    const later = signedIn();
+    await later.start(null);
+    await settle();
+    expect(api.lookUpPlate).not.toHaveBeenCalled();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(later.state.plate).toBeNull();
+    expect(topics(later.state.entries)).toEqual(["ask:plate"]);
+
+    // Sell pressed again in the same view after the car went live.
+    await intake.start(null);
+    await settle();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(intake.state.plate).toBeNull();
+    expect(topics(intake.state.entries)).toEqual(["ask:plate"]);
+  });
+});
+
+const STORED_INTAKE = "turbobid.sell.intake";
+
+describe("Sell opens fresh when the stored draft is no longer open", () => {
+  function storedDraft(): void {
+    sessionStorage.setItem(STORED_INTAKE, JSON.stringify({ account: ACCOUNT, plate: PLATES.ok, intakeId: DRAFT_ID, terms: {} }));
+  }
+
+  it.each([
+    ["converted", new ApiError({ status: 409, code: "draft_converted", request_id: null })],
+    ["missing", new ApiError({ status: 404, code: "not_found", request_id: null })],
+    ["another seller's", new ApiError({ status: 403, code: "forbidden", request_id: null })],
+  ])("forgets a %s draft and starts none", async (_case, problem) => {
+    storedDraft();
+    api.getSellDraft.mockRejectedValue(problem);
+    const intake = signedIn();
+    await intake.start(null);
+    await settle();
+    expect(api.getSellDraft).toHaveBeenCalledWith(DRAFT_ID);
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+    expect(intake.state.plate).toBeNull();
+    expect(topics(intake.state.entries)).toEqual(["ask:plate"]);
+  });
+
+  it("forgets a draft that is a listing now and starts none", async () => {
+    storedDraft();
+    api.getSellDraft.mockResolvedValue({ kind: "listing", id: DRAFT_ID, status: "live" });
+    const intake = signedIn();
+    await intake.start(null);
+    await settle();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+    expect(topics(intake.state.entries)).toEqual(["ask:plate"]);
+  });
+
+  it("keeps an unanswered draft stored for the next visit, without starting one", async () => {
+    storedDraft();
+    api.getSellDraft.mockRejectedValue(new ApiError({ status: 0, code: "unreachable", request_id: null }));
+    const intake = signedIn();
+    await intake.start(null);
+    await settle();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(STORED_INTAKE)).not.toBeNull();
+    expect(topics(intake.state.entries)).toEqual(["ask:plate"]);
+  });
+
+  it("still resumes an open draft after a reload", async () => {
+    serverDraft({ starting_price: 45_000 });
+    storedDraft();
+    const intake = signedIn();
+    await intake.start(null);
+    await settle();
+    expect(intake.state.plate).toBe(PLATES.ok);
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(intake.state.terms.starting_price).toBe(45_000);
+  });
+
+  it("forgets the stored car when the seller deletes its listing", () => {
+    storedDraft();
+    forgetStoredIntake("another-listing");
+    expect(sessionStorage.getItem(STORED_INTAKE)).not.toBeNull();
+    forgetStoredIntake(DRAFT_ID);
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
   });
 });

@@ -36,3 +36,8 @@ export function storeIntake(intake: StoredIntake | null): void {
     // Storage full or switched off: the draft is still saved, the tab just will not resume it.
   }
 }
+
+/** The seller deleted the listing or draft `id`: Sell no longer comes back to its car. */
+export function forgetStoredIntake(id: string): void {
+  if (readStoredIntake()?.intakeId === id) storeIntake(null);
+}
