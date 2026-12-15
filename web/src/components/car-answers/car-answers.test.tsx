@@ -2,15 +2,17 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisibleCars } from "@/components/card/visible-cars";
+import { useCarReferences, type CarReferences } from "@/components/conversation/car-references";
+import { ConversationProvider, useConversation } from "@/components/conversation/ConversationProvider";
+import { TurnReply } from "@/components/conversation/TurnReply";
 import type { TurnView } from "@/components/conversation/turn-views";
 import { askQuestion, getListing, listRecentQuestions } from "@/lib/api/listing-browser";
 import { ApiError } from "@/lib/api/request";
 import type { ListingDetailOut, ListingFactOut, QuestionOut, SentenceOut, UserOut } from "@/lib/api/types";
-import { INITIAL_REFERENCE_STATE, routeTurn, type ReferenceState, type RoutingDecision } from "@/lib/references/route-turn";
+import type { RoutingDecision } from "@/lib/references/route-turn";
 import { liveListing, question, SELLER } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
-import { CarTurnReply } from "./CarTurnReply";
-import { useCarAnswers, type CarAnswers } from "./useCarAnswers";
+import { useShownCarAnswers } from "./useShownCarAnswers";
 
 vi.mock("@/lib/api/listing-browser", async (original) => ({
   ...(await original<typeof import("@/lib/api/listing-browser")>()),
@@ -77,29 +79,31 @@ function homeView(turnId: string): TurnView {
   return { turnId, visible, activeResults: [], focusedListingId: null, lastResolvedId: null };
 }
 
-let state: ReferenceState;
 let sent = 0;
 
-/** The buyer sends `words`: 065H routes them and the result is handed to the consumer. */
-function send(answers: () => CarAnswers, words: string): RoutingDecision {
+/** The buyer sends `words` from home: 065H routes them against the frozen view and hands a car
+ * turn to its handler, as HomeSearch does. */
+function send(references: () => CarReferences, words: string): RoutingDecision {
   sent += 1;
   const turnId = `turn-${sent}`;
-  const routed = routeTurn(state, { turnId, words, view: homeView(turnId) });
-  state = routed.state;
+  let decision!: RoutingDecision;
   act(() => {
-    answers().consume(routed.decision);
+    decision = references().route(turnId, words, homeView(turnId), []);
+    references().deliver(decision);
   });
-  return routed.decision;
+  return decision;
 }
 
-function Conversation({ onAnswers }: { onAnswers: (answers: CarAnswers) => void }) {
-  const answers = useCarAnswers();
-  onAnswers(answers);
+/** The conversation's turns about shown cars, each with its reply, as the transcript shows them. */
+function Conversation({ onReferences }: { onReferences: (references: CarReferences) => void }) {
+  useShownCarAnswers();
+  onReferences(useCarReferences());
+  const { turns } = useConversation();
   return (
     <ol>
-      {[...answers.turns.values()].map((turn) => (
-        <li key={turn.decision.turnId} data-testid={turn.decision.turnId}>
-          <CarTurnReply turn={turn} onRetry={() => answers.retry(turn.decision.turnId)} />
+      {turns.map((turn) => (
+        <li key={turn.id} data-testid={turn.id}>
+          <TurnReply turn={turn} onRestore={vi.fn()} />
         </li>
       ))}
     </ol>
@@ -107,8 +111,13 @@ function Conversation({ onAnswers }: { onAnswers: (answers: CarAnswers) => void 
 }
 
 function renderConversation(options: { user?: UserOut | null; locale?: "he" | "en" } = {}) {
-  let current: CarAnswers | null = null;
-  renderInApp(<Conversation onAnswers={(answers) => (current = answers)} />, { user: BUYER, locale: "he", ...options });
+  let current: CarReferences | null = null;
+  renderInApp(
+    <ConversationProvider>
+      <Conversation onReferences={(references) => (current = references)} />
+    </ConversationProvider>,
+    { user: BUYER, locale: "he", ...options },
+  )
   return () => current!;
 }
 
@@ -131,7 +140,6 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
-  state = INITIAL_REFERENCE_STATE;
   vi.mocked(getListing).mockImplementation(async (listingId) => {
     const listing = LISTINGS[listingId];
     if (!listing) throw new ApiError({ status: 404, code: "listing_not_found", request_id: null });
@@ -156,9 +164,6 @@ describe("065I I1: answers about a car in view, without leaving the results", ()
     const decision = send(answers, words);
     // Local feedback before any reply.
     expect(within(screen.getByTestId(decision.turnId)).getByRole("status")).toHaveTextContent("מחפשים תשובה במקורות של המודעה");
-    act(() => {
-      expect(answers().consume(decision)).toBe(false);
-    });
 
     const reply = within(screen.getByTestId(decision.turnId));
     expect(await reply.findByTestId("answer-car")).toHaveAttribute("data-listing-id", TOYOTA);
@@ -228,7 +233,6 @@ describe("065I I2: replies stay with their turn and every rule of the car page h
 
     const older = send(answers, "לטויוטה יש מצלמה?");
     const newer = send(answers, "כמה מושבים יש למיצובישי?");
-    const focusAfterNewer = state;
     await waitFor(() => expect(askQuestion).toHaveBeenCalledTimes(2));
 
     await act(async () => second.resolve(answer(MITSUBISHI, "b", { sentences: [sentence("שבעה מושבים.", "7 seats")] })));
@@ -238,8 +242,8 @@ describe("065I I2: replies stay with their turn and every rule of the car page h
     expect(within(screen.getByTestId(older.turnId)).getByText("יש מצלמה.")).toBeInTheDocument();
     expect(within(screen.getByTestId(newer.turnId)).getByTestId("answer-car")).toHaveAttribute("data-listing-id", MITSUBISHI);
     expect(within(screen.getByTestId(newer.turnId)).queryByText("יש מצלמה.")).toBeNull();
-    expect(state).toBe(focusAfterNewer);
-    expect(state.lastTargetIds).toEqual([MITSUBISHI]);
+    // The older reply moved no focus: "it" is still the newer car.
+    expect(send(answers, "ויש לו וו גרירה?")).toMatchObject({ route: "ask", listingIds: [MITSUBISHI] });
   });
 
   it.each([
@@ -306,7 +310,7 @@ describe("065I I2: replies stay with their turn and every rule of the car page h
     const answers = renderConversation();
     const removed = "00000000-0000-4000-8000-000000000009";
     act(() => {
-      answers().consume({ route: "compare", listingIds: [TOYOTA, removed, KIA], words: "compare", clarification: null, turnId: "removed", explorationId: 0 });
+      answers().deliver({ route: "compare", listingIds: [TOYOTA, removed, KIA], words: "compare", clarification: null, turnId: "removed", explorationId: 0 });
     });
     const reply = within(screen.getByTestId("removed"));
     expect(within(await reply.findByRole("table")).getAllByRole("columnheader")).toHaveLength(2);

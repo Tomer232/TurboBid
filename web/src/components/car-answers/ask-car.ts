@@ -2,25 +2,8 @@ import { isShowableReply, storedQuestion, textErrorOf } from "@/components/quest
 import { ANSWER_UNCONFIRMED, askQuestion, getListing } from "@/lib/api/listing-browser";
 import { ApiError, problemOf } from "@/lib/api/request";
 import type { AuctionAnswer, ListingDetailOut, Problem, QuestionOut, UserOut } from "@/lib/api/types";
+import type { AskOutcome, CarAnswer, CarComparison } from "@/lib/conversation";
 import { pointsWithoutNaming, QUESTION_LIMITS, textProblem } from "@/lib/question-text";
-
-/** What became of a question about one car, by the same rules as the car page's bar. */
-export type AskOutcome =
-  | { kind: "closed" }
-  | { kind: "own" }
-  | { kind: "sign_in"; text: string }
-  | { kind: "text"; problemKey: string }
-  | { kind: "clarify_feature" }
-  | { kind: "answered"; question: QuestionOut }
-  | { kind: "auction"; answer: AuctionAnswer; text: string }
-  | { kind: "private"; outcome: "declined" | "failed" }
-  | { kind: "refused"; problem: Problem };
-
-/** 065I: the answer to a turn about one car. `listing` is the car's current public page, read
- * for this turn; null when it could not be read, and then `problem` says why. */
-export type CarAnswer =
-  | { listing: ListingDetailOut; outcome: AskOutcome }
-  | { listing: null; problem: Problem };
 
 function outcomeOf(asked: QuestionOut | AuctionAnswer, text: string): AskOutcome {
   if (asked.status === "auction") return { kind: "auction", answer: asked, text };
@@ -76,11 +59,6 @@ export async function askAboutCar(listingId: string, words: string, user: UserOu
 
 /** 065I: the cars of a comparison, read now from their public pages, in the order the buyer
  * named them. A car that cannot be read is left out and counted. */
-export interface CarComparison {
-  listings: ListingDetailOut[];
-  unreadable: number;
-}
-
 export async function readComparedCars(listingIds: readonly string[]): Promise<CarComparison> {
   const read = await Promise.allSettled(listingIds.map((listingId) => getListing(listingId)));
   const listings = read.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));

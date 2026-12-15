@@ -18,9 +18,8 @@ import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import type { ListingDetailOut, ListingFactOut } from "@/lib/api/types";
 import { buyerListingTitle } from "@/lib/buyer-listing";
-import { comparedCarOf } from "@/lib/conversation";
-import type { AskOutcome, CarAnswer, CarComparison } from "./ask-car";
-import { canRetry, type CarTurn } from "./useCarAnswers";
+import { comparedCarOf, type AskOutcome, type CarAnswer, type CarComparison, type ShownCarTurn } from "@/lib/conversation";
+import { canRetry, useShownCarReply } from "./useShownCarAnswers";
 
 function useCarTitle(): (listing: ListingDetailOut) => string {
   const t = useTranslations("listing");
@@ -157,25 +156,21 @@ function ComparisonReply({ comparison }: { comparison: CarComparison }) {
   );
 }
 
-interface CarTurnReplyProps {
-  turn: CarTurn;
-  onRetry: () => void;
-}
-
 /** 065I: the reply under a buyer's turn about cars on screen, in the conversation itself: the
  * buyer's results stay as they are and no page opens. */
-export function CarTurnReply({ turn, onRetry }: CarTurnReplyProps) {
+export function CarTurnReply({ turn }: { turn: ShownCarTurn }) {
   const t = useTranslations();
+  const reply = useShownCarReply();
   if (turn.route === "compare") {
     if (!turn.comparison) return <p role="status" className="text-ink-muted">{t("car_answers.comparing")}</p>;
     return <ComparisonReply comparison={turn.comparison} />;
   }
   if (!turn.answer) return <p role="status" className="text-ink-muted">{t("questions.asking")}</p>;
   return (
-    <div className="flex flex-col gap-2" data-turn-id={turn.decision.turnId}>
+    <div className="flex flex-col gap-2">
       <AskReply answer={turn.answer} />
       {canRetry(turn) && (
-        <Button type="button" variant="quiet" size="inline" className="min-h-11 w-fit" onClick={onRetry}>
+        <Button type="button" variant="quiet" size="inline" className="min-h-11 w-fit" onClick={() => reply(turn)}>
           {t("car_answers.retry")}
         </Button>
       )}

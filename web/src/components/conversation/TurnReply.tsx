@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import type { MouseEvent } from "react";
 import { UnderstoodChips } from "@/components/find/FilterChips";
 import { AgentAnswer, SearchGuidance } from "@/components/find/SearchGuidance";
+import { CarTurnReply } from "@/components/car-answers/CarTurnReply";
 import { AuctionReply } from "@/components/questions/AuctionReply";
 import { NotProvided } from "@/components/questions/NotProvided";
 import { QuestionProblem } from "@/components/questions/QuestionProblem";
@@ -111,5 +112,7 @@ export function TurnReply({ turn, onRestore }: TurnReplyProps) {
       return <QuestionReply turn={turn} />;
     case "comparison":
       return <ComparisonReply turn={turn} />;
+    case "shown_car":
+      return <CarTurnReply turn={turn} />;
   }
 }

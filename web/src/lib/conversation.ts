@@ -71,7 +71,39 @@ export interface ComparisonTurn {
   cars: [ComparedCar, ComparedCar] | null;
 }
 
-export type Turn = SearchTurn | QuestionTurn | ComparisonTurn;
+/** 065I: what became of a question about one shown car, by the same rules as the car page's bar. */
+export type AskOutcome =
+  | { kind: "closed" }
+  | { kind: "own" }
+  | { kind: "sign_in"; text: string }
+  | { kind: "text"; problemKey: string }
+  | { kind: "clarify_feature" }
+  | { kind: "answered"; question: QuestionOut }
+  | { kind: "auction"; answer: AuctionAnswer; text: string }
+  | { kind: "private"; outcome: "declined" | "failed" }
+  | { kind: "refused"; problem: Problem };
+
+/** 065I: the answer to a turn about one car. `listing` is the car's public page as read for this
+ * turn; null when it could not be read, and then `problem` says why. */
+export type CarAnswer =
+  | { listing: ListingDetailOut; outcome: AskOutcome }
+  | { listing: null; problem: Problem };
+
+/** 065I: the cars of a comparison as read for this turn, in the order named, and how many of
+ * them could not be read. */
+export interface CarComparison {
+  listings: ListingDetailOut[];
+  unreadable: number;
+}
+
+/** 065I: a question or comparison about cars on screen, sent from home without opening them.
+ * Every part of it stays bound to `listingIds`, as 065H resolved them when it was sent. */
+export type ShownCarTurn = { kind: "shown_car"; id: string; text: string; listingIds: string[] } & (
+  | { route: "ask"; answer: CarAnswer | null }
+  | { route: "compare"; comparison: CarComparison | null }
+);
+
+export type Turn = SearchTurn | QuestionTurn | ComparisonTurn | ShownCarTurn;
 
 /** ADR 017 (065A, 065I): the first buyer turn opens the conversation, on the home page beside
  * the results and on a car page beside the car, so the page stays in view while its answer loads. */
