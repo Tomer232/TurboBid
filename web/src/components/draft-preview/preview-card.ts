@@ -34,6 +34,8 @@ export interface PreviewInput {
   terms: CardTerms;
   /** The draft's files as the server listed them; only gallery photos reach the card. */
   files: DraftFileOut[];
+  /** The draft's title as the listing will carry it, automatic or the seller's. */
+  title?: LocalizedText | null;
   /** The languages the seller titled themselves. */
   manualTitle?: Partial<LocalizedText>;
   mileageSource: MileageSource | null;
@@ -74,6 +76,8 @@ export interface DraftPreview {
   model: string | null;
   trim: string | null;
   year: number | null;
+  /** The listing's own title, so the card and the published listing read the same. */
+  title: LocalizedText | null;
   manualTitle: Partial<LocalizedText>;
   startingPrice: number | null;
   /** Set by the seller only; shown to them for approval, never to buyers. */
@@ -158,6 +162,7 @@ export function draftPreview(input: PreviewInput): DraftPreview {
     cover: coverOf(gallery),
     photoCount: gallery.length,
     ...carFields(input.car, input.emphasis),
+    title: input.title ?? null,
     manualTitle: input.manualTitle ?? {},
     startingPrice: terms.starting_price ?? null,
     reservePrice: terms.reserve_price ?? null,

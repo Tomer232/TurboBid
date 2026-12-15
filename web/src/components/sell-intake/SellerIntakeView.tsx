@@ -45,6 +45,7 @@ function ValueLine({ line }: { line: Extract<IntakeLine, { kind: "value" }> }) {
 
 function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
   const t = useTranslations("seller_intake");
+  const card = useTranslations("draft_card");
   switch (entry.kind) {
     case "seller":
       return <ChatLineItem entry={{ kind: "message", text: entry.text, id: entry.id }} />;
@@ -61,6 +62,12 @@ function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
       return <TurboBidLine><ValueLine line={entry} /></TurboBidLine>;
     case "problem":
       return <TurboBidLine><ProblemMessage problem={entry.problem} /></TurboBidLine>;
+    case "unsupported":
+      return (
+        <TurboBidLine>
+          <p>{card(`unsupported.${entry.reason}`, { claim: card(`claim.${entry.claim}`) })}</p>
+        </TurboBidLine>
+      );
     case "destination":
       return (
         <TurboBidLine>

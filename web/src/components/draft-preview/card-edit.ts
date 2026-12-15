@@ -1,4 +1,4 @@
-import type { CarCard } from "@/lib/api/types";
+import type { CarCard, LocalizedText } from "@/lib/api/types";
 import { amountIn } from "@/lib/sell-intake";
 import type { IntakeTerms } from "@/components/sell-intake/draft-writes";
 import { specSheetOf, type HighlightTopic } from "./highlights";
@@ -22,6 +22,21 @@ export interface CardEdit {
   /** The words the description writer receives, without any claim the evidence lacks. Null
    * when the words only changed terms or only made unsupported claims. */
   copyInstruction: string | null;
+  /** The seller's own title, in the language they wrote it in. */
+  title: Partial<LocalizedText> | null;
+}
+
+/** The longest title listing-service keeps (TITLE_MAX_LENGTH). */
+export const MOST_TITLE_CHARACTERS = 120;
+
+// "title: …", "change the title to …", "כותרת: …", "תשנה את הכותרת ל…".
+const TITLE_WORDS = /^(?:(?:change|set|call)\s+(?:the\s+)?title\s+to|title\s*[:：]|(?:ת?שנה\s+)?(?:את\s+)?ה?כותרת\s*(?:[:：]|ל[־-]?))\s*(.+)$/iu;
+
+function titleIn(words: string): Partial<LocalizedText> | null {
+  const text = TITLE_WORDS.exec(words.trim())?.[1]?.replace(/\s+/gu, " ").trim();
+  if (!text) return null;
+  const language = /\p{Script=Hebrew}/u.test(text) ? "he" : "en";
+  return { [language]: text.slice(0, MOST_TITLE_CHARACTERS) };
 }
 
 /** The longest instruction the description writer accepts. */
@@ -128,6 +143,9 @@ function instructionOf(rest: string, terms: IntakeTerms, emphasis: HighlightTopi
 /** Reads a change the seller asked for on the card. Each term goes through the draft's typed
  * writes, so it is checked and saved like any other; nothing here writes. */
 export function readCardEdit(words: string, car: CarCard | null): CardEdit {
+  // A title is the seller's own words: none of it is read as a term or a claim.
+  const title = titleIn(words);
+  if (title) return { terms: {}, emphasis: [], unsupported: [], copyInstruction: null, title };
   const claims = readClaims(words, car);
   const terms = termsIn(withoutClaims(words));
   const named = TOPIC_WORDS.filter(([, pattern]) => pattern.test(words)).map(([topic]) => topic);
@@ -137,5 +155,6 @@ export function readCardEdit(words: string, car: CarCard | null): CardEdit {
     emphasis,
     unsupported: claims.unsupported,
     copyInstruction: instructionOf(claims.rest, terms, emphasis),
+    title: null,
   };
 }

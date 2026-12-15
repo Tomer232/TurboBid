@@ -10,6 +10,9 @@ const api = vi.hoisted(() => ({
   startSellDraft: vi.fn(),
   changeSellDraft: vi.fn(),
   getSellDraft: vi.fn(),
+  writeListingText: vi.fn(),
+  submitListing: vi.fn(),
+  getSellerListing: vi.fn(),
 }));
 vi.mock("@/lib/api/listing-browser", () => api);
 
@@ -635,5 +638,119 @@ describe("065D: the draft's one upload queue", () => {
     expect(intake.uploadQueue()).toBeNull();
     expect(intake.state.uploads).toBeNull();
     expect(files.uploadDraftFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("065E: card edits, the listing's copy and Publish in the conversation", () => {
+  const PHOTO: DraftFileOut = { id: "f1", purpose: "gallery", status: "accepted", position: 1, original_filename: "a.jpg", role: "exterior" };
+  const TEXT = { title: { he: "כותרת", en: "Title" }, description: { he: "תיאור מהעובדות", en: "A description from the facts" } };
+  const KM = "95,000 ק״מ";
+
+  /** The server's draft with one gallery photo: terms, titles and the description each change. */
+  function cardServer() {
+    let draft: SellDraftOut = {
+      ...draftOut(1),
+      title: { he: "Mazda 3 2019", en: "Mazda 3 2019" },
+      title_source: { he: "automatic", en: "automatic" },
+      description: null,
+      files: [PHOTO],
+    };
+    api.startSellDraft.mockImplementation(async () => draft);
+    api.getSellDraft.mockImplementation(async () => draft);
+    api.changeSellDraft.mockImplementation(async (_id: string, change: SellDraftPatchIn) => {
+      const { expected_revision, operation_id, title_overrides, description, ...terms } = change;
+      void operation_id;
+      if (expected_revision !== draft.revision) throw new ApiError({ status: 409, code: "draft_changed", request_id: null });
+      const manual = Object.fromEntries(Object.keys(title_overrides ?? {}).map((language) => [language, "manual"]));
+      draft = {
+        ...draft,
+        revision: draft.revision + 1,
+        terms: { ...draft.terms, ...terms },
+        title: { ...draft.title, ...title_overrides } as SellDraftOut["title"],
+        title_source: { ...draft.title_source!, ...manual },
+        description: description ?? draft.description,
+      };
+      return draft;
+    });
+    return () => draft;
+  }
+
+  async function cardShown() {
+    const server = cardServer();
+    api.writeListingText.mockResolvedValue(TEXT);
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await intake.submit(KM);
+    await settle();
+    api.changeSellDraft.mockClear();
+    api.writeListingText.mockClear();
+    return { intake, server };
+  }
+
+  it("writes the first description with the reading, in the same revision", async () => {
+    const { server } = await cardShown();
+    expect(server().description).toEqual(TEXT.description);
+    expect(server().terms.mileage).toBe(95_000);
+  });
+
+  it("E1: a price and an emphasis go to the card, not the parser, as one patch with the rewritten copy", async () => {
+    const { intake, server } = await cardShown();
+    const rewritten = { ...TEXT, description: { he: "תיאור עם בטיחות", en: "With safety first" } };
+    api.writeListingText.mockResolvedValue(rewritten);
+    await intake.submit("תוריד ל־42,000 ותדגיש את מערכות הבטיחות");
+    await settle();
+    expect(api.sendSellTurn).not.toHaveBeenCalled();
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(1);
+    expect(api.changeSellDraft.mock.calls[0][1]).toMatchObject({ starting_price: 42_000, description: rewritten.description });
+    const request = api.writeListingText.mock.calls[0][0];
+    expect(request.edit.current.description).toEqual(TEXT.description);
+    expect(request.edit.instruction).not.toMatch(/\d/u);
+    expect(intake.state.emphasis).toEqual(["safety"]);
+    expect(server().terms.starting_price).toBe(42_000);
+  });
+
+  it("keeps the price when the writer fails, with the last saved description", async () => {
+    const { intake, server } = await cardShown();
+    api.writeListingText.mockRejectedValue(new ApiError({ status: 502, code: "listing_text_failed", request_id: null }));
+    await intake.submit("תוריד ל־42,000 ותדגיש את הבטיחות");
+    await settle();
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(1);
+    expect(api.changeSellDraft.mock.calls[0][1]).not.toHaveProperty("description");
+    expect(server().description).toEqual(TEXT.description);
+  });
+
+  it("saves the seller's title in its language, and a reload shows it again", async () => {
+    const { intake } = await cardShown();
+    await intake.submit("כותרת: מאזדה 3 שמורה");
+    await settle();
+    expect(api.changeSellDraft.mock.calls[0][1]).toMatchObject({ title_overrides: { he: "מאזדה 3 שמורה" } });
+    expect(api.writeListingText).not.toHaveBeenCalled();
+    expect(intake.state.manualTitle).toEqual({ he: "מאזדה 3 שמורה" });
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state.manualTitle).toEqual({ he: "מאזדה 3 שמורה" });
+  });
+
+  it("says why a claim stays out, and keeps it out of the writer's request", async () => {
+    const { intake } = await cardShown();
+    await intake.submit("תכתוב שיש לה גג נפתח ושהיא בלי תאונות");
+    await settle();
+    const lines = intake.state.entries.filter((entry) => entry.kind === "unsupported");
+    expect(lines.map((line) => line.kind === "unsupported" && line.claim)).toEqual(["roof_window", "accident_free"]);
+    expect(JSON.stringify(api.writeListingText.mock.calls)).not.toMatch(/גג|תאונ/u);
+    expect(api.sendSellTurn).not.toHaveBeenCalled();
+  });
+
+  it("reads back a converted draft's status on return and sends nothing", async () => {
+    api.startSellDraft.mockResolvedValue({ kind: "listing", id: DRAFT_ID, status: "checking" });
+    api.getSellerListing.mockResolvedValue({ status: "live", badges: [] });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    expect(intake.state.publishing).toEqual({ kind: "live", listingId: DRAFT_ID });
+    expect(api.submitListing).not.toHaveBeenCalled();
   });
 });
