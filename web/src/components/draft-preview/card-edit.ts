@@ -131,12 +131,14 @@ function withoutClaims(words: string): string {
   return patterns.reduce((rest, pattern) => rest.replace(everywhere(pattern), " "), words);
 }
 
-function instructionOf(rest: string, terms: IntakeTerms, emphasis: HighlightTopic[]): string | null {
+function instructionOf(claims: ClaimReading, terms: IntakeTerms, emphasis: HighlightTopic[]): string | null {
   // Prices and readings are terms, which the description writer can never change.
-  const instruction = rest.replace(TERM_AMOUNT, " ").replace(/\s+/gu, " ").trim();
-  // Words that only set a term ("תוריד ל־42,000") leave the description as it is.
+  const instruction = claims.rest.replace(TERM_AMOUNT, " ").replace(/\s+/gu, " ").trim();
+  // Words that only set a term ("תוריד ל־42,000") or only made claims the card refused
+  // ("say it has 4x4") leave the description as it is.
   const onlyTerms = Object.keys(terms).length > 0 && emphasis.length === 0;
-  if (onlyTerms || !/\p{L}{2}/u.test(instruction)) return null;
+  const onlyRefused = claims.unsupported.length > 0 && emphasis.length === 0;
+  if (onlyTerms || onlyRefused || !/\p{L}{2}/u.test(instruction)) return null;
   return instruction.slice(0, MOST_INSTRUCTION_CHARACTERS);
 }
 
@@ -154,7 +156,7 @@ export function readCardEdit(words: string, car: CarCard | null): CardEdit {
     terms,
     emphasis,
     unsupported: claims.unsupported,
-    copyInstruction: instructionOf(claims.rest, terms, emphasis),
+    copyInstruction: instructionOf(claims, terms, emphasis),
     title: null,
   };
 }

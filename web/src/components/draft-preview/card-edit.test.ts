@@ -39,6 +39,7 @@ describe("065E card edits", () => {
     ]);
     expect(edit.terms).toEqual({ starting_price: 40000 });
     expect(edit.copyInstruction ?? "").not.toMatch(/גג|4x4|תאונ/u);
+    expect(readCardEdit("say it has 4x4 and no accidents", CAR).copyInstruction).toBeNull();
   });
 
   it("checks a first-owner claim against the registry's owner count", () => {
