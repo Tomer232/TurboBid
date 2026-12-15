@@ -1572,5 +1572,48 @@
     "saving": "Saving…",
     "cancel": "Cancel",
     "saved": "Title saved."
+  },
+  "sell_uploads": {
+    "label": "Photos and paperwork",
+    "add": "Add photos, licence or odometer",
+    "uploading_file": "Uploading {name}",
+    "choose": {
+      "gallery": "Photo of the car",
+      "document": "Paperwork",
+      "odometer": "Odometer photo"
+    },
+    "choose_file": {
+      "gallery": "{name} is a photo of the car",
+      "document": "{name} is paperwork",
+      "odometer": "{name} is an odometer photo"
+    },
+    "check_again": "Check it again",
+    "replace": "Replace",
+    "replace_file": "Replace {name}",
+    "retry": "Try again",
+    "skip": "Skip",
+    "skip_file": "Skip {name}",
+    "remove": "Remove",
+    "remove_file": "Remove {name}",
+    "status": {
+      "checking": "Checking what this file is",
+      "choose": "We could not tell what this file is. Only you can see it until you choose where it goes.",
+      "wrong_licence": "This licence belongs to another car. Replace it or remove it.",
+      "waiting": {
+        "gallery": "Waiting to go into the photos",
+        "document": "Waiting to be kept privately with the paperwork",
+        "odometer": "Waiting to be kept privately as the odometer photo"
+      },
+      "uploading": "Uploading",
+      "stored": {
+        "gallery": "In the photos",
+        "document": "Kept privately with the paperwork. Buyers never see the file.",
+        "odometer": "Kept privately as the odometer photo. Buyers never see the file."
+      },
+      "meter_read": "Odometer photo kept privately. Read from it: <ltr>{km}</ltr> km.",
+      "failed": "Not added.",
+      "skipped": "Skipped",
+      "removing": "Removing"
+    }
   }
 }
