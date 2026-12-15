@@ -11,7 +11,7 @@ import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import { getMyBids } from "@/lib/api/listing-browser";
 import type { MyBidOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { ItemFigures } from "./ItemFigures";
 import { EmptyItems, ItemFacts, ItemFigure, ItemRow } from "./ItemRow";
 import type { AuctionFigures } from "./live-auctions";
@@ -60,7 +60,7 @@ function MyBidRow({ bid, figures, pulseKey }: MyBidRowProps) {
   const formats = useFormats();
   const standingIsCurrent = figures.bid_count === bid.listing.bid_count && figures.status === bid.listing.status;
   const standing = standingIsCurrent ? standingOf(bid) : null;
-  const title = inLocale(bid.listing.title, locale);
+  const title = titleInLocale(bid.listing.title, locale);
   const href = `/listings/${bid.listing.id}`;
   return (
     <ItemRow

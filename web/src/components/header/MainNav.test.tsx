@@ -147,6 +147,13 @@ describe.each(LOCALES)("Sell and Buy, in %s", (locale) => {
     expect(buy).toHaveAttribute("href", `/${locale}`);
   });
 
+  it("065L: set both links in bold, the current one on its ink rule", () => {
+    renderApp(locale);
+    for (const link of navLinks(locale)) {
+      expect(link).toHaveClass("font-bold", "border-b-2", "aria-[current=page]:border-ink");
+    }
+  });
+
   describe.each(VIEWPORTS)("on %s", (viewport) => {
     it("mark Buy on live auctions, Sell while the sell chat is open, and Buy again after Back", async () => {
       renderApp(locale);

@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Link } from "@/i18n/navigation";
 import { updateListing } from "@/lib/api/listing-browser";
 import type { ListingPatchIn, SellDraft, SellerListingOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { DraftValues } from "./DraftValues";
 import { isEditable, type SellConversation } from "./useSellChat";
 
@@ -32,7 +32,7 @@ export function OwnListing({ listing, draft }: OwnListingProps) {
     <Card className="gap-3 border-ink p-4">
       <div className="flex flex-wrap items-center gap-2 gap-x-4">
         <p dir="auto" className="foreign font-semibold wrap-anywhere">
-          {inLocale(listing.title, locale)}
+          {titleInLocale(listing.title, locale)}
         </p>
         <StatusPill status={listing.status} />
       </div>

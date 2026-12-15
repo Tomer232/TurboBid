@@ -9,7 +9,7 @@ flowchart LR
   P --> S[(tab storage<br/>cursor, seen IDs)]
   P --> C[(page memory<br/>mode, closed IDs, watch, owner)]
   P --> B[NewListingBanner]
-  P --> J[JustListedMenu]
+  P --> J[JustListedPanel<br/>in the header bell]
   H[useHoldNewListings<br/>useUnsavedChanges<br/>useSuppressNewListing] --> P
   Q[WatchControls<br/>WatchThisSearch] -->|approved TabWatch| P
   Q -->|POST listings/find purpose=watch| A[listing-service]
@@ -23,16 +23,16 @@ flowchart LR
 | `AnnouncementsProvider.tsx` | The feed subscription, recent-list reads and polling, account isolation, and the hooks for other flows |
 | `useProtectedActivity.ts` | Detects typing and open modal dialogs |
 | `NewListingBanner.tsx` | The banner and its polite live region |
-| `JustListedMenu.tsx` | The pull-open list and the All / Matches only / Mute choice |
+| `JustListedPanel.tsx` | The Just listed section of the header bell (065L): the list and the All / Matches only / Mute choice |
 | `WatchControls.tsx` | 056I: the one optional question, its preview, refusals and failures, and the active watch's Edit and Clear |
 | `WatchThisSearch.tsx`, `WatchReview.tsx` | 056I: a ready search's own watch, previewed; the chips shared by both |
 | `ViewListingLink.tsx`, `PublicationSummary.tsx` | The localized link and the car in brief, shared by both |
 
 ## Mounting
 
-Wrap the localized shell in `AnnouncementsProvider` (inside the session and intl providers), render `NewListingBanner` once anywhere inside it, and put `JustListedMenu` in the header. Strings come from the `announcements` catalogue namespace.
+Wrap the localized shell in `AnnouncementsProvider` (inside the session and intl providers), render `NewListingBanner` once anywhere inside it, and put `NotificationBell` (`components/header`) in the header: its popup holds `JustListedPanel` and opens while the provider's `listOpen` is set. Strings come from the `announcements` catalogue namespace.
 
-`JustListedMenu` mounts `WatchControls` (056I, `watch` namespace) under the mode choice. Before the first watch, picking Matches only opens its question instead of changing the mode; another pick closes it. `WatchThisSearch` sits under a search's guidance in `SearchResults`.
+`JustListedPanel` mounts `WatchControls` (056I, `watch` namespace) under the mode choice. Before the first watch, picking Matches only opens its question instead of changing the mode; another pick closes it. `WatchThisSearch` sits under a search's guidance in `SearchResults`.
 
 ## Reading the recent list
 

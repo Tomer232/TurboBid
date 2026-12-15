@@ -31,6 +31,9 @@ document. No model calls, no new services, no migration.
 A listing that fails any gate is evaluated exactly as before. The importer writes the titles and
 descriptions before its evaluation, and must re-evaluate a listing after changing either.
 
+The marker is for the gate, not for readers: since [065L](065/A.md#follow-up-065l-header-and-titles-approved-15-dec-2026)
+the web shows each title without it.
+
 ## FR
 
 - **C-9 (gates):** every gate above holds, or the Seller verdict stays genuine. A Seller verdict

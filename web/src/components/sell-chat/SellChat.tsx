@@ -6,7 +6,7 @@ import { useSession } from "@/components/session/SessionProvider";
 import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import type { FixedDuration, Problem, SellerListingOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { DURATIONS } from "@/lib/listing-fields";
 import { cn } from "@/lib/utils";
 import { ChatListingFiles } from "./ChatListingFiles";
@@ -44,7 +44,7 @@ function DraftTitle({ listing, onSaved }: { listing: SellerListingOut; onSaved: 
   return (
     <div className="flex flex-col gap-2">
       <p>
-        {t("values.title")}: <Foreign>{inLocale(listing.title, locale)}</Foreign>
+        {t("values.title")}: <Foreign>{titleInLocale(listing.title, locale)}</Foreign>
       </p>
       {/* A new draft or account starts a new editor, which drops the old one's late answer. */}
       <TitleEditor key={`${user?.id}:${listing.id}`} listing={listing} onSaved={onSaved} />

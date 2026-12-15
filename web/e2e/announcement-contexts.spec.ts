@@ -30,7 +30,7 @@ const COPY = {
     summary: "New since you last looked",
     dismiss: "Dismiss",
     spokenSingle: "Just listed: ",
-    oneCar: "Just listed, 1 car",
+    oneCar: /, 1 car just listed$/,
     // The draft fixture's title says 2018 and its car says 2021; the banner adds the year.
     kia: "Kia Picanto 2018, a city car · 2021",
     liveIntro: "Your listing is live. Buyers see these checks.",
@@ -49,7 +49,7 @@ const COPY = {
     summary: "חדש מאז שהסתכלת",
     dismiss: "סגירה",
     spokenSingle: "עלה למכירה: ",
-    oneCar: "עלה למכירה, רכב אחד",
+    oneCar: /, רכב אחד עלה למכירה$/,
     kia: "קיה פיקנטו 2018, רכב עירוני · 2021",
     liveIntro: "המודעה שלך במכירה. הקונים רואים את הבדיקות האלה.",
     live: "במכירה",

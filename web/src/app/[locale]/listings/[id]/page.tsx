@@ -21,7 +21,7 @@ import type { BidOut, ListingDetailOut, ListingOut, Problem, QuestionOut } from 
 import { buyerListingTitle } from "@/lib/buyer-listing";
 import { isPersonalImport } from "@/lib/car";
 import { comparedCarOf } from "@/lib/conversation";
-import { inLocale } from "@/lib/localized-text";
+import { inLocale, titleInLocale } from "@/lib/localized-text";
 import { cn } from "@/lib/utils";
 
 const PAGE = "flex flex-col gap-6 px-4 pt-6 pb-12";
@@ -97,7 +97,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
   const live = listing.status === "live";
   const heading = buyerListingTitle(listing, locale) ?? t("car_heading");
   // 059E: the stored title sits above the description only when the heading did not show it.
-  const storedTitle = inLocale(listing.title, locale);
+  const storedTitle = titleInLocale(listing.title, locale);
   const sellerTitle = isPersonalImport(listing.car) || storedTitle.trim() === heading ? "" : storedTitle;
   const car = comparedCarOf(listing, heading);
 

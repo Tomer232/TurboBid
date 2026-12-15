@@ -38,7 +38,7 @@ function banner(): HTMLElement | null {
   return screen.queryByRole("complementary", { name: /New listing|New since you last looked/ });
 }
 
-async function openList(name: RegExp = /^Just listed/): Promise<HTMLElement> {
+async function openList(name: RegExp = /^Notifications/): Promise<HTMLElement> {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
     await vi.advanceTimersByTimeAsync(0);
@@ -76,7 +76,7 @@ describe("a remount of the shell in the same page", () => {
     await advance(0);
     await sendLive(harness, published(AUDI));
     expect(banner()).toBeNull();
-    const list = await openList(/^עלה למכירה/);
+    const list = await openList(/^התראות/);
     expect(checkedMode()).toBe("mute");
     expect(within(list).queryByText(/מאזדה/)).toBeNull();
     expect(stored()).not.toMatch(/u-1|mute|Noa/);
@@ -94,7 +94,7 @@ describe("a remount of the shell in the same page", () => {
     await advance(0);
     await sendLive(harness, published(AUDI));
     expect(banner()).toBeNull();
-    await openList(/^עלה למכירה/);
+    await openList(/^התראות/);
     expect(checkedMode()).toBe("mute");
   });
 
@@ -223,7 +223,7 @@ describe("account changes without a remount", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(banner()).toBeNull();
-    expect(screen.getByRole("button", { name: /^Just listed/ })).toHaveAccessibleName("Just listed, 2 cars");
+    expect(screen.getByRole("button", { name: /^Notifications/ })).toHaveAccessibleName("Notifications, 2 cars just listed");
   });
 });
 

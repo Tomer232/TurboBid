@@ -8,7 +8,7 @@ import { Link } from "@/i18n/navigation";
 import { getAwaitingReplies } from "@/lib/api/listing-browser";
 import type { FactSource } from "@/components/badges/ReasonSources";
 import type { QuestionOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { QuestionItem } from "./QuestionItem";
 
 // The listing's facts are not loaded here, so a partly answered question's fact citation shows
@@ -60,7 +60,7 @@ export function AwaitingReplies() {
               onRemoved={dropQuestion}
               context={
                 <Link href={`/listings/${item.listing_id}`} dir="auto" className="foreign font-semibold wrap-anywhere">
-                  {inLocale(item.listing_title, locale)}
+                  {titleInLocale(item.listing_title, locale)}
                 </Link>
               }
             />

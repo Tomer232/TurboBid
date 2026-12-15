@@ -38,7 +38,7 @@ function banner(): HTMLElement | null {
 }
 
 function listTrigger(): HTMLElement {
-  return screen.getByRole("button", { name: /^Just listed/ });
+  return screen.getByRole("button", { name: /^Notifications/ });
 }
 
 function cars(count: number, from = 1): ReturnType<typeof published>[] {
@@ -71,7 +71,7 @@ describe("paging: every page up to the high-water mark (H3 late arrival)", () =>
     renderAnnouncements(harness);
     await streamReady(harness);
 
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 27 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 27 cars just listed");
     expect(banner()).toBeNull();
     expect(server.requests.map((query) => query.has("page_token"))).toEqual([false]);
     expect(harness.sources).toHaveLength(1);
@@ -85,7 +85,7 @@ describe("paging: every page up to the high-water mark (H3 late arrival)", () =>
     // 50 a page and four pages: what the tab can remember, never an endless walk.
     expect(server.requests).toHaveLength(4);
     expect(server.requests.slice(1).every((query) => query.has("page_token"))).toBe(true);
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 200 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 200 cars just listed");
   });
 
   it("a catch-up on return summarises all 27 missed cars, not only the newest page", async () => {
@@ -97,7 +97,7 @@ describe("paging: every page up to the high-water mark (H3 late arrival)", () =>
     await setVisibility("visible");
 
     expect(within(banner()!).getByText("27 new listings")).toBeInTheDocument();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 28 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 28 cars just listed");
   });
 });
 
@@ -118,7 +118,7 @@ describe("polling while the stream is down (NEW-3)", () => {
     await advance(5_000);
 
     expect(within(banner()!).getByText("60 new listings")).toBeInTheDocument();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 61 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 61 cars just listed");
     const polls = server.requests.slice(1);
     expect(polls.map((query) => query.has("page_token"))).toEqual([false, true]);
     expect(new Set(polls.map((query) => query.get("since"))).size).toBe(1);
@@ -128,7 +128,7 @@ describe("polling while the stream is down (NEW-3)", () => {
     await advance(5_000);
     expect(banner()).toBeNull();
     expect(server.requests.at(-1)?.get("since")).toBe(missed.at(-1)?.cursor);
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 61 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 61 cars just listed");
   });
 
   it("an expired cursor falls back to the whole list and summarises only the unseen cars", async () => {
@@ -173,13 +173,13 @@ describe("ordering of reads (ADR 015: deletion, recovery)", () => {
     server.gate = null;
     server.live = server.live.filter((item) => item.listing_id !== AUDI);
     await sendControl("reset", "2"); // read 2: Audi was deleted
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 1 car");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 1 car just listed");
 
     await act(async () => {
       slow.resolve();
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 1 car");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 1 car just listed");
     expect(banner()).toBeNull();
   });
 
@@ -199,7 +199,7 @@ describe("ordering of reads (ADR 015: deletion, recovery)", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
 
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
     expect(within(banner()!).getByText("Kia Niro · 2024")).toBeInTheDocument();
   });
 });
@@ -209,7 +209,7 @@ describe("without a stream (the shared Feed, not only LiveFeed)", () => {
     const server = servePublications([published(MAZDA)]);
     renderAnnouncements(harness, { feed: new StreamlessFeed(harness.tab) });
     await advance(5_000);
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 1 car");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 1 car just listed");
     expect(banner()).toBeNull();
     expect(server.requests[0].has("since")).toBe(false);
 
@@ -226,10 +226,10 @@ describe("a failed first read (H3 outages)", () => {
     server.failures = 1;
     renderAnnouncements(harness);
     await streamReady(harness);
-    expect(listTrigger()).toHaveAccessibleName("Just listed, no cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications");
 
     await advance(5_000);
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 1 car");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 1 car just listed");
     expect(banner()).toBeNull();
     // Once it succeeds, a live stream needs no more reads.
     const reads = server.requests.length;
@@ -245,7 +245,7 @@ describe("a failed first read (H3 outages)", () => {
     await setVisibility("hidden");
     await setVisibility("visible");
 
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
     expect(banner()).toBeNull();
   });
 });
@@ -258,7 +258,7 @@ describe("expiry (NEW-2, H3 closed-before-click)", () => {
     await sendLive(harness, published(AUDI, { ends_at: "2026-12-16T09:29:00+00:00" }));
 
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, no cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications");
   });
 
   it("an auction that ends while its banner is held open leaves the banner and the list at once", async () => {
@@ -271,7 +271,7 @@ describe("expiry (NEW-2, H3 closed-before-click)", () => {
 
     await advance(3_000);
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, no cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications");
   });
 });
 
@@ -298,13 +298,13 @@ describe("the first read and a publication after the feed started (056H H1, H3)"
 
     expect(within(banner()!).getByRole("link", { name: /Audi Q3/ })).toBeInTheDocument();
     expect(within(banner()!).queryByText(/Kia Niro/)).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
     await dismiss();
 
     await sendLive(harness, audi);
     await sendLive(harness, audi);
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
   });
 
   it("the event comes while the first read is held: one banner, and the read adds nothing", async () => {
@@ -324,7 +324,7 @@ describe("the first read and a publication after the feed started (056H H1, H3)"
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
   });
 
   it("the stream drops before delivering it: the first read announces it, the replay and a reset do not", async () => {
@@ -356,7 +356,7 @@ describe("the first read and a publication after the feed started (056H H1, H3)"
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
   });
 
   it("follows the watch: a mismatched car is only listed, a matching one gets the banner", async () => {
@@ -370,7 +370,7 @@ describe("the first read and a publication after the feed started (056H H1, H3)"
 
     expect(within(banner()!).getByRole("link", { name: /Mazda MX-5/ })).toBeInTheDocument();
     expect(within(banner()!).queryByRole("link", { name: /Audi Q3/ })).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 3 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 3 cars just listed");
   });
 
   it("Mute keeps it in the list without a banner", async () => {
@@ -382,6 +382,6 @@ describe("the first read and a publication after the feed started (056H H1, H3)"
     await streamReady(harness, start);
 
     expect(banner()).toBeNull();
-    expect(listTrigger()).toHaveAccessibleName("Just listed, 2 cars");
+    expect(listTrigger()).toHaveAccessibleName("Notifications, 2 cars just listed");
   });
 });
