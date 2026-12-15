@@ -9,7 +9,7 @@ import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Link } from "@/i18n/navigation";
 import { getMyListings } from "@/lib/api/listing-browser";
 import type { SellerListingOut } from "@/lib/api/types";
-import { inLocale } from "@/lib/localized-text";
+import { titleInLocale } from "@/lib/localized-text";
 import { DeleteListing } from "./DeleteListing";
 import { ItemFigures } from "./ItemFigures";
 import { EmptyItems, ItemFacts, ItemRow } from "./ItemRow";
@@ -27,7 +27,7 @@ interface MyListingRowProps {
 function MyListingRow({ listing, figures, pulseKey, onDeleted }: MyListingRowProps) {
   const t = useTranslations("my_listings");
   const locale = useLocale();
-  const title = inLocale(listing.title, locale);
+  const title = titleInLocale(listing.title, locale);
   const hasAuction = figures.status === "live" || figures.status === "closed";
   return (
     <ItemRow

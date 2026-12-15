@@ -1,6 +1,7 @@
 import type { Locale } from "@/i18n/routing";
 import type { CarCard, ListingOut } from "./api/types";
 import { inPageLanguage, isPersonalImport } from "./car";
+import { displayTitle } from "./localized-text";
 
 function cleanText(value: string | null | undefined): string {
   return value?.trim().replace(/\s+/g, " ") ?? "";
@@ -39,12 +40,12 @@ export type ListingTitleFields = Pick<ListingOut, "car" | "title" | "title_sourc
 export function buyerListingTitle(listing: ListingTitleFields, locale: Locale): string | null {
   const source = listing.title_source?.[locale] ?? "legacy";
   if (source === "legacy") return legacyListingTitle(listing, locale);
-  return cleanText(listing.title[locale]) || legacyListingTitle(listing, locale);
+  return displayTitle(cleanText(listing.title[locale])) || legacyListingTitle(listing, locale);
 }
 
 /** Spec 026 (CD-2, HM-5, CP-1): derive the buyer title from the existing snapshot. */
 function legacyListingTitle({ car, title }: ListingTitleFields, locale: Locale): string | null {
-  if (isPersonalImport(car)) return inPageLanguage(locale, title.he, title.en);
+  if (isPersonalImport(car)) return inPageLanguage(locale, displayTitle(title.he), displayTitle(title.en));
 
   const fields = buyerCarFields(car);
   let name = buyerModelName(fields);
