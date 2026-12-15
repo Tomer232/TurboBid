@@ -19,7 +19,8 @@ export type HighlightTopic = "performance" | "equipment" | "safety" | "parking";
 export type Highlight =
   | { kind: "horsepower"; topic: "performance"; horsepower: number }
   | { kind: "four_wheel_drive" | "sunroof"; topic: "equipment" }
-  | { kind: "airbags"; topic: "equipment"; airbags: number }
+  /** Nearly every car has several airbags: the count comes after the systems that set a model apart. */
+  | { kind: "airbags"; topic: "safety"; airbags: number }
   /** `code` names a system of listing-service's SAFETY_FLAGS. */
   | { kind: "system"; topic: "safety" | "parking"; code: string };
 
@@ -78,7 +79,6 @@ function equipmentHighlights(specs: SpecSheet): Highlight[] {
   const found: Highlight[] = [];
   if (specs.drivetrain === "four_wheel") found.push({ kind: "four_wheel_drive", topic: "equipment" });
   if (specs.sunroof === true) found.push({ kind: "sunroof", topic: "equipment" });
-  if (specs.airbags) found.push({ kind: "airbags", topic: "equipment", airbags: specs.airbags });
   return found;
 }
 
@@ -90,16 +90,22 @@ export function highlightCandidates(specs: SpecSheet | null): Record<HighlightTo
   return {
     performance: specs.horsepower ? [{ kind: "horsepower", topic: "performance", horsepower: specs.horsepower }] : [],
     equipment: equipmentHighlights(specs),
-    safety: systemHighlights(codes, SAFETY_RANK, "safety"),
+    safety: [
+      ...systemHighlights(codes, SAFETY_RANK, "safety"),
+      ...(specs.airbags ? [{ kind: "airbags", topic: "safety", airbags: specs.airbags } as const] : []),
+    ],
     parking: systemHighlights(codes, PARKING_RANK, "parking"),
   };
 }
+
+// An emphasised topic leads, and still leaves room for what sets the model apart.
+const MOST_EMPHASISED = 3;
 
 /** Up to five distinct highlights. An emphasised topic goes first, in the order asked. */
 export function pickHighlights(specs: SpecSheet | null, emphasis: HighlightTopic[] = []): Highlight[] {
   const candidates = highlightCandidates(specs);
   const rounds: [HighlightTopic, number][] = [
-    ...emphasis.map((topic): [HighlightTopic, number] => [topic, MOST_HIGHLIGHTS]),
+    ...emphasis.map((topic): [HighlightTopic, number] => [topic, MOST_EMPHASISED]),
     ...DEFAULT_ROUNDS,
   ];
   const picked: Highlight[] = [];

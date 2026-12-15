@@ -140,8 +140,10 @@ describe("065E feature bubbles", () => {
     expect(codes).toHaveLength(5);
   });
 
-  it("puts an emphasised topic first", () => {
+  it("puts an emphasised topic first, keeping room for power and equipment", () => {
     expect(pickHighlights(SPECS, ["parking"])[0]).toEqual({ kind: "system", topic: "parking", code: "reverse_camera" });
+    const safetyFirst = pickHighlights(SPECS, ["safety"]).map((item) => (item.kind === "system" ? item.code : item.kind));
+    expect(safetyFirst).toEqual(["adaptive_cruise_control", "blind_spot_detection", "lane_keeping", "horsepower", "four_wheel_drive"]);
   });
 
   it("shows no drive, roof or bubble the catalog does not confirm", () => {

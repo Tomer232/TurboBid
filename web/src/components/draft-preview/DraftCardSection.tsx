@@ -74,7 +74,8 @@ export function DraftCardSection({ intake }: { intake: SellerIntakeConversation 
     mileageSource: intake.readingSource === "meter" ? "meter" : intake.terms.mileage == null ? null : "typed",
     emphasis: intake.emphasis,
     unsavedWork: intake.save === "saving" || (draftRevision?.busy ?? false),
-    filesSettled: intake.filesSettled && !(intake.uploads?.busy ?? false),
+    // The queue knows when nothing is on its way or waiting, stored files of a resumed draft included.
+    filesSettled: intake.uploads ? !intake.uploads.busy : intake.filesSettled,
     published: publishing.kind === "checking" || publishing.kind === "live" ? { status: publishing.kind, badges } : null,
   });
   return (
