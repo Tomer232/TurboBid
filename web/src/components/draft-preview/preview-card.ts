@@ -122,7 +122,7 @@ function photoBlockers(gallery: DraftFileOut[]): PublishBlocker[] {
 }
 
 /** What keeps Publish disabled. Photos with a typed reading are enough: no document is asked. */
-export function publishBlockers(input: PreviewInput): PublishBlocker[] {
+export function publishBlockers(input: Pick<PreviewInput, "terms" | "files" | "filesSettled" | "unsavedWork">): PublishBlocker[] {
   const blockers: PublishBlocker[] = [];
   for (const term of ["mileage", "starting_price", "duration"] as const) {
     if (input.terms[term] == null) blockers.push(term);

@@ -70,6 +70,12 @@ describe("065E card edits", () => {
     expect(readCardEdit(`title: ${"x".repeat(200)}`, CAR).title?.en).toHaveLength(MOST_TITLE_CHARACTERS);
   });
 
+  it("keeps horsepower out of the price and checks Hebrew roof claims", () => {
+    expect(readCardEdit('תדגיש את ה-190 כ"ס', CAR).terms).toEqual({});
+    expect(readCardEdit("תדגיש את הגג הנפתח", CAR).unsupported).toEqual([{ claim: "roof_window", reason: "no_evidence" }]);
+    expect(readCardEdit("change mileage to 95000", CAR).terms).toEqual({ mileage: 95000 });
+  });
+
   it("bounds the instruction", () => {
     const edit = readCardEdit(`highlight the parking ${"very ".repeat(200)}clearly`, CAR);
     expect(edit.emphasis).toEqual(["parking"]);

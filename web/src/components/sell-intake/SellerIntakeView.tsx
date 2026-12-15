@@ -43,7 +43,11 @@ function ValueLine({ line }: { line: Extract<IntakeLine, { kind: "value" }> }) {
   return <p>{t.rich(`seller_intake.value.${field}`, { amount: formats.price(Number(value)), ...BIDI_TAGS })}</p>;
 }
 
-function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
+function IntakeLineItem({ entry, previewPlate, publishing }: {
+  entry: IntakeEntry;
+  previewPlate: string | null;
+  publishing: SellerIntakeConversation["publishing"];
+}) {
   const t = useTranslations("seller_intake");
   const card = useTranslations("draft_card");
   switch (entry.kind) {
@@ -54,7 +58,7 @@ function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
     case "car":
       return (
         <TurboBidLine>
-          {isPersonalImport(entry.car) ? null : <RegistryCarCard car={entry.car} />}
+          {entry.plate === previewPlate || isPersonalImport(entry.car) ? null : <RegistryCarCard car={entry.car} />}
           {!isPersonalImport(entry.car) && registryHasNoMileage(entry.car) && <MileageEvidenceWarning />}
         </TurboBidLine>
       );
@@ -68,13 +72,17 @@ function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
           <p>{card(`unsupported.${entry.reason}`, { claim: card(`claim.${entry.claim}`) })}</p>
         </TurboBidLine>
       );
-    case "destination":
+    case "destination": {
+      const status = publishing.kind === "live" || publishing.kind === "checking" || publishing.kind === "check_failed"
+        ? publishing.listingId === entry.destination.id ? publishing.kind : entry.destination.status
+        : entry.destination.status;
       return (
         <TurboBidLine>
-          <p>{t(EDITABLE.has(entry.destination.status) ? "destination_draft" : "destination_listed")}</p>
-          <p><Link href={destinationPath(entry.destination)} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
+          <p>{status === "checking" ? card("state.checking") : t(EDITABLE.has(status) ? "destination_draft" : "destination_listed")}</p>
+          <p><Link href={destinationPath({ ...entry.destination, status })} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
         </TurboBidLine>
       );
+    }
     case "sign_in":
       return (
         <TurboBidLine>
@@ -139,7 +147,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
       <div role="log" aria-label={t("sell_chat.log_label")}>
         <ol ref={logRef} className={cn("flex flex-col gap-4", CLEAR_OF_HEADER)}>
           {intake.entries.map((entry) => (
-            <IntakeLineItem key={entry.id} entry={entry} />
+            <IntakeLineItem key={entry.id} entry={entry} previewPlate={intake.intakeId ? intake.plate : null} publishing={intake.publishing} />
           ))}
         </ol>
       </div>

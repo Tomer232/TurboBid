@@ -95,7 +95,11 @@ export class GalleryOrdering {
       const files = await this.reviewedFiles(batch);
       if (!files) return;
       const cover = this.coverOrder(files);
-      if (cover) await this.save(cover);
+      if (cover) {
+        await this.save(cover);
+        // The preview must show the new first photo before the seller can approve it.
+        if (!(await this.read(batch))) return;
+      }
       if (this.isCurrent(batch)) this.setState("settled");
     } catch {
       if (this.isCurrent(batch)) this.setState("failed");
