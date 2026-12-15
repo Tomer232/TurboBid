@@ -965,6 +965,21 @@
         "title": "BodyType",
         "type": "string"
       },
+      "Body_inspect_draft_file_api_v1_sell_drafts__draft_id__inspect_file_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "PDF (at most 20 pages), JPG or PNG, at most 10 MB",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_draft_file_api_v1_sell_drafts__draft_id__inspect_file_post",
+        "type": "object"
+      },
       "Body_read_plate_photo_api_v1_sell_plate_photos_post": {
         "properties": {
           "image": {
@@ -2761,6 +2776,72 @@
           "message"
         ],
         "title": "FieldError",
+        "type": "object"
+      },
+      "FileInspectionOut": {
+        "description": "Never names the plate the file shows: only whether it is the draft's car.",
+        "properties": {
+          "kind": {
+            "description": "Where the file belongs; uncertain is never the gallery",
+            "enum": [
+              "gallery",
+              "licence",
+              "odometer",
+              "document",
+              "uncertain"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mileage_km": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An odometer's total in km, read without doubt; null otherwise",
+            "title": "Mileage Km"
+          },
+          "plate_match": {
+            "description": "Whether a plate read from the file is the draft's plate",
+            "enum": [
+              "match",
+              "mismatch",
+              "unknown"
+            ],
+            "title": "Plate Match",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unclear_image",
+                  "mixed_content",
+                  "trip_meter",
+                  "miles",
+                  "model_reply_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the kind is uncertain or an odometer gave no km; null otherwise",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "mileage_km",
+          "plate_match",
+          "reason"
+        ],
+        "title": "FileInspectionOut",
         "type": "object"
       },
       "FindChoice": {
@@ -14275,6 +14356,130 @@
           }
         },
         "summary": "Read Draft File",
+        "tags": [
+          "sell drafts"
+        ]
+      }
+    },
+    "/api/v1/sell/drafts/{draft_id}/inspect-file": {
+      "post": {
+        "description": "065C: the file's kind, the odometer's km and whether its plate is the draft's car.",
+        "operationId": "inspect_draft_file_api_v1_sell_drafts__draft_id__inspect_file_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_draft_file_api_v1_sell_drafts__draft_id__inspect_file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileInspectionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "not_authenticated"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_not_found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "draft_converted, draft_writes_disabled"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "file_too_large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "unsupported_file_type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "too_many_pages, unreadable_image, validation_error"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "rate_limited"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "inspection_unavailable"
+          }
+        },
+        "summary": "Inspect Draft File",
         "tags": [
           "sell drafts"
         ]
