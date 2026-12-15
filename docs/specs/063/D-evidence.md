@@ -65,11 +65,19 @@ Extra checks, counted outside the 32:
 
 - **Search → open → ask → refresh → reprice** (EN/HE). The roof in the find reasons is the roof the direct answer quotes, with 0 calls. After a catalog refresh, the next search drops the car and the next answer says "no". The stored earlier answer keeps its quote. A price of ₪600,001 removes the wagon at once. No relay.
 - **B066 under ADR 016** (EN/HE). Every automatic stays eligible with yes, no or unknown performance evidence. Both manuals are out, the MX-5 performance variant included. The Polo GTIs rank first. Then known hp beats the reversed trust order: 250 hp, trusted less, ranks above 207 hp. A deliberately swapped expectation fails. `prefer.signal.performance` is shown with a notice. targets/probes/find_replies were changed as frozen in C-find.md (diff checked against 3a5e6acb).
-- **201+ candidates.** 205 better-trusted roofless copies were added, 217 live cars in total. The compound search returns the same 4 cars and runs **13 statements at both 12 and 217 cars**, so there are no per-car queries.
+- **201+ candidates.** 205 better-trusted roofless copies were added, 217 live cars in total. The compound search returns the same 4 cars and runs **13 statements at both 12 and 217 cars**, so there are no per-car queries. This is asserted in the journey test, with the parse cached on the second search.
 
-## Timings (local, fake model, 876ad9a5)
+## Timings (local, fake model)
 
-Each sample covers one HTTP request from client send to response, through both services. Each language runs one test with one fresh agent app, and its paths are interleaved in one loop. "Cold" is the first sample of each path in that loop:
+Timings were rerun on 91461e10. The product code there is main 0562b4b1, the tree that 876ad9a5 tested. Only `test_063d_timings.py` changed since then.
+
+The earlier run had a bug. Its 217-listing case appended a trailing space, which normalises to the parse-cache key of the earlier compound samples. Its scripted parse was never used, and the case never made a parse call. The case now uses its own words, and the test asserts the parse calls for every Find path:
+- same-words paths and the 217-listing case: 1 model call on the cold miss, then 0 on each of the 30 warm hits;
+- new-words paths: 1 call on every sample;
+- no scripted reply is left unused.
+
+Each sample covers one HTTP request from client send to response, through both services.
+Each language runs one test with one fresh agent app, and its paths are interleaved in one loop. "Cold" is the first sample of each path in that loop:
 
 - Only direct Ask, the first request, is the first request on a fresh app.
 - The other cold samples follow earlier requests in the same loop.
@@ -79,30 +87,30 @@ After the cold sample each path has 30 warm samples. p95 is nearest-rank. The mo
 
 "Listing SQL" is a proxy: the sum of `cursor.execute` time per statement on the listing engine. It leaves out row fetching, ORM work and Python ranking, so it is not the full retrieval stage. A conservative upper bound on retrieval is the whole fake-model HTTP request, which includes it.
 
-| Lang | Path | Cold ms | Warm median ms | Warm p95 ms | Listing SQL median / p95 ms | Statements listing / agent | Model calls | Errors |
+| Lang | Path | Cold ms | Warm median ms | Warm p95 ms | Listing SQL median / p95 ms | Statements listing / agent | Model calls cold / warm | Errors |
 |---|---|---|---|---|---|---|---|---|
-| en | direct Ask | 203.8 | 39.6 | 42.5 | 10.7 / 12.8 | 19 / 2 | 0 | 0 |
-| en | mixed Ask (V14) | 68.9 | 57.8 | 65.7 | 11.3 / 12.9 | 21 / 1 | 2 | 0 |
-| en | simple Find, same words (cache hit) | 52.8 | 34.3 | 36.2 | 9.6 / 10.7 | 13 / 0 | 0 | 0 |
-| en | compound Find, same words (cache hit) | 110.2 | 41.2 | 92.7 | 10.4 / 53.2 | 13 / 0 | 0 | 0 |
-| en | simple Find, new words (cache miss) | 37.3 | 36.7 | 39.2 | 9.5 / 10.3 | 13 / 0 | 1 | 0 |
-| en | compound Find, new words (cache miss) | 94.6 | 43.9 | 93.9 | 10.4 / 54.2 | 13 / 0 | 1 | 0 |
-| en | compound Find, 217 listings | 43.7 | 41.6 | 43.9 | 10.6 / 13.1 | 13 / 0 | 0 | 0 |
-| he | direct Ask | 105.4 | 39.2 | 41.5 | 10.8 / 11.6 | 19 / 2 | 0 | 0 |
-| he | mixed Ask (V14) | 58.1 | 58.7 | 62.6 | 11.9 / 13.4 | 21 / 1 | 2 | 0 |
-| he | simple Find, same words | 38.5 | 34.3 | 36.2 | 9.4 / 10.0 | 13 / 0 | 0 | 0 |
-| he | compound Find, same words | 94.7 | 42.2 | 87.8 | 10.6 / 53.3 | 13 / 0 | 0 | 0 |
-| he | simple Find, new words | 35.1 | 36.6 | 38.5 | 9.5 / 9.9 | 13 / 0 | 1 | 0 |
-| he | compound Find, new words | 92.3 | 44.1 | 93.9 | 10.5 / 54.4 | 13 / 0 | 1 | 0 |
-| he | compound Find, 217 listings | 41.5 | 42.4 | 47.7 | 10.7 / 12.7 | 13 / 0 | 0 | 0 |
+| en | direct Ask | 223.1 | 41.1 | 97.1 | 10.4 / 13.1 | 19 / 2 | 0 / 0 | 0 |
+| en | mixed Ask (V14) | 78.4 | 62.1 | 115.0 | 11.3 / 13.8 | 21 / 1 | 2 / 2 | 0 |
+| en | simple Find, same words (miss, then hits) | 56.7 | 36.2 | 91.2 | 9.6 / 11.9 | 13 / 0 | 1 / 0 | 0 |
+| en | compound Find, same words (miss, then hits) | 115.2 | 43.9 | 122.4 | 10.8 / 54.4 | 13 / 0 | 1 / 0 | 0 |
+| en | simple Find, new words (all misses) | 38.2 | 38.7 | 118.2 | 9.1 / 11.6 | 13 / 0 | 1 / 1 | 0 |
+| en | compound Find, new words (all misses) | 98.1 | 46.1 | 101.0 | 10.8 / 53.0 | 13 / 0 | 1 / 1 | 0 |
+| en | compound Find, 217 listings (miss, then hits) | 50.6 | 44.1 | 47.8 | 10.5 / 13.7 | 13 / 0 | 1 / 0 | 0 |
+| he | direct Ask | 117.1 | 40.7 | 44.9 | 10.8 / 12.8 | 19 / 2 | 0 / 0 | 0 |
+| he | mixed Ask (V14) | 70.5 | 60.3 | 78.7 | 11.0 / 15.4 | 21 / 1 | 2 / 2 | 0 |
+| he | simple Find, same words | 43.7 | 36.0 | 43.0 | 9.6 / 11.1 | 13 / 0 | 1 / 0 | 0 |
+| he | compound Find, same words | 102.2 | 44.1 | 88.3 | 10.9 / 54.0 | 13 / 0 | 1 / 0 | 0 |
+| he | simple Find, new words | 40.8 | 38.3 | 45.8 | 9.7 / 11.1 | 13 / 0 | 1 / 1 | 0 |
+| he | compound Find, new words | 123.2 | 45.7 | 92.2 | 10.7 / 52.7 | 13 / 0 | 1 / 1 | 0 |
+| he | compound Find, 217 listings | 44.3 | 43.3 | 47.7 | 10.5 / 12.3 | 13 / 0 | 1 / 0 | 0 |
 
 Against the dispatch targets, all local:
 
-- **Retrieval, warm, < 300 ms.** Bounded by the full HTTP warm p95, which is at most 93.9 ms on every path. The SQL proxy p95 is at most 54.4 ms.
-- **First visible feedback (≤ 2 s) and complete answer (≤ 5 s).** Not established by these runs, because the model is an instant fake. The server side adds at most 93.9 ms warm p95 and at most 203.8 ms cold.
+- **Retrieval, warm, < 300 ms.** Bounded by the full HTTP warm p95, which is at most 122.4 ms on every path. The SQL proxy p95 is at most 54.4 ms.
+- **First visible feedback (≤ 2 s) and complete answer (≤ 5 s).** Not established by these runs, because the model is an instant fake. The server side adds at most 122.4 ms warm p95 and at most 223.1 ms cold.
 - **Timeouts:** 0.
 
-The compound Find SQL p95 at 12 listings, about 54 ms, is higher than at 217 listings, 13.1 ms. This was not investigated, and no cause is claimed. Direct Ask HE was timed with "יש לרכב הזה חלון בגג?". The V04 demo phrase is covered by the journey test, which asserts 0 model calls.
+The compound Find SQL p95 at 12 listings, about 53–54 ms, is higher than at 217 listings, 12–14 ms. This was not investigated, and no cause is claimed. Direct Ask HE was timed with "יש לרכב הזה חלון בגג?". The V04 demo phrase is covered by the journey test, which asserts 0 model calls.
 
 Reproduce with `TB_063D_EVIDENCE=<file.json> uv run --frozen pytest services/listing/tests/test_063d_timings.py`. The test is skipped without the variable, so CI never gates on timing.
 
