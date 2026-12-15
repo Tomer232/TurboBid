@@ -102,7 +102,8 @@ def test_ac3_one_structured_output_call_with_the_f1_schema(client, bedrock):
     assert schema["properties"]["intent"]["enum"] == ["find", "sell"]
     conditions = json.loads(call["system"].splitlines()[-1])
     assert set(conditions["properties"]) == (F1_FIELDS - F1_NUMBERS) | SPEC_050_FIELDS | {
-        "min_seller_level"
+        "min_seller_level",
+        "catalog",  # 063C catalog groups
     }
     bound = conditions["properties"]["bounds"]["items"]["properties"]
     assert "owners" in bound["field"]["enum"] and bound["value"] == {"type": "number"}

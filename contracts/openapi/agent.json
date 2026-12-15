@@ -17,6 +17,18 @@
             ],
             "title": "Amount"
           },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "063C: the catalog key in question, for `equipment` only",
+            "title": "Key"
+          },
           "kind": {
             "$ref": "#/components/schemas/AmbiguityKind"
           },
@@ -50,7 +62,11 @@
           "bare_number",
           "distance_kind",
           "price_tolerance",
-          "gearbox_conflict"
+          "gearbox_conflict",
+          "towing",
+          "vague_style",
+          "roof_kind",
+          "equipment"
         ],
         "title": "AmbiguityKind",
         "type": "string"
@@ -429,6 +445,71 @@
         "title": "CardSearchResults",
         "type": "object"
       },
+      "CatalogCondition": {
+        "additionalProperties": false,
+        "description": "Spec 063C: one alternative of a catalog group, an allowlisted dictionary key with an\noperation its policy allows (B `eq`, N `eq`/`min`/`max` inclusive, T `eq`/`ne`).",
+        "properties": {
+          "key": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "eq",
+              "ne",
+              "min",
+              "max"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "maxLength": 120,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  ]
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "op",
+          "value"
+        ],
+        "title": "CatalogCondition",
+        "type": "object"
+      },
       "CatalogFactIn": {
         "additionalProperties": false,
         "description": "Spec 063B: the fact is the Ministry model catalog's value for this listing's exact\nmodel key, read from the catalog load of `catalog_date`.",
@@ -487,6 +568,26 @@
           "explicit"
         ],
         "title": "CatalogFactIn",
+        "type": "object"
+      },
+      "CatalogGroup": {
+        "additionalProperties": false,
+        "description": "Spec 063C: 1 to 8 alternatives; any one satisfies the group.",
+        "properties": {
+          "any_of": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCondition"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Any Of",
+            "type": "array"
+          }
+        },
+        "required": [
+          "any_of"
+        ],
+        "title": "CatalogGroup",
         "type": "object"
       },
       "ChunkKind": {
@@ -1217,6 +1318,23 @@
         "additionalProperties": false,
         "description": "Spec 050.2: the hard conditions F-1 has no field for. Every bound is inclusive and\nin whole units (NIS, km, model year, seats, owners, horsepower); a list means \"any of\"\nand an `exclude_` list means \"none of\". A car with an unknown value never matches.",
         "properties": {
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CatalogGroup"
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 063C: catalog groups, each required (AND of ORs)",
+            "title": "Catalog"
+          },
           "category": {
             "anyOf": [
               {
@@ -1737,6 +1855,23 @@
             ],
             "title": "Body Type"
           },
+          "catalog": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CatalogGroup"
+                },
+                "maxItems": 16,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 063C: catalog groups, one point each when met",
+            "title": "Catalog"
+          },
           "exclude_fuel": {
             "anyOf": [
               {
@@ -1870,6 +2005,31 @@
               }
             ],
             "title": "Powertrain"
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "family_access",
+                    "larger_body",
+                    "performance",
+                    "parking",
+                    "night",
+                    "highway"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Spec 063C: reviewed soft signals, one point each",
+            "title": "Signals"
           }
         },
         "title": "FindPreferences",
@@ -3897,6 +4057,9 @@
           "engine_size",
           "opening_price",
           "styling",
+          "roof_detail",
+          "child_seats",
+          "contradiction",
           "other"
         ],
         "title": "UnsupportedTopic",

@@ -16,6 +16,14 @@ from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, StrictFloat, StrictInt, ValidationError
+from tb_common.find_catalog import (
+    MAX_GROUPS,
+    SIGNALS,
+    check_condition,
+    find_field,
+    group_id,
+)
+from tb_common.vehicle_catalog import CatalogError, vehicle_catalog
 
 from agent.schemas import (
     Ambiguity,
@@ -62,6 +70,7 @@ class Unit(StrEnum):
     eur = "eur"
     km = "km"
     mi = "mi"
+    kg = "kg"  # 063C: a trailer's loaded weight in a towing question
     none = "none"
 
 
@@ -89,6 +98,33 @@ _BOUNDS = {
     },
 }
 
+# Spec 063C: one catalog alternative as the model words it; `value` is a flag, a number
+# (with `unit`, as worded) or registry text, checked against the dictionary here.
+_CATALOG = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "any_of": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "key": {"type": "string"},
+                        "op": {"type": "string", "enum": ["eq", "ne", "lt", "le", "ge", "gt"]},
+                        "value": {},
+                        "unit": {"type": "string"},
+                    },
+                    "required": ["key", "op", "value"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["any_of"],
+        "additionalProperties": False,
+    },
+}
+
 # The reply schema's properties beyond F-1's non-numeric fields (structured outputs take no
 # numeric bounds, so the models below check them).
 EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
@@ -103,6 +139,7 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
     "powertrain": _any_of(Powertrain),
     "category": {"type": "string", "enum": _enum_values(CarCategory)},
     "exclude_category": {"type": "string", "enum": ["sports"]},
+    "catalog": _CATALOG,
     "prefer": {
         "type": "object",
         "properties": {
@@ -114,6 +151,8 @@ EXTRA_REPLY_PROPERTIES: dict[str, Any] = {
             "gearbox": {"type": "string", "enum": _enum_values(Gearbox)},
             "make": {"type": "string"},
             "green": _any_of(BadgeName),
+            "catalog": _CATALOG,
+            "signals": {"type": "array", "items": {"type": "string", "enum": list(SIGNALS)}},
         },
         "additionalProperties": False,
     },
@@ -335,6 +374,130 @@ def valid_fields(
     return kept
 
 
+# ---------- spec 063C: catalog groups and signals ----------
+
+
+def _number_condition(key: str, op: str, value: Any) -> tuple[str, int] | None:
+    """A worded comparison as one inclusive whole-number condition: "at least 900" is
+    `min` 900, "under 1,500" is `max` 1,499 and "exactly 5" is `eq` 5."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        number = Decimal(str(value))
+        comparison = Comparison(op)
+    except (InvalidOperation, ValueError):
+        return None
+    if not number.is_finite() or number < 0:
+        return None
+    low, high = whole_range(comparison, number)
+    if comparison is Comparison.eq:
+        return ("eq", low) if low == high else None
+    return ("min", low) if low is not None else ("max", high)
+
+
+def catalog_alternative(raw: Any) -> dict[str, Any] | None:
+    """One alternative as the model wrote it, read into a canonical condition, or None
+    when its key, operation, unit or value does not fit the dictionary."""
+    if not isinstance(raw, dict) or not {"key", "op", "value"} <= raw.keys():
+        return None
+    if raw.keys() - {"key", "op", "value", "unit"}:
+        return None
+    try:
+        field = find_field(raw["key"])
+    except CatalogError:
+        return None
+    op, value, unit = raw["op"], raw["value"], raw.get("unit")
+    if field.policy == "B":
+        if not isinstance(value, bool) or op not in ("eq", "ne"):
+            return None
+        op, value = "eq", value if op == "eq" else not value
+    elif field.policy == "N":
+        if unit not in (None, "none", field.unit):
+            return None
+        condition = _number_condition(field.key, op, value)
+        if condition is None:
+            return None
+        op, value = condition
+    try:
+        check_condition(field.key, op, value)
+    except CatalogError:
+        return None
+    return {"key": field.key, "op": op, "value": value}
+
+
+def catalog_groups(raw: Any, field_name: str, dropped: list[DroppedFilter]) -> list[dict]:
+    """The model's groups, each canonical and once. A group with any unreadable
+    alternative is dropped whole and named: reading only part of an OR would narrow it."""
+    groups: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw if isinstance(raw, list) else []:
+        alternatives = item.get("any_of") if isinstance(item, dict) else None
+        if not isinstance(alternatives, list) or not 1 <= len(alternatives) <= 8:
+            dropped.append(DroppedFilter(field=field_name, value=item))
+            continue
+        read = [catalog_alternative(alternative) for alternative in alternatives]
+        if any(condition is None for condition in read):
+            dropped.append(DroppedFilter(field=field_name, value=item))
+            continue
+        unique = list({group_id([c]): c for c in read}.values())
+        identity = group_id(unique)
+        if identity not in seen:
+            seen.add(identity)
+            groups.append({"any_of": unique})
+    return groups
+
+
+def with_paired_systems(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A required installation source ("from the manufacturer") also requires its system,
+    as its own group, so both show and both are checked."""
+    catalog = vehicle_catalog()
+    ids = {group_id(group["any_of"]) for group in groups}
+    paired = []
+    for group in groups:
+        if len(group["any_of"]) != 1:
+            continue
+        source = catalog.field(group["any_of"][0]["key"]).paired_with
+        if source is None:
+            continue
+        system = {"key": catalog.by_source(source).key, "op": "eq", "value": True}
+        if group_id([system]) not in ids:
+            ids.add(group_id([system]))
+            paired.append({"any_of": [system]})
+    return paired + groups
+
+
+def contradicts(groups: list[dict[str, Any]]) -> bool:
+    """Two required single-condition groups no car can meet together: a flag both true and
+    false, a value both required and excluded, or bounds that cross."""
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for group in groups:
+        if len(group["any_of"]) == 1:
+            condition = group["any_of"][0]
+            by_key.setdefault(condition["key"], []).append(condition)
+    for conditions in by_key.values():
+        low = max((c["value"] for c in conditions if c["op"] in ("min", "eq")), default=None)
+        high = min((c["value"] for c in conditions if c["op"] in ("max", "eq")), default=None)
+        flags = {c["value"] for c in conditions if isinstance(c["value"], bool)}
+        if len(flags) > 1 or (low is not None and high is not None and low > high):
+            return True
+        equal = {str(c["value"]) for c in conditions if c["op"] == "eq"}
+        if len(equal) > 1 and not flags:
+            return True
+        if equal & {str(c["value"]) for c in conditions if c["op"] == "ne"}:
+            return True
+    return False
+
+
+def signals_of(raw: Any, dropped: list[DroppedFilter]) -> list[str]:
+    signals: list[str] = []
+    for item in raw if isinstance(raw, list) else []:
+        if item not in SIGNALS:
+            dropped.append(DroppedFilter(field="prefer.signals", value=item))
+        elif item not in signals:
+            signals.append(item)
+    return signals
+
+
 def _ambiguity(raw: Any, dropped: list[DroppedFilter]) -> Ambiguity | None:
     if raw is None:
         return None
@@ -386,18 +549,41 @@ def interpretation_of_reply(output: dict[str, Any], *, log_values: bool = True) 
     unsupported = _unsupported(output.get("unsupported"), dropped)
     limits = bound_limits(_list(output.get("bounds")), dropped, unsupported)
 
+    prefer = output.get("prefer") if isinstance(output.get("prefer"), dict) else {}
+    required_groups = with_paired_systems(catalog_groups(output.get("catalog"), "catalog", dropped))
+    preferred_groups = catalog_groups(prefer.get("catalog"), "prefer.catalog", dropped)
+    signals = signals_of(prefer.get("signals"), dropped)
+    if len(required_groups) + len(preferred_groups) > MAX_GROUPS:
+        # 063C: too many groups to search is asked about, never cut down.
+        unsupported.append(UnsupportedRequest(topic=UnsupportedTopic.other, required=True))
+        required_groups, preferred_groups = [], []
+    if contradicts(required_groups):
+        unsupported.append(UnsupportedRequest(topic=UnsupportedTopic.contradiction, required=True))
+    if "performance" in signals:
+        # 063C, ADR 016: fun to drive is now a disclosed performance preference (048 B066).
+        unsupported = [
+            request
+            for request in unsupported
+            if request != UnsupportedRequest(topic="driving_enjoyment", required=False)
+        ]
+
     constraint_values: dict[str, Any] = {name: output.get(name) for name in CONSTRAINT_FIELDS}
     constraint_values |= {
         name: limit for (part, name), limit in limits.items() if part == "constraints"
     }
+    constraint_values["catalog"] = required_groups or None
     constraints = FindConstraints.model_validate(
         valid_fields(FindConstraints, constraint_values, "", dropped, log_values=log_values)
     )
     numeric_filters = {name: limit for (part, name), limit in limits.items() if part == "filters"}
 
-    prefer = output.get("prefer") if isinstance(output.get("prefer"), dict) else {}
-    preference_values = {name: value for name, value in prefer.items() if name != "bounds"}
+    preference_values = {
+        name: value
+        for name, value in prefer.items()
+        if name not in ("bounds", "catalog", "signals")
+    }
     preference_values |= preference_limits(_list(prefer.get("bounds")), dropped)
+    preference_values |= {"catalog": preferred_groups or None, "signals": signals or None}
     preferences = FindPreferences.model_validate(
         valid_fields(FindPreferences, preference_values, "prefer.", dropped, log_values=log_values)
     )
