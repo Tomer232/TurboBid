@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 from catalog_evidence_testkit import copy_listing
 from listing.models import Listing
+from listing.trust_rank import rank_key
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from test_063d_vehicle_journeys import (  # noqa: F401  (fixtures)
@@ -128,7 +129,8 @@ def test_sample_timings(app, engine, buyer, cars, stack, language):  # noqa: F81
     with Session(engine) as db:
         card = dict(db.get(Listing, uuid.UUID(cars["sedan_f"])).car)
     for _ in range(205):
-        set_trust(engine, str(copy_listing(engine, cars["sedan_f"], card, card["year"])), 0)
+        copy = copy_listing(engine, cars["sedan_f"], card, card["year"])
+        set_trust(engine, str(copy), rank_key([], None))
     # Words no earlier sample used, so the first sample is a parse cache miss.
     large_text = f"{compound_text} (217)"
     for index in range(WARM + 1):
