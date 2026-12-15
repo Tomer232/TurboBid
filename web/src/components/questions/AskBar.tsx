@@ -54,7 +54,7 @@ const CITED_STATUSES = new Set<string>(["answered", "partly_answered", "accepted
 
 /** Spec 063B: a reply the bar can show for this car. A success it cannot show (another car, an
  * unknown status, an answer with no words) is treated as a reply that never came. */
-function isShowableReply(asked: unknown, listingId: string): asked is QuestionOut | AuctionAnswer {
+export function isShowableReply(asked: unknown, listingId: string): asked is QuestionOut | AuctionAnswer {
   if (typeof asked !== "object" || asked === null) return false;
   const reply = asked as Partial<QuestionOut>;
   if (reply.listing_id !== listingId || !SHOWN_STATUSES.has(String(reply.status))) return false;
@@ -73,7 +73,7 @@ const CLOCK_MARGIN_MS = 2_000;
  * question stamped up to `CLOCK_MARGIN_MS` before that, which may be an earlier one, makes the
  * attempt ambiguous; so do two candidates, a missing `Date`, an unshowable reply or a list that
  * does not come in time. Each gives null, and the outcome stays unconfirmed. */
-async function storedQuestion(
+export async function storedQuestion(
   listingId: string,
   askerId: string,
   text: string,
@@ -99,7 +99,7 @@ async function storedQuestion(
 }
 
 /** The `field_errors` key of a refusal about the text itself, if it is one. */
-function textErrorOf(problem: Problem): string | undefined {
+export function textErrorOf(problem: Problem): string | undefined {
   return problem.errors?.find((fieldError) => fieldError.field === "text")?.message;
 }
 
