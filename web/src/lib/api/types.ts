@@ -810,6 +810,17 @@ export interface FindGuidance {
   alternatives?: FindChoice[];
 }
 
+/** 065P: the order the results come in; `relevance` is the best match first. */
+export type FindSort =
+  | "relevance"
+  | "price_asc"
+  | "price_desc"
+  | "year_desc"
+  | "year_asc"
+  | "mileage_asc"
+  | "mileage_desc"
+  | "documentation_desc";
+
 /** FB-7: the answer of `POST /listings/find`. */
 export interface FindOut extends FindGuidance {
   filters: FindFilters;
@@ -824,6 +835,12 @@ export interface FindOut extends FindGuidance {
   /** 056I: always set for `purpose=watch`; on a search, only when the search is a watch as it
    * stands (`ready`), so Watch this search needs no second model call. */
   watch?: FindWatch | null;
+  /** 065P: the order applied; absent from older answers, which are `relevance`. */
+  sort?: FindSort;
+  /** 065P: every eligible match, before the cap on `results` and `more`; absent from older answers. */
+  total_matches?: number;
+  /** 065P: whether a family car was asked for and applied. */
+  family?: boolean;
 }
 
 // ---------- new-listing watch (056I) ----------
