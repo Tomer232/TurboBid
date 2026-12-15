@@ -123,11 +123,11 @@ for (const locale of LOCALES) {
   });
 }
 
-test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without a reading, with Seller yellow and mileage nudges", async ({ page }) => {
+test("spec 022 MU-10 (withdrawn), 019 AC-16: a never-tested car gets no warning, goes live without a reading, with Seller yellow and mileage nudges", async ({ page }) => {
   await signIn(page, SELLER_ACCOUNT, "en");
   await page.goto("/en/sell");
   await page.getByLabel("Plate number").fill(NEVER_TESTED_PLATE);
-  await expect(page.getByRole("note")).toContainText("The registry has no mileage for this car");
+  await expect(page.getByRole("note")).toHaveCount(0);
   await expect(page.getByLabel("Current mileage (km)")).toHaveValue("");
   await page.getByLabel("Current mileage (km)").fill("18500");
   await page.getByLabel("Starting price (NIS)").fill("120000");
@@ -136,13 +136,7 @@ test("spec 022 AC-13, 019 AC-16: a never-tested car is warned, goes live without
   await page.getByRole("button", { name: "Create draft" }).click();
 
   await expect(page.locator("[data-status]")).toHaveText("Draft");
-  const warning = page.getByRole("note");
-  await expect(warning).toContainText("The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission.");
-  await expect(warning).not.toContainText("To publish");
-  const documents = page.getByRole("region", { name: "Documents" });
-  const warningBottom = await warning.evaluate((element) => element.getBoundingClientRect().bottom);
-  const documentsTop = await documents.evaluate((element) => element.getBoundingClientRect().top);
-  expect(warningBottom).toBeLessThanOrEqual(documentsTop);
+  await expect(page.getByRole("note")).toHaveCount(0);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.filter((violation) => ["serious", "critical"].includes(violation.impact ?? ""))).toEqual([]);
 

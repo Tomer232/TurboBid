@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { useImperativeHandle, useState, type Ref } from "react";
-import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { deleteDocument, deletePhoto, recheckDocument, uploadDocument, uploadPhoto } from "@/lib/api/listing-browser";
 import type { GalleryReview, GalleryReviewItem, PhotoRef, Problem, SellerListingDetailOut } from "@/lib/api/types";
 import { registryHasNoMileage } from "@/lib/car";
@@ -91,14 +90,6 @@ function refusalChange(refusal: Refusal, review: GalleryReview): Refusal | null 
   if (refusal.key !== reviewKey(review)) return null;
   if (!galleryReady(review)) return refusal.recovering ? refusal : { ...refusal, recovering: true };
   return refusal.recovering ? null : refusal;
-}
-
-/** Spec 022 MU-10: a car with no registry mileage keeps its warning until it is submitted,
- * unless the check already failed for that reason before spec 022 and says so itself (MU-11). */
-function needsMileageWarning(listing: SellerListingDetailOut, editable: boolean): boolean {
-  return (
-    editable && registryHasNoMileage(listing.car) && listing.status_reason?.code !== "mileage_evidence_missing"
-  );
 }
 
 /** W-3: photos and documents while the listing can still change, then submit. Once live,
@@ -222,7 +213,6 @@ export function ListingFiles({
         />
       )}
       {editable && review === null && <PhotoUploads photos={photos} />}
-      {needsMileageWarning(listing, editable) && <MileageEvidenceWarning />}
       <DocumentUploads documents={documents} listingStatus={listing.status} reload={reload} onRecheck={recheck} />
       {editable && (
         <SubmitListing
