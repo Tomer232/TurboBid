@@ -25,6 +25,7 @@ from listing.find_criteria import field_name
 from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE, scored_groups
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
+from listing.presentation_disclosure import SIMULATED_RULE
 from listing.registry_body_types import body_type_of
 from listing.registry_sources import drive_technology_of
 from listing.schemas import FindConstraints, FindFilters, FindPreferences, ReasonOut
@@ -212,10 +213,13 @@ def _make_name(language: str, car: dict[str, Any]) -> str:
 
 
 def best_badge_reason(language: str, badges: list[Badge]) -> str | None:
+    """The first colour reason of the first green badge that states a fact about the car or
+    its evidence. A demo listing's simulated Seller level is not a match fact (065O), so the
+    Car badge's reason, or none, is used instead."""
     for badge in badges:
         if badge.colour == GREEN:
             for reason in badge.reasons:
-                if reason["level"] == "colour":
+                if reason["level"] == "colour" and reason["rule_id"] != SIMULATED_RULE:
                     if "severity" in reason:
                         return description(language, ReasonOut(**reason))
                     return reason_text(language, reason["rule_id"], reason["params"])

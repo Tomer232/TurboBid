@@ -371,8 +371,6 @@
       "groups_none": "No group completed yet.",
       "simulated_level": "Simulated seller disclosure {level} of 3 (demo listing)",
       "simulated_none": "Simulated seller disclosure — (demo listing)",
-      "short_simulated_level": "Seller {level} · demo",
-      "short_simulated_none": "Seller — · demo",
       "groups_simulated": "Simulated for this demo, not checked: {groups}."
     },
     "groups": {
@@ -411,6 +409,7 @@
     },
     "car_pending": "Vehicle history not checked yet",
     "notice_spoken": "Has a notice",
+    "notice_named": "Notice: {notices}",
     "detail": {
       "seller_heading": "Seller disclosure",
       "car_heading": "Vehicle history",
@@ -502,8 +501,7 @@
         "service_recall_open": "Open service campaign",
         "inspection_expired": "No current inspection",
         "station_not_licensed": "Station licence unverified"
-      },
-      "simulated": "Simulated level {level}"
+      }
     }
   },
   "document_types": {
