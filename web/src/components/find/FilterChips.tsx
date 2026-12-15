@@ -4,7 +4,8 @@ import { useId, type ReactNode } from "react";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats, type Formats } from "@/i18n/format";
 import { Button } from "@/components/ui/button";
-import { BADGE_ORDER, type FindFilters, type FindGuidance } from "@/lib/api/types";
+import { BADGE_ORDER, type FindFilters, type FindGuidance, type Fuel } from "@/lib/api/types";
+import { FAMILY_CAR_SEATS, fuelNames } from "@/lib/find-summary";
 
 // A filter chip with its remove control: a rounded outline, not a status pill.
 // What the agent understood, in its lilac.
@@ -15,8 +16,16 @@ interface Chip {
   label: ReactNode;
 }
 
-/** One chip per filter that was set, in F-1's order. A list of values reads as "any of". */
-function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, formats: Formats): Chip[] {
+type Translate = ReturnType<typeof useTranslations>;
+
+/** 065S S1: the fuels as the buyer reads them, both hybrids as one "hybrid". */
+export function fuelLabel(fuel: Fuel[], t: Translate, formats: Formats): string {
+  return formats.alternatives(fuelNames(fuel).map((kind) => (kind === "hybrid" ? t("find.chips.hybrid") : t(`enums.fuel.${kind}`))));
+}
+
+/** One chip per filter that was set, in F-1's order. A list of values reads as "any of". 065S S3:
+ * a family car's seats are one chip that names both, so removing it removes the family car. */
+function chipsOf(filters: FindFilters, family: boolean, t: Translate, formats: Formats): Chip[] {
   const { max_price, min_year, body_type, fuel, gearbox, min_seats, max_owners, make, min_seller_level, no_red, green } = filters;
   const chips: Chip[] = [];
   if (max_price != null) {
@@ -26,9 +35,17 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
   if (body_type?.length) {
     chips.push({ filter: "body_type", label: formats.alternatives(body_type.map((type) => t(`enums.body_type.${type}`))) });
   }
-  if (fuel?.length) chips.push({ filter: "fuel", label: formats.alternatives(fuel.map((kind) => t(`enums.fuel.${kind}`))) });
+  if (fuel?.length) chips.push({ filter: "fuel", label: fuelLabel(fuel, t, formats) });
   if (gearbox) chips.push({ filter: "gearbox", label: t(`enums.gearbox.${gearbox}`) });
-  if (min_seats != null) chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
+  if (family) {
+    const label = min_seats === FAMILY_CAR_SEATS
+      ? t("find.chips.family_seats", { count: min_seats })
+      : t("find.family_words");
+    chips.push({ filter: "family", label });
+  }
+  if (min_seats != null && (!family || min_seats !== FAMILY_CAR_SEATS)) {
+    chips.push({ filter: "min_seats", label: t("find.chips.min_seats", { count: min_seats }) });
+  }
   if (max_owners != null) chips.push({ filter: "max_owners", label: t("find.chips.max_owners", { count: max_owners }) });
   if (make) chips.push({ filter: "make", label: t.rich("find.chips.make", { make, ...BIDI_TAGS }) });
   if (min_seller_level != null) chips.push({ filter: "min_seller_level", label: t("find.chips.min_seller_level", { level: min_seller_level }) });
@@ -41,11 +58,12 @@ function chipsOf(filters: FindFilters, t: ReturnType<typeof useTranslations>, fo
 }
 
 /** The chips for the filters that were set, then the criteria the server read beside them. */
-function useChips(filters: FindFilters, criteria: FindGuidance["criteria"]): Chip[] {
+function useChips(filters: FindFilters, criteria: FindGuidance["criteria"], family: boolean): Chip[] {
   const t = useTranslations();
   const formats = useFormats();
-  const chips = chipsOf(filters, t, formats);
+  const chips = chipsOf(filters, family, t, formats);
   for (const { key, label } of criteria ?? []) {
+    if (family && key === "family") continue;
     chips.push({ filter: key, label: <bdi dir="auto" className="foreign wrap-anywhere">{label}</bdi> });
   }
   return chips;
@@ -57,10 +75,16 @@ const UNDERSTOOD_CHIP =
 
 /** G-12: the same chips as the results show, without their remove controls, labelled as what
  * the agent understood. Nothing when no filter was set. */
-export function UnderstoodChips({ filters, criteria }: { filters: FindFilters | null; criteria?: FindGuidance["criteria"] }) {
+interface UnderstoodChipsProps {
+  filters: FindFilters | null;
+  criteria?: FindGuidance["criteria"];
+  family?: boolean;
+}
+
+export function UnderstoodChips({ filters, criteria, family = false }: UnderstoodChipsProps) {
   const t = useTranslations("conversation");
   const id = useId();
-  const chips = useChips(filters ?? {}, criteria);
+  const chips = useChips(filters ?? {}, criteria, family);
   if (chips.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">
@@ -79,15 +103,16 @@ export function UnderstoodChips({ filters, criteria }: { filters: FindFilters | 
 interface FilterChipsProps {
   criteria?: FindGuidance["criteria"];
   filters: FindFilters;
+  family?: boolean;
   onRemove: (filter: string) => void;
 }
 
 /** FC-2, HM-14, HM-15, OC-6: the filters the API applied, as chips in the page's language, each
  * with a remove control named after its chip. Nothing when no filter was set. */
-export function FilterChips({ filters, criteria, onRemove }: FilterChipsProps) {
+export function FilterChips({ filters, criteria, family = false, onRemove }: FilterChipsProps) {
   const t = useTranslations();
   const id = useId();
-  const chips = useChips(filters, criteria);
+  const chips = useChips(filters, criteria, family);
   if (chips.length === 0) return null;
 
   return (

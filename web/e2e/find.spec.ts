@@ -35,8 +35,8 @@ function alert(page: Page) {
 test("AC-14: Find replaces the masthead, the rows and the list with the results; Back brings them back", async ({ page }) => {
   await find(page, "en", "family car, automatic, up to 100 thousand, no red");
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 live cars match, best first");
-  const results = page.getByRole("list", { name: "2 live cars match, best first" });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 matching live cars returned, best first");
+  const results = page.getByRole("list", { name: "2 matching live cars returned, best first" });
   await expect(results.getByRole("article")).toHaveCount(2);
   await expect(results.getByRole("article").first()).toContainText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(chips(page)).toHaveText(["Up to ₪100,000", "Sedan or Hatchback", "Automatic", "No red checks"]);
@@ -88,7 +88,7 @@ test("FC-4, spec 026: English why lines and commercial titles in Hebrew search r
   const why = page.locator("main p[lang='en']").first();
   await expect(why).toHaveText("₪72,500 · Hatchback · Automatic · No red check");
   await expect(why).toHaveAttribute("dir", "ltr");
-  const results = page.getByRole("list", { name: "2 רכבים במכירה מתאימים, הטובים ביותר ראשונים" });
+  const results = page.getByRole("list", { name: "החיפוש החזיר 2 רכבים מתאימים במכירה, הטובים ביותר ראשונים" });
   await expect(results.getByRole("heading", { level: 3 }).first()).toHaveText("Mazda 3 Sport 2019");
   await expect(results.getByRole("heading", { level: 3 }).last()).toHaveText("Toyota Corolla 2021");
   expect(await results.evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
@@ -112,7 +112,7 @@ test.describe("spec 058: every match, five first", () => {
 
   test("AC-4 to AC-6: 8 counted, 5 shown, the button adds 3 with no request, and a new search folds them", async ({ page }) => {
     await find(page, "en", EVERY_MATCH.en);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("8 live cars match, best first");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("8 matching live cars returned, best first");
     await expect(resultCards(page)).toHaveCount(5);
 
     const requests: string[] = [];

@@ -45,6 +45,7 @@ import {
   type SearchTurn,
 } from "@/lib/conversation";
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
+import { FAMILY_CAR_SEATS, summaryOf } from "@/lib/find-summary";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
 import type { RoutingDecision } from "@/lib/references/route-turn";
 import { ReferenceChoice } from "./ReferenceChoice";
@@ -412,6 +413,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
       if (submitted) {
         conversation.updateTurn(turn.id, () => ({
           ...turn, status: "found", filters, criteria, clarification, notices, alternatives, count: answer.results.length,
+          summary: summaryOf(answer),
         }));
       }
       // Back to all auctions leaves the turn in history but ends this search.
@@ -622,10 +624,14 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     const filters = { ...current.filters };
     delete filters[filter as keyof FindFilters];
     const criteria = search.kind === "found" ? search.answer.criteria ?? [] : [];
-    const remaining = criteria.filter(({ key }) => key !== filter);
-    const words = filterText(filters, remaining.map(({ label }) => label));
+    // P returns family both as a flag and a criterion. Replay it once, keeping any separate seat limit.
+    const hadFamily = search.kind === "found" && search.answer.family === true;
+    const family = hadFamily && filter !== "family";
+    if (hadFamily && !family && filters.min_seats === FAMILY_CAR_SEATS) delete filters.min_seats;
+    const remaining = criteria.filter(({ key }) => key !== filter && !(hadFamily && key === "family"));
+    const words = filterText(filters, remaining.map(({ label }) => label), family);
     if (!words) setSearch(null);
-    else if (remaining.length) void find(words, "remove", null);
+    else if (remaining.length || family) void find(words, "remove", null);
     else setSearch({ kind: "narrowed", filters, matchingText: words });
   }
 

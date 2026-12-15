@@ -42,20 +42,27 @@ function signalCriteria(locale: Locale, signals: readonly string[]) {
   return signals.map((signal) => ({ key: signalKey(signal), label: PREFERABLY[locale](SIGNAL_LABEL[signal][locale]) }));
 }
 
-/** 063C C1: the disclosed family rule and one notice per signal, in the request's language. */
-const FAMILY_NOTICES = {
+// 065P/Q: family is an applied condition. Its soft signals still carry evidence caveats.
+export const FAMILY_LABEL = { en: "family car", he: "רכב משפחתי" };
+const SIGNAL_NOTICES = {
   en: [
-    "Family car: five seats or more.",
-    "Easy family access: four or more doors. The count does not establish child seat fit.",
-    "Larger body style: an SUV, MPV or station wagon body. It reports the body type and never promises room.",
-    "Fun to drive: known horsepower orders equal matches. Horsepower is a proxy only.",
+    "“Family” also ranks cars with four or more doors higher. The door count does not show child-seat fit.",
+    "“Big” ranks SUV, MPV and station wagon bodies higher. Boot space and interior room are not listed.",
+    "“Fun to drive” ranks reviewed performance versions higher, then higher horsepower. Horsepower is only a proxy; how a car drives is not checked.",
   ],
   he: [
-    "רכב משפחתי: חמישה מושבים או יותר.",
-    "גישה נוחה למשפחה: ארבע דלתות או יותר. המספר אינו מעיד על התאמה למושבי בטיחות.",
-    "מרכב גדול: מרכב פנאי-שטח, רב-תכליתי או סטיישן. מדווח על סוג המרכב ואינו מבטיח מרחב.",
-    "כיף לנהוג: כוח סוס ידוע מסדר התאמות שוות. כוח סוס הוא אינדיקציה בלבד.",
+    "״משפחתי״ מדרג גבוה יותר גם רכבים עם ארבע דלתות או יותר. מספר הדלתות לא מראה התאמה למושבי בטיחות.",
+    "״גדול״ מדרג גבוה יותר מרכבי פנאי-שטח, רב-תכליתי וסטיישן. נפח תא המטען והמרחב הפנימי לא מופיעים.",
+    "״כיף לנהוג״ מדרג גבוה יותר גרסאות ביצועים שנבדקו, ואחריהן כוח סוס גבוה יותר. כוח סוס הוא רק קירוב; חוויית הנהיגה לא נבדקה.",
   ],
+};
+const AUCTION_PRICE_NOTICE = {
+  en: "Prices are current auction prices; the final price may be higher.",
+  he: "המחירים הם המחירים הנוכחיים במכרז; מחיר הסיום עשוי להיות גבוה יותר.",
+};
+const CATALOG_NOTICE = {
+  en: "Equipment and specifications come from the Ministry of Transport catalog for the model and year: standard equipment, not a check of the individual car.",
+  he: "האבזור והמפרט לקוחים מקטלוג משרד התחבורה לדגם ולשנה: אבזור סטנדרטי, לא בדיקה של הרכב הספציפי.",
 };
 
 /** 063C §3.3: only values the search retrieved, never "fun" or "safe" as a fact. */
@@ -66,50 +73,71 @@ const WHY = {
 const WHY_ROOF = { en: "Sunroof (roof window), five seats and 207 hp.", he: "חלון בגג, חמישה מושבים ו־207 כ״ס." };
 
 /** The mock's two fixture cars with 063 why lines, best first. */
-function familyAnswer(locale: Locale): FindOut {
+function fixtureCars(locale: Locale): FindOut {
   const answer = findAnswer(Date.now(), locale) as FindOut;
   const results = answer.results.map((result, index) => ({ ...result, why: WHY[locale][index] }));
   return { ...answer, results };
 }
 
-/** V01: five seats (a native filter) and three soft signals; nothing hard from the signals. */
+function familyCriterion(locale: Locale) {
+  return { key: "family", label: FAMILY_LABEL[locale] };
+}
+
+/** V01: the family condition, its seat minimum and three soft signals. */
 export function v01Reply(locale: Locale): FindOut {
+  const base = fixtureCars(locale);
   return {
-    ...familyAnswer(locale),
+    ...base,
+    family: true,
+    sort: "relevance",
+    total_matches: base.results.length,
     filters: { min_seats: 5 },
-    criteria: signalCriteria(locale, FAMILY_SIGNALS),
-    notices: FAMILY_NOTICES[locale],
+    criteria: [familyCriterion(locale), ...signalCriteria(locale, FAMILY_SIGNALS)],
+    notices: [...SIGNAL_NOTICES[locale], CATALOG_NOTICE[locale]],
   };
 }
 
 /** V02: V01's criteria kept, the roof required and the budget inclusive; one car qualifies. */
 export function v02Reply(locale: Locale): FindOut {
-  const base = familyAnswer(locale);
+  const base = v01Reply(locale);
   return {
     ...base,
+    total_matches: 1,
     filters: { min_seats: 5, max_price: 600000 },
-    criteria: [{ key: ROOF_REQUIRED, label: ROOF_LABEL[locale] }, ...signalCriteria(locale, FAMILY_SIGNALS)],
-    notices: FAMILY_NOTICES[locale],
+    criteria: [familyCriterion(locale), { key: ROOF_REQUIRED, label: ROOF_LABEL[locale] }, ...signalCriteria(locale, FAMILY_SIGNALS)],
+    notices: [...SIGNAL_NOTICES[locale], AUCTION_PRICE_NOTICE[locale], CATALOG_NOTICE[locale]],
     results: [{ ...base.results[0], why: WHY_ROOF[locale] }],
   };
 }
 
 /** V03: only the roof changes strength; both cars are eligible again. */
 export function v03Reply(locale: Locale): FindOut {
+  const base = v02Reply(locale);
+  const { results } = fixtureCars(locale);
   return {
-    ...familyAnswer(locale),
-    filters: { min_seats: 5, max_price: 600000 },
+    ...base,
+    results,
+    total_matches: results.length,
     criteria: [
-      ...signalCriteria(locale, FAMILY_SIGNALS),
+      familyCriterion(locale),
       { key: ROOF_PREFERRED, label: PREFERABLY[locale](ROOF_LABEL[locale]) },
+      ...signalCriteria(locale, FAMILY_SIGNALS),
     ],
-    notices: FAMILY_NOTICES[locale],
   };
 }
 
-/** V03 after the roof preference chip is removed: everything else stays. */
+/** After removing the roof, the family condition can be removed independently of its soft signals. */
 export function v03WithoutRoofReply(locale: Locale): FindOut {
-  return { ...v03Reply(locale), criteria: signalCriteria(locale, FAMILY_SIGNALS) };
+  return { ...v03Reply(locale), criteria: [familyCriterion(locale), ...signalCriteria(locale, FAMILY_SIGNALS)] };
+}
+
+export function v03WithoutFamilyReply(locale: Locale): FindOut {
+  return {
+    ...v03WithoutRoofReply(locale),
+    family: false,
+    filters: { max_price: 600000 },
+    criteria: signalCriteria(locale, FAMILY_SIGNALS),
+  };
 }
 
 const TOWING_QUESTION = {
@@ -120,7 +148,7 @@ const TOWING_QUESTION = {
 /** V07: 063C asks weight and brakes together, with no choices, and searches nothing yet. */
 export function v07Reply(locale: Locale): FindOut {
   return {
-    ...familyAnswer(locale),
+    ...fixtureCars(locale),
     filters: {},
     criteria: signalCriteria(locale, ["night", "parking"]),
     results: [],
@@ -132,7 +160,7 @@ export function v07Reply(locale: Locale): FindOut {
 export function v08Reply(locale: Locale): FindOut {
   const label = { en: "braked towing capacity at least 900 kg", he: "כושר גרירה עם בלמים לפחות 900 ק״ג" };
   return {
-    ...familyAnswer(locale),
+    ...fixtureCars(locale),
     filters: {},
     criteria: [{ key: BRAKED_TOWING, label: label[locale] }, ...signalCriteria(locale, ["night", "parking"])],
   };

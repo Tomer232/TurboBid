@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { WatchThisSearch } from "@/components/announcements/WatchThisSearch";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { showListedResults } from "@/components/conversation/turn-views";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
@@ -15,13 +16,16 @@ import { getListings } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { FindChoice, FindFilters, FindOut, ListingPage, Problem } from "@/lib/api/types";
 import { findFiltersQuery, pageQuery } from "@/lib/browse-query";
+import { summaryOf } from "@/lib/find-summary";
 import { AuctionList } from "./AuctionList";
 import { EmptyNotice } from "./EmptyNotice";
 
 /** HM-16, HM-17: the matches in the API's order, each with its "why" line, or one sentence
  * when nothing live matches. Spec 058: the first five show, the rest open with one button,
- * and the best of several carries the top-match mark. The search keeps whether the rest are
- * open, so a new search starts with five cards again (SA-8) and Back keeps them (059A HR-2). */
+ * and the first of several carries the mark of the order applied (065S S3). The heading counts
+ * every eligible match, as the conversation's reply does (065S S2). The search keeps whether
+ * the rest are open, so a new search starts with five cards again (SA-8) and Back keeps them
+ * (059A HR-2). */
 function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded: boolean; onShowMore: () => void }) {
   const t = useTranslations("find");
   const headingId = useId();
@@ -42,12 +46,17 @@ function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded
 
   // A question with no cars searched nothing, so it is not "no match" (061 D-4).
   if (answer.results.length === 0) return answer.clarification ? null : <EmptyNotice>{t("no_results")}</EmptyNotice>;
-  const total = answer.results.length + answer.more.length;
+  const { total, exact, sort } = summaryOf(answer);
+  // Unknown years tie on relevance, so the order alone cannot establish a newest or oldest car.
+  const lead = answer.results[0].listing.car;
+  const byYear = sort === "year_desc" || sort === "year_asc";
+  const markFirst = byYear ? "year" in lead && lead.year != null : total > 1 || sort !== "relevance";
+  const matches = t("results_count", { count: total, exact: exact ? "yes" : "no" });
   const shown = expanded ? [...answer.results, ...answer.more] : answer.results;
   return (
     <>
       <h1 id={headingId} className="type-h1">
-        {t("results_heading", { count: total })}
+        {total > 1 ? t("results_heading", { matches, order: t(`order.${sort}`) }) : matches}
       </h1>
       <ul className={listingGrid("search", shown.length)} aria-labelledby={headingId}>
         {shown.map(({ listing, why }, index) => (
@@ -59,7 +68,7 @@ function FoundCars({ answer, expanded, onShowMore }: { answer: FindOut; expanded
             <ListingCard
               listing={listing}
               why={{ text: why, language: answer.language }}
-              topMatch={index === 0 && shown.length > 1}
+              firstLabel={index === 0 && markFirst ? t(`first_card.${sort}`) : undefined}
             />
           </li>
         ))}
@@ -111,21 +120,32 @@ interface SearchResultsProps {
 /** HM-14 to HM-17: what was searched for, with a way back, then the cars. */
 export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShowMore }: SearchResultsProps) {
   const t = useTranslations("find");
+  const { open, wide, turns } = useConversation();
   const filters = search.kind === "found" ? search.answer.filters : search.filters;
+  // 065S: beside the conversation, its reply already carries the notices.
+  const answer = search.kind === "found" ? search.answer : null;
+  const inTranscript = open && wide && answer?.notices?.length &&
+    turns.some((turn) => turn.kind === "search" && turn.notices === answer.notices);
+  const guidance = inTranscript ? { ...answer, notices: [] } : answer;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <FilterChips filters={filters} criteria={search.kind === "found" ? search.answer.criteria : undefined} onRemove={onRemoveFilter} />
+        <FilterChips
+          filters={filters}
+          criteria={search.kind === "found" ? search.answer.criteria : undefined}
+          family={search.kind === "found" && search.answer.family === true}
+          onRemove={onRemoveFilter}
+        />
         <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
           {t("back")}
         </Button>
       </div>
       {search.kind === "found" ? (
         <>
-          {hasGuidance(search.answer) && (
+          {guidance && hasGuidance(guidance) && (
             <AgentAnswer className="max-w-[880px] self-start">
-              <SearchGuidance answer={search.answer} onChoose={onChoose} />
+              <SearchGuidance answer={guidance} onChoose={onChoose} />
             </AgentAnswer>
           )}
           <WatchThisSearch watch={search.answer.watch} />
