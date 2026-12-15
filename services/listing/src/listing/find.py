@@ -256,7 +256,7 @@ def with_affordability(candidates: list[Candidate]) -> list[Candidate]:
     lower_median, highest = prices[(len(prices) - 1) // 2], prices[-1]
     return [
         replace(candidate, preference=candidate.preference + 1, lower_priced=True)
-        if candidate.price <= lower_median < highest
+        if candidate.price <= lower_median and candidate.price < highest
         else candidate
         for candidate in candidates
     ]
@@ -594,7 +594,7 @@ async def answer_find_request(
         else []
     )
     ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, candidates)
-    found, more, offered, ranking = await run_with_session(
+    finished = await run_with_session(
         request,
         finish_search,
         find_request,
@@ -612,11 +612,11 @@ async def answer_find_request(
         extra={
             "duration_ms": round((time.monotonic() - started) * 1000),
             "candidates": len(candidates),
-            "results": len(found),
-            "more": len(more),
-            "ranking": ranking.value,
+            "results": len(finished.found),
+            "more": len(finished.more),
+            "ranking": finished.ranking.value,
             "clarification": question is not None,
-            "alternatives": len(offered),
+            "alternatives": len(finished.alternatives),
             "sports_rules": RULES_VERSION,
             "catalog_revision": vehicle_catalog().revision,
             "catalog_groups": len(search.constraints.catalog or []),
@@ -628,19 +628,19 @@ async def answer_find_request(
         intent=wanted.intent,
         filters=wanted.filters,
         language=wanted.language,
-        ranking=ranking.value,
-        results=found,
-        more=more,
+        ranking=finished.ranking.value,
+        results=finished.found,
+        more=finished.more,
         criteria=[] if selling else additional_criteria(search, wanted.language),
         clarification=question,
-        alternatives=offered,
+        alternatives=finished.alternatives,
         notices=notices(
             search,
             wanted.language,
             wanted.unsupported,
-            bool(found),
+            bool(finished.found),
             family_seats_added,
-            partial=is_partial_match(search, candidates, found),
+            partial=finished.partial,
         )
         if searched
         else [],
@@ -657,6 +657,19 @@ def is_partial_match(
     return bool(found) and wanted > 0 and max(met.get(r.listing.id, 0) for r in found) < wanted
 
 
+@dataclass(frozen=True)
+class FinishedSearch:
+    """What a search shows once ranked: the best results and the rest, the alternatives
+    to an empty search, the ranking used, and whether no car shown meets every
+    preference (065F), all read from the same candidates."""
+
+    found: list[FindResultOut]
+    more: list[FindResultOut]
+    alternatives: list[FindChoice]
+    ranking: FindRanking
+    partial: bool
+
+
 def finish_search(
     db: Session,
     find_request: FindRequest,
@@ -668,10 +681,11 @@ def finish_search(
     ranking: FindRanking,
     clock: ClockFn,
     stale_days: int,
-) -> tuple[list[FindResultOut], list[FindResultOut], list[FindChoice], FindRanking]:
+) -> FinishedSearch:
     """After the card ranking, in one transaction: the results as they stand now, the
-    alternatives when a search matched nothing, and the stored request. Returns (found,
-    more, alternatives, ranking)."""
+    alternatives when a search matched nothing, and the stored request. When the listings
+    changed since ranking, the order, the affordability reasons and the partial notice all
+    come from the refreshed candidates."""
     if candidates and publication.mode(db) == "live":
         fresh = candidates_in_trust_order(db, search, clock(), stale_days)
         if fresh != candidates:
@@ -685,7 +699,8 @@ def finish_search(
     )
     db.add(find_request)  # stored by an earlier step's session, now closed
     store_results(db, find_request, wanted, found, ranking)
-    return found, more, offered, ranking
+    partial = is_partial_match(search, candidates, found)
+    return FinishedSearch(found, more, offered, ranking, partial)
 
 
 def store_watch_request(

@@ -246,6 +246,16 @@ def test_f2_one_car_or_equal_prices_earn_no_affordability_point():
     tied = find.with_affordability([candidate(40_000), candidate(40_000), candidate(90_000)])
     assert [row.lower_priced for row in tied] == [True, True, False]
     assert [row.preference for row in tied] == [1, 1, 0]
+    three = find.with_affordability([candidate(50_000)] * 3)
+    assert not any(row.lower_priced for row in three)
+
+
+def test_f2_a_cheap_car_earns_the_point_when_the_median_is_the_highest_price():
+    """[₪40k, ₪90k, ₪90k]: the lower median equals the highest price, yet the ₪40k car is
+    below both and earns the point; the two dearest cars do not."""
+    ranked = find.with_affordability([candidate(40_000), candidate(90_000), candidate(90_000)])
+    assert [row.lower_priced for row in ranked] == [True, False, False]
+    assert [row.preference for row in ranked] == [1, 0, 0]
 
 
 def test_f2_unknown_equipment_earns_no_parking_point(db, clock, cars):
@@ -343,3 +353,38 @@ def test_f2_sale_intent_searches_nothing(client, model, cars):
     assert selling.get("notices", []) == [] and selling.get("clarification") is None
     assert selling.get("criteria", []) == [] and selling.get("alternatives", []) == []
     assert model.call_count == 1
+
+
+def test_f2_a_price_change_during_ranking_refreshes_order_notice_and_reasons(
+    app, client, model, cars, engine, monkeypatch
+):
+    """The only full match turns dearest while the cards are ranked. The order, the
+    affordability reasons and the partial notice all come from the refreshed candidates:
+    ₪200k for the camera hatchback makes ₪90k the lower median, so no car meets all three."""
+    monkeypatch.setitem(
+        app.state._state,
+        "settings",
+        replace(app.state.settings, history_origin="presentation", disclosure_publication="live"),
+    )
+    rank = find.rank_candidates
+
+    def rank_then_reprice(*arguments: Any) -> Any:
+        ranked = rank(*arguments)
+        set_price(engine, cars["hatch_camera"], 200_000)
+        return ranked
+
+    monkeypatch.setattr(find, "rank_candidates", rank_then_reprice)
+    body = find_cars(client, model, STUDENT_IN_TEL_AVIV["en"], "en", LIFESTYLE)
+
+    # Refreshed points: hatch_plain 2 (compact, ₪60k), sedan_braking 2 (parking, ₪90k),
+    # hatch_camera 2 (compact, parking), suv_large 1. Live mode ranks by the publication's
+    # trust key, which these unpublished cars lack, so the three-way tie has no set order.
+    assert body["ranking"] == "trust_only"
+    shown = names_of(body, cars)
+    assert set(shown[:3]) == {"sedan_braking", "hatch_plain", "hatch_camera"}
+    assert shown[3] == "suv_large"
+    assert NOTICES["en"]["partial"] in body["notices"]
+    why = why_of(body, cars)
+    assert "lower half" not in why["hatch_camera"]
+    assert "₪60,000, in the lower half of these matches" in why["hatch_plain"]
+    assert "₪90,000, in the lower half of these matches" in why["sedan_braking"]
