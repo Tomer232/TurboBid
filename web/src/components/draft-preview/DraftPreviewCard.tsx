@@ -8,7 +8,6 @@ import { useEnumLabel } from "@/components/listing/CarFacts";
 import { BIDI_TAGS, Foreign, Ltr } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
-import { cn } from "@/lib/utils";
 import type { Highlight } from "./highlights";
 import type { BadgeState, DraftPreview } from "./preview-card";
 
@@ -34,7 +33,7 @@ function Cover({ card, draftId }: { card: DraftPreview; draftId: string }) {
   const t = useTranslations("draft_card");
   const { cover } = card;
   return (
-    <div className="relative aspect-4/3 w-full shrink-0 overflow-hidden rounded-sm bg-surface-2 sm:w-48">
+    <div className="relative aspect-4/3 w-full shrink-0 self-start overflow-hidden rounded-sm bg-surface-2 sm:w-48">
       {cover ? (
         // A private photo behind the owner's session: the image optimizer cannot fetch it.
         // eslint-disable-next-line @next/next/no-img-element
@@ -74,7 +73,7 @@ function MetadataRows({ card }: { card: DraftPreview }) {
     card.ownership?.type ? <span key="type">{enumLabel("owner_type", card.ownership.type)}</span> : null,
   ].filter(Boolean);
   return (
-    <div className="type-body-sm flex flex-col">
+    <div className="type-data flex flex-col">
       {[first, second].filter((row) => row.length > 0).map((row, index) => (
         <p key={index} className="flex flex-wrap gap-x-1.5">
           {row.flatMap((item, place) => (place ? [<span key={`dot-${place}`} aria-hidden="true">·</span>, item] : [item]))}
@@ -88,7 +87,7 @@ function WaitingBadge({ state }: { state: Exclude<BadgeState, { state: "result" 
   const t = useTranslations("draft_card.badge");
   const Icon = state.badge === "seller" ? ShieldCheck : Car;
   return (
-    <li className="type-body-sm inline-flex items-center gap-1 rounded-sm bg-surface-2 px-2 py-0.5 text-ink-muted" data-badge-state={state.state}>
+    <li className="type-form-label inline-flex items-center gap-1 rounded-sm bg-surface-2 px-2 py-0.5 font-medium text-ink-muted" data-badge-state={state.state}>
       {state.state === "pending" ? <Clock3 size={14} aria-hidden="true" /> : <Icon size={14} aria-hidden="true" />}
       {t(`${state.state}.${state.badge}`)}
     </li>
@@ -129,9 +128,9 @@ function Features({ highlights }: { highlights: Highlight[] }) {
   const t = useTranslations("draft_card");
   if (highlights.length === 0) return null;
   return (
-    <ul aria-label={t("features_label")} title={t("features_label")} className="flex flex-wrap gap-1.5">
+    <ul aria-label={t("features_label")} title={t("features_label")} className="flex flex-wrap gap-1">
       {highlights.map((highlight) => (
-        <li key={highlight.kind === "system" ? highlight.code : highlight.kind} className="type-body-sm rounded-full border border-line px-2.5 py-0.5">
+        <li key={highlight.kind === "system" ? highlight.code : highlight.kind} className="type-form-label rounded-full border border-line px-2 py-0.5 font-medium">
           <FeatureText highlight={highlight} />
         </li>
       ))}
@@ -179,7 +178,7 @@ export function DraftPreviewCard({ card, draftId, footer }: DraftPreviewCardProp
         </div>
       </div>
       <Features highlights={card.highlights} />
-      <div className={cn("flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {card.duration && (
           <p className="flex items-baseline gap-2">
             <span className="type-body-sm text-ink-muted">{t("duration")}</span>

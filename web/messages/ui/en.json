@@ -1589,8 +1589,8 @@
     "badges_label": "Checks",
     "badge": {
       "neutral": {
-        "seller": "Seller: not checked yet",
-        "car": "Car: not checked yet"
+        "seller": "Seller: not checked",
+        "car": "Car: not checked"
       },
       "pending": {
         "seller": "Seller: checking",

@@ -51,7 +51,7 @@ describe("065E seller draft card", () => {
     expect(within(card).getAllByRole("button")).toHaveLength(1);
     expect(within(card).getByRole("button", { name: "Publish" })).toBeTruthy();
     expect(within(card).getByText("First owner")).toBeTruthy();
-    expect(within(card).getByText("Seller: not checked yet")).toBeTruthy();
+    expect(within(card).getByText("Seller: not checked")).toBeTruthy();
     expect(within(card).queryByText(/reserve/iu)).toBeNull();
   });
 
