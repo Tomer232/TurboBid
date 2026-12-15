@@ -61,14 +61,15 @@ class Source:
     note: str
     document_id: uuid.UUID | None = None
     page: int | None = None
-    # Spec 063B: a model catalog fact describes the model, not this car.
-    about_model: bool = False
+    # Spec 063B: the catalog key of a model catalog fact, which describes the model, not
+    # this car.
+    catalog_key: str | None = None
 
     @property
     def scope(self) -> CitationScope:
         """Q-13: statistics and catalog facts are about the car's model, everything else
         about this car."""
-        if self.kind == CitationKind.model_stats or self.about_model:
+        if self.kind == CitationKind.model_stats or self.catalog_key is not None:
             return CitationScope.model
         return CitationScope.listing
 
@@ -168,7 +169,7 @@ def catalog_fact_source(fact: FactIn, catalog: CatalogFactIn, language: Language
         kind=CitationKind.fact,
         text="\n".join(lines),
         note=CATALOG_NOTE.format(date=loaded, explanation=field.explanation.en),
-        about_model=True,
+        catalog_key=catalog.key,
     )
 
 

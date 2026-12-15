@@ -12,7 +12,9 @@ inside a stretch with no such sentence. It cannot stitch the facts on both sides
 
 A sentence with passing citations still falls when it states a number or a month that its
 evidence does not hold (spec 050 package 4): a found quote does not stop the sentence beside
-it from giving a different mileage, date or count.
+it from giving a different mileage, date or count. For the same reason it falls when it states
+a detail a catalog flag it cites cannot back, such as a panoramic roof (spec 063B,
+`catalog_claims`).
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from agent.answer_sources import Source, fact_source
+from agent.catalog_claims import overstates_catalog
 from agent.instruction_text import citable_spans
 from agent.schemas import AnswerSentence, Citation, CitationKind, FactIn, FactSource
 
@@ -121,9 +124,10 @@ class ProposedSentence:
 @dataclass(frozen=True)
 class CheckedAnswer:
     sentences: list[AnswerSentence]
-    # A sentence fell because it states a number or month its evidence does not hold: part of
-    # what the model meant to answer is not backed, so the outcome cannot be a full answer.
-    dropped_unbacked_numbers: bool
+    # A sentence fell because it states a number, a month or a catalog detail its evidence
+    # does not hold: part of what the model meant to answer is not backed, so the outcome
+    # cannot be a full answer.
+    dropped_unbacked_claims: bool
 
 
 def normalise(text: str) -> str:
@@ -164,8 +168,8 @@ def checked_sentences(
     sources: Mapping[str, Source],
     facts: Sequence[FactIn] = (),
 ) -> CheckedAnswer:
-    """Keep sentences with passing citations (QB-5) whose numbers and months those citations
-    hold, then prefer stored facts (QB-6a)."""
+    """Keep sentences with passing citations (QB-5) whose numbers, months and catalog details
+    those citations hold, then prefer stored facts (QB-6a)."""
     facts_by_document: dict[UUID, list[FactIn]] = defaultdict(list)
     for fact in facts:
         if fact.source == FactSource.document and fact.document_id is not None and fact.quote:
@@ -173,7 +177,7 @@ def checked_sentences(
     car_identity = [str(f.value) for f in facts if f.name in CAR_IDENTITY_FACTS]
 
     kept = []
-    dropped_unbacked_numbers = False
+    dropped_unbacked_claims = False
     for sentence in sentences:
         passing = [
             c
@@ -182,14 +186,15 @@ def checked_sentences(
         ]
         if not passing or not sentence.text.strip():
             continue
-        evidence = [*car_identity, *(evidence_text(sources[c.source_id], c) for c in passing)]
-        if not numbers_backed(sentence.text, evidence):
-            dropped_unbacked_numbers = True
+        cited = [(sources[c.source_id], evidence_text(sources[c.source_id], c)) for c in passing]
+        evidence = [*car_identity, *(text for _, text in cited)]
+        if not numbers_backed(sentence.text, evidence) or overstates_catalog(sentence.text, cited):
+            dropped_unbacked_claims = True
             continue
         citations = [citation_out(sources[c.source_id], c.quote.strip()) for c in passing]
         citations = prefer_document_facts(citations, facts_by_document)
         kept.append(AnswerSentence(text=sentence.text.strip(), citations=citations))
-    return CheckedAnswer(kept, dropped_unbacked_numbers)
+    return CheckedAnswer(kept, dropped_unbacked_claims)
 
 
 def evidence_text(source: Source, citation: ProposedCitation) -> str:
