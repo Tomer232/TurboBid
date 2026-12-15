@@ -412,7 +412,9 @@ describe("053 CB-7, Q-11: buyer drafts and matching requests", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("This is too long.");
   });
 
-  it("skips unsupported refinements and starts fresh after a separate empty search", async () => {
+  // 063C (C3): a typed reply answers the question with its words, as a choice would; the
+  // question's own choices are how to drop the part it asked about.
+  it("continues a question's words in a typed reply and starts fresh after a separate empty search", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(200, findAnswer(NOW, "en")));
     renderHome();
     await find("sports car");
@@ -421,7 +423,7 @@ describe("053 CB-7, Q-11: buyer drafts and matching requests", () => {
     })));
     await find("unavailable paint");
     await find("German");
-    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ text: "sports car\nGerman" });
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ text: "sports car\nunavailable paint\nGerman" });
     fetch.mockResolvedValueOnce(jsonResponse(200, answerWith({ results: [] })));
     fireEvent.change(bar(), { target: { value: "I need a different car with seven seats" } });
     await act(async () => fireEvent.submit(bar().closest("form")!));

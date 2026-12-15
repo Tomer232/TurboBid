@@ -253,14 +253,9 @@ PAIRS: list[tuple[str, str, str, dict[str, Any], dict[str, Any]]] = [
         "B066",
         "Something fun to drive would be nice, as long as it's automatic",
         "חייב אוטומט, עדיף משהו שכיף לנהוג בו",
-        {
-            "gearbox": "automatic",
-            "unsupported": [{"topic": "driving_enjoyment", "required": False}],
-        },
-        {
-            "filters": {"gearbox": "automatic"},
-            "unsupported": [{"topic": "driving_enjoyment", "required": False}],
-        },
+        # ADR 016, 063C: fun to drive is a disclosed performance preference, never a gate.
+        {"gearbox": "automatic", "prefer": {"signals": ["performance"]}},
+        {"filters": {"gearbox": "automatic"}, "preferences": {"signals": ["performance"]}},
     ),
 ]
 

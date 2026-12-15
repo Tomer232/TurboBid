@@ -19,6 +19,7 @@ from listing.schemas import FindConstraints, FindFilters
 from listing.sports_cars import SportsRequest
 
 ALL = set(INVENTORY)
+STALE_DAYS = 3  # the deployed REGISTRY_STALE_DAYS; the test registry is fresh
 __all__ = ["inventory"]  # the fixture, imported for pytest
 
 
@@ -36,7 +37,7 @@ def eligible(db, clock, inventory):
             constraints=FindConstraints(**constraints),
             sports=sports,
         )
-        rows = find.candidates_in_trust_order(db, search, clock())
+        rows = find.candidates_in_trust_order(db, search, clock(), STALE_DAYS)
         return {names[str(row.id)] for row in rows}
 
     return _eligible

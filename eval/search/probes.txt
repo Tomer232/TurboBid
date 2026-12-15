@@ -57,7 +57,7 @@ B062 seats=5 make=toyota / seats=5 make=kia ; seats=4
 B063 price=74999 / price=75000 / price=90000 ; price=90001
 B064 gearbox=manual diesel_engine=no / gearbox=manual diesel_engine=yes ; gearbox=automatic
 B065 body=suv owners=unknown car=yellow ; body=sedan
-B066 gearbox=automatic sports=no ; gearbox=manual
+B066 gearbox=automatic sports=yes / gearbox=automatic sports=no / gearbox=automatic sports=unknown ; gearbox=manual / gearbox=manual sports=yes
 B067 gearbox=manual price=40000 body=hatchback / gearbox=manual price=40000 body=sedan ; gearbox=automatic
 B068 body=suv year=2021 price=85000 ; year=2020
 B069 make=toyota model=corolla gearbox=automatic owners=1 / make=toyota model=corolla gearbox=automatic owners=2 ; gearbox=manual / owners=3

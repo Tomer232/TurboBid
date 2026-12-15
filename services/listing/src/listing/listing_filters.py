@@ -9,6 +9,8 @@ a car whose record lacks the value fails both a requirement and an exclusion.
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import (
     ColumnElement,
     Integer,
@@ -22,8 +24,10 @@ from sqlalchemy import (
     or_,
     select,
 )
+from tb_common.find_catalog import SIGNALS, condition_id, signal_conditions
 
 from listing.badge_rules import GREEN, RED
+from listing.catalog_evidence import CatalogSnapshot, catalog_predicate
 from listing.find_registry import COLOR_BY_PAINT, ORIGIN_BY_MAKE
 from listing.models import (
     HYBRID_DRIVE_TECHNOLOGIES,
@@ -291,6 +295,50 @@ def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bo
     return conditions
 
 
+# ---------- spec 063C: catalog groups and signals ----------
+
+type Alternatives = list[dict[str, Any]]
+
+
+def any_of_condition(alternatives: Alternatives, snapshot: CatalogSnapshot) -> ColumnElement[bool]:
+    """True when the car's known catalog evidence meets one alternative. Unknown evidence is
+    SQL NULL, so it never meets a requirement, an exclusion or a preference."""
+    return or_(*(catalog_predicate(a["key"], a["op"], a["value"], snapshot) for a in alternatives))
+
+
+def catalog_conditions(
+    constraints: FindConstraints, snapshot: CatalogSnapshot | None
+) -> list[ColumnElement[bool]]:
+    """Each required group as one condition, applied with the others before any limit."""
+    groups = constraints.catalog or []
+    if groups and snapshot is None:
+        raise ValueError("catalog groups need a catalog snapshot")
+    return [any_of_condition(group.model_dump()["any_of"], snapshot) for group in groups]
+
+
+def scored_groups(preferences: FindPreferences) -> list[Alternatives]:
+    """The alternatives that can earn each preference group or signal its point: explicit
+    groups first, then signals in the dictionary's order. An alternative an earlier group
+    already lists is left out of later ones, so one piece of evidence earns one point: a
+    reverse camera meets "prefer a camera" and not also parking, which reverse braking
+    alone can still earn. The performance signal is scored in Python by the sports rules."""
+    groups = [g.model_dump()["any_of"] for g in preferences.catalog or []]
+    requested = set(preferences.signals or [])
+    groups += [signal_conditions(s) for s in SIGNALS if s in requested and s != "performance"]
+    counted: set[str] = set()
+    scored = []
+    for alternatives in groups:
+        fresh = [a for a in alternatives if _alternative_id(a) not in counted]
+        counted.update(_alternative_id(a) for a in alternatives)
+        if fresh:
+            scored.append(fresh)
+    return scored
+
+
+def _alternative_id(alternative: dict[str, Any]) -> str:
+    return condition_id(alternative["key"], alternative["op"], alternative["value"])
+
+
 def preference_conditions(
     preferences: FindPreferences, published: bool = False
 ) -> list[ColumnElement[bool]]:
@@ -320,8 +368,16 @@ def preference_conditions(
     return conditions
 
 
-def preference_score(preferences: FindPreferences, published: bool = False) -> ColumnElement[int]:
+def preference_score(
+    preferences: FindPreferences,
+    published: bool = False,
+    snapshot: CatalogSnapshot | None = None,
+) -> ColumnElement[int]:
     conditions = preference_conditions(preferences, published)
+    if snapshot is not None:
+        conditions += [
+            any_of_condition(alternatives, snapshot) for alternatives in scored_groups(preferences)
+        ]
     if not conditions:
         return literal(0)
     return sum((case((condition, 1), else_=0) for condition in conditions), literal(0))

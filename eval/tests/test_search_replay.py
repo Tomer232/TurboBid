@@ -281,3 +281,65 @@ def test_edited_criteria_and_grouped_disjunction(recording: Any) -> None:
     assert score(turn, "en", sample, recording)["interpretation"]
     recording.criteria["combination"] = "make=kia,toyota fuel=electric,hybrid"
     assert not score(turn, "en", sample, recording)["interpretation"]
+
+
+def test_b066_counts_an_applied_performance_disclosure(recording: Any) -> None:
+    """063C, ADR 016: the B066 notice is an applied preference, apart from the family
+    interpretation and from unsupported preferences, each with its own denominator."""
+    from search.cases import cases
+    from search.recording import Recording
+    from search.runner import run
+    from search.scoring import disclosure_stage, score
+
+    turn = cases()["B066"][0]
+    assert turn.outcome == "notice:performance"
+    sample = recording.observations["B001.1.en"]
+    sample.response.results = []
+    text = "Fun to drive ranks reviewed performance versions higher."
+    sample.response.notices = [text]
+    recording.meanings = {text: "notice:performance"}
+    checks = score(turn, "en", sample, recording)
+    assert checks["applied_preference"] and "unsupported_preference" not in checks
+    recording.meanings = {text: "notice:enjoyment"}
+    assert not score(turn, "en", sample, recording)["applied_preference"]
+
+    assert disclosure_stage("notice:family") == "family_interpretation"
+    assert disclosure_stage("notice:enjoyment") == "unsupported_preference"  # legacy recordings
+    overall = run(Recording())["overall"]["en"]
+    assert overall["applied_preference"]["total"] == 1
+    assert overall["family_interpretation"]["total"] == 1
+    assert overall["unsupported_preference"]["total"] == 0
+
+
+def test_b066_tie_break_orders_equal_cars_by_known_horsepower(recording: Any) -> None:
+    from search.cases import cases
+    from search.recording import Result, Snapshot
+    from search.scoring import score
+
+    turn = cases()["B066"][0]
+    sample = recording.observations["B001.1.en"]
+    automatic = {"live": "yes", "gearbox": "automatic", "sports": "no"}
+    inventory = {
+        "strong": automatic | {"hp": 207},
+        "weaker": automatic | {"hp": 150},
+        "unknown": automatic,
+        "manual": automatic | {"gearbox": "manual", "sports": "yes", "hp": 300},
+    }
+    recording.snapshots[turn.key] = Snapshot(version="power", inventory=inventory)
+    sample.eligible_ids = ["strong", "weaker", "unknown"]
+
+    def shown(*keys: str) -> None:
+        sample.response.results = [
+            Result.model_validate({"listing": {"id": key}, "why": "Automatic"}) for key in keys
+        ]
+
+    shown("strong", "weaker", "unknown")
+    checks = score(turn, "en", sample, recording)
+    assert checks["tie_break"] and checks["eligible_set"] and checks["forbidden"]
+    shown("weaker", "strong", "unknown")  # a deliberately swapped pair
+    assert score(turn, "en", sample, recording)["tie_break"] is False
+    shown("unknown")
+    assert score(turn, "en", sample, recording)["tie_break"] is None  # unverified, not passed
+    recording.snapshots[turn.key].inventory["weaker"] = automatic | {"hp": 150, "sports": "yes"}
+    shown("weaker", "strong", "unknown")  # more preferences met outranks horsepower
+    assert score(turn, "en", sample, recording)["tie_break"] is None

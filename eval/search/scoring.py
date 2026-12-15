@@ -7,9 +7,30 @@ from .recording import Observation, Recording, Response, Snapshot, parse
 
 type Checks = dict[str, bool | None]
 
+PERFORMANCE = rule("sports=yes")
+# 063C: a signal notice discloses a preference that was applied, a family notice discloses
+# how a family car was read, and any other notice a preference that could not be applied.
+APPLIED_NOTICES = {
+    "notice:family_access",
+    "notice:larger_body",
+    "notice:performance",
+    "notice:parking",
+    "notice:night",
+    "notice:highway",
+}
+DISCLOSURES = ("applied_preference", "family_interpretation", "unsupported_preference")
+
 
 def localized(text: str, language: str) -> bool:
     return bool(re.search("[א-ת]" if language == "he" else "[a-zA-Z]", text))
+
+
+def disclosure_stage(outcome: str) -> str:
+    if outcome in APPLIED_NOTICES:
+        return "applied_preference"
+    if outcome == "notice:family":
+        return "family_interpretation"
+    return "unsupported_preference"
 
 
 def special(turn: Turn, response: Response, recording: Recording) -> Checks:
@@ -38,7 +59,7 @@ def special(turn: Turn, response: Response, recording: Recording) -> Checks:
             for text in texts
         )
         if turn.outcome.startswith("notice:"):
-            output["unsupported_preference"] = disclosure and not question and not choices
+            output[disclosure_stage(turn.outcome)] = disclosure and not question and not choices
         else:
             # A notice may itself invite the edit without a clickable choice.
             output["unsupported"] = (
@@ -123,6 +144,27 @@ def ranking(turn: Turn, snap: Snapshot, exact: set[str], shown: list[str]) -> bo
     )
 
 
+def tie_break(turn: Turn, snap: Snapshot, shown: list[str]) -> bool | None:
+    """With performance preferred, of two shown cars meeting the same preferences and both
+    with a known horsepower, the more powerful comes first. None when no such pair was
+    shown: the notice alone never proves the order."""
+    cars = snap.inventory
+
+    def met(key: str) -> int:
+        return sum(key in eligible(preference, {key: cars[key]}) for preference in turn.preferences)
+
+    known = [key for key in shown if isinstance(cars.get(key, {}).get("hp"), int)]
+    pairs = [
+        (first, second)
+        for index, first in enumerate(known)
+        for second in known[index + 1 :]
+        if met(first) == met(second) and cars[first]["hp"] != cars[second]["hp"]
+    ]
+    if not pairs:
+        return None
+    return all(cars[first]["hp"] > cars[second]["hp"] for first, second in pairs)
+
+
 def retrieval(turn: Turn, observation: Observation, recording: Recording) -> Checks:
     response = observation.response
     shown = [result.listing.id for result in response.results]
@@ -131,6 +173,8 @@ def retrieval(turn: Turn, observation: Observation, recording: Recording) -> Che
     checks: Checks = dict.fromkeys(["eligible_set", "missing", "forbidden", "display", "coverage"])
     if turn.preferences and turn.outcome == "find" and turn.id != "B096":
         checks["ranking"] = None
+    if PERFORMANCE in turn.preferences:
+        checks["tie_break"] = None
     if shown:
         checks["explanations"] = all(
             localized(item.why, response.language) for item in response.results
@@ -158,6 +202,8 @@ def retrieval(turn: Turn, observation: Observation, recording: Recording) -> Che
         )
         if "ranking" in checks:
             checks["ranking"] = ranking(turn, snap, exact, shown)
+        if "tie_break" in checks:
+            checks["tie_break"] = tie_break(turn, snap, shown)
     return checks
 
 
@@ -170,12 +216,14 @@ def score(turn: Turn, language: str, sample: Observation | None, recording: Reco
             stages.extend(["eligible_set", "missing", "display", "coverage"])
         if turn.preferences and mode == "find" and turn.id != "B096":
             stages.append("ranking")
+        if search and PERFORMANCE in turn.preferences:
+            stages.append("tie_break")
         stages.append(
             {
                 "ask": "clarification",
                 "explain": "unsupported",
                 "zero": "alternatives",
-                "notice": "unsupported_preference",
+                "notice": disclosure_stage(turn.outcome),
                 "find": "ordinary_find",
             }[mode]
         )

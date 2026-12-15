@@ -76,6 +76,15 @@ negative control, unobserved boundaries or unmet inventory preconditions. The
 `missing` stage passes if every eligible candidate was retrieved. The `forbidden`
 stage passes if no ineligible ID was returned. Display checks the five-card limit
 separately. Pair display differences flag order or membership changes for review.
+Notices are scored in three stages, each reported with its own denominator, zero
+included (063C). `applied_preference` counts a signal notice such as
+`notice:performance`, which discloses a preference that was used. `family_interpretation`
+counts `notice:family`. `unsupported_preference` counts any other notice, so recordings
+made before 063C still score. A notice never proves an order: when performance is
+preferred, `tie_break` checks that of two shown cars meeting the same preferences, the
+one with more known horsepower comes first, and is a gap when no such pair was shown.
+B066 was `gearbox=automatic ; enjoyment=yes ; notice:enjoyment` with the probe
+`gearbox=automatic sports=no ; gearbox=manual` until 063C (ADR 016).
 Timings are nearest-rank p95 per cache state over labeled observations only.
 The source label applies to the whole report. Never combine mock and measured runs.
 

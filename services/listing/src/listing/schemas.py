@@ -23,6 +23,14 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 from tb_common.colour_review import ColourCheckOut
+from tb_common.find_catalog import (
+    MAX_ALTERNATIVES,
+    MAX_GROUPS,
+    Signal,
+    check_condition,
+    group_id,
+)
+from tb_common.vehicle_catalog import CatalogError
 
 from listing.auction_rules import MAXIMUM_BID
 from listing.models import BodyType, DriveTechnology, Fuel, Gearbox
@@ -1849,6 +1857,46 @@ class _RegistryConditions(_OmitUnset):
     exclude_exterior_color: Annotated[list[ExteriorColor], Field(min_length=1)] | None = None
 
 
+CatalogValue = StrictBool | StrictInt | Annotated[StrictStr, Field(min_length=1, max_length=120)]
+
+
+class CatalogCondition(RequestModel):
+    """Spec 063C: one alternative of a catalog group, checked against the dictionary again
+    here before any SQL is built (B `eq`, N `eq`/`min`/`max` inclusive, T `eq`/`ne`)."""
+
+    key: Annotated[StrictStr, Field(min_length=1, max_length=80)]
+    op: Literal["eq", "ne", "min", "max"]
+    value: CatalogValue | Annotated[list[CatalogValue], Field(min_length=1, max_length=8)]
+
+    @model_validator(mode="after")
+    def _allowed(self) -> CatalogCondition:
+        try:
+            check_condition(self.key, self.op, self.value)
+        except CatalogError as exc:
+            raise ValueError(exc.code) from exc
+        return self
+
+
+class CatalogGroup(RequestModel):
+    """Spec 063C: 1 to 8 alternatives; any one satisfies the group."""
+
+    any_of: Annotated[list[CatalogCondition], Field(min_length=1, max_length=MAX_ALTERNATIVES)]
+
+    @property
+    def id(self) -> str:
+        """Stable and language independent: the same group always has the same id."""
+        return group_id(condition.model_dump() for condition in self.any_of)
+
+
+CatalogGroups = Annotated[list[CatalogGroup], Field(min_length=1, max_length=MAX_GROUPS)]
+
+
+def _distinct_groups(groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+    if groups is not None and len({group.id for group in groups}) != len(groups):
+        raise ValueError("duplicate catalog group")
+    return groups
+
+
 class FindConstraints(_RegistryConditions):
     """Spec 050.2: hard conditions F-1 has no field for, as agent-service sends them. Bounds
     are inclusive whole units; a list means "any of", an `exclude_` list "none of". A car
@@ -1874,6 +1922,14 @@ class FindConstraints(_RegistryConditions):
     powertrain: Annotated[list[Powertrain], Field(min_length=1)] | None = None
     category: CarCategory | None = None
     exclude_category: Literal["sports"] | None = None
+    catalog: CatalogGroups | None = Field(
+        default=None, description="Spec 063C: catalog groups, each required (AND of ORs)"
+    )
+
+    @field_validator("catalog")
+    @classmethod
+    def _distinct_catalog(cls, groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+        return _distinct_groups(groups)
 
 
 class FindPreferences(_RegistryConditions):
@@ -1892,6 +1948,24 @@ class FindPreferences(_RegistryConditions):
     gearbox: Gearbox | None = None
     make: ShortName | None = None
     green: Annotated[list[BadgeNameCode], Field(min_length=1)] | None = None
+    catalog: CatalogGroups | None = Field(
+        default=None, description="Spec 063C: catalog groups, one point each when met"
+    )
+    signals: Annotated[list[Signal], Field(min_length=1, max_length=6)] | None = Field(
+        default=None, description="Spec 063C: reviewed soft signals, one point each"
+    )
+
+    @field_validator("catalog")
+    @classmethod
+    def _distinct_catalog(cls, groups: list[CatalogGroup] | None) -> list[CatalogGroup] | None:
+        return _distinct_groups(groups)
+
+    @field_validator("signals")
+    @classmethod
+    def _distinct_signals(cls, signals: list[str] | None) -> list[str] | None:
+        if signals is not None and len(set(signals)) != len(signals):
+            raise ValueError("duplicate signal")
+        return signals
 
 
 UnsupportedTopic = Literal[
@@ -1912,6 +1986,9 @@ UnsupportedTopic = Literal[
     "engine_size",
     "opening_price",
     "styling",
+    "roof_detail",
+    "child_seats",
+    "contradiction",
     "other",
 ]
 
@@ -1922,10 +1999,21 @@ class UnsupportedRequest(BaseModel):
 
 
 class Ambiguity(BaseModel):
-    kind: Literal["bare_number", "distance_kind", "price_tolerance", "gearbox_conflict"]
+    kind: Literal[
+        "bare_number",
+        "distance_kind",
+        "price_tolerance",
+        "gearbox_conflict",
+        "towing",
+        "vague_style",
+        "roof_kind",
+        "equipment",
+    ]
     amount: Annotated[int, Field(ge=0, le=99_999_999)] | None = None
     unit: Literal["km", "mi"] | None = None
     thousands: bool = False
+    # 063C: the catalog key an `equipment` question is about.
+    key: str | None = None
 
 
 class FindCriterion(BaseModel):
