@@ -33,6 +33,17 @@ export const TURN_VIEW_PROBE = "turnbidTurnViewProbe";
 const views = new Map<string, TurnView>();
 let generation: number | null = null;
 let lastResolvedId: string | null = null;
+let listedResults: readonly string[] = [];
+
+/** The cars a list of results has loaded so far, every page included, in its order: a search
+ * narrowed by filters holds no IDs of its own. Empty once that list unmounts. */
+export function showListedResults(listingIds: readonly string[]): void {
+  listedResults = Object.freeze([...listingIds]);
+}
+
+export function currentListedResults(): readonly string[] {
+  return listedResults;
+}
 
 /** Captures the view for a sent turn. Call it synchronously at submit, before the layout
  * changes. A new view generation (a new search or Buy) forgets the earlier views and the last

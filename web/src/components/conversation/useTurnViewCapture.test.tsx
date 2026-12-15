@@ -1,13 +1,13 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeSearch } from "@/components/home/HomeSearch";
-import type { ComparedCar } from "@/lib/conversation";
+import type { ComparedCar, Search } from "@/lib/conversation";
 import { renderInApp } from "../../../test/render";
-import { ConversationProvider, useConversation } from "./ConversationProvider";
+import { ConversationProvider, useConversation, type Conversation } from "./ConversationProvider";
 import { ConversationShell } from "./ConversationShell";
-import { TURN_VIEW_PROBE, turnView, type TurnView } from "./turn-views";
+import { showListedResults, TURN_VIEW_PROBE, turnView, type TurnView } from "./turn-views";
 import type { WorkspaceEvent } from "./workspace-events";
 
 // 065G: a comparison sent from home is a buyer turn like a search: announced once, with its own
@@ -44,6 +44,38 @@ function renderHome(heard: Heard[]) {
     </ConversationProvider>,
   );
 }
+
+let conversation: Conversation;
+let leaveHome: () => void;
+
+/** Home, until the test leaves it for another page while the provider stays. */
+function HomeThenElsewhere() {
+  const current = useConversation();
+  const [home, setHome] = useState(true);
+  useEffect(() => {
+    conversation = current;
+    leaveHome = () => setHome(false);
+  });
+  return home ? (
+    <HomeSearch>
+      <p>browsing</p>
+    </HomeSearch>
+  ) : (
+    <p>another page</p>
+  );
+}
+
+function renderLeavableHome() {
+  return renderInApp(
+    <ConversationProvider>
+      <ConversationShell>
+        <HomeThenElsewhere />
+      </ConversationShell>
+    </ConversationProvider>,
+  );
+}
+
+const NARROWED: Search = { kind: "narrowed", filters: { make: "Toyota" }, matchingText: "Toyota" };
 
 function bar(): HTMLInputElement {
   return document.querySelector<HTMLInputElement>("#chat-bar input")!;
@@ -92,5 +124,32 @@ describe("065G: a comparison from home is captured like any sent turn", () => {
     expect(submits[0]).toMatchObject({ event: { words: "Compare last two cars privately" }, turnsAtSubmit: 0 });
     expect(recorded).toHaveLength(1);
     expect(screen.getByTestId("turn-count")).toHaveTextContent("1");
+  });
+});
+
+describe("065G: the context sent with a view", () => {
+  it("a search narrowed by filters sends the cars its list has loaded at that instant, later pages included", async () => {
+    renderLeavableHome();
+    act(() => conversation.searchState![1](NARROWED));
+    act(() => showListedResults(["c01", "c02"]));
+    // A later page loads; the search itself does not change.
+    act(() => showListedResults(["c01", "c02", "c03"]));
+    await userEvent.type(bar(), "automatic{Enter}");
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].activeResults).toEqual(["c01", "c02", "c03"]);
+  });
+
+  it("Buy and the logo forget every view even after home has unmounted", async () => {
+    renderLeavableHome();
+    await userEvent.type(bar(), "family car{Enter}");
+    const [{ turnId }] = recorded;
+    expect(turnView(turnId)).not.toBeNull();
+
+    act(() => leaveHome());
+    expect(screen.getByText("another page")).toBeInTheDocument();
+    act(() => conversation.resetActiveView());
+
+    expect(turnView(turnId)).toBeNull();
   });
 });

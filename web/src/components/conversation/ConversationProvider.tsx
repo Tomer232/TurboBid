@@ -27,6 +27,7 @@ import {
   type Subject,
   type Turn,
 } from "@/lib/conversation";
+import { resetTurnViews } from "./turn-views";
 import { useQuestionSource, type QuestionSource } from "./useQuestionSource";
 import { WorkspaceEvents } from "./workspace-events";
 
@@ -310,6 +311,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     setHistory((current) => ({ ...current, collapsed: true, collapsedByLogo: true }));
     setPaneOfRoute({ route: pathname, pane: "page" });
     setActiveView(activeViewRef.current);
+    // 065G: on any page, not only while home and its listener are mounted.
+    resetTurnViews();
     workspace.emit({ kind: "buy", viewGeneration: activeViewRef.current });
   }, [pathname, cancelListingChat, workspace]);
   const claimActiveView = useCallback(() => {

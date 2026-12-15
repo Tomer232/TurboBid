@@ -94,6 +94,21 @@ describe("AuctionList: loaded pages catch up (056G G3a, HM-7)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("065G: tells the loaded cars of every page, in order, and none once it unmounts", async () => {
+    const { AuctionList } = await loadInventory();
+    const onListed = vi.fn();
+    const { unmount } = renderInApp(
+      <AuctionList firstPage={answer(new URLSearchParams("page=1"))} query="" emptyMessage="none" onListed={onListed} />,
+    );
+    expect(onListed).toHaveBeenLastCalledWith(carIds(1, 12));
+
+    await scrollToEnd();
+    await waitFor(() => expect(onListed).toHaveBeenLastCalledWith(carIds(1, 24)));
+
+    unmount();
+    expect(onListed).toHaveBeenLastCalledWith([]);
+  });
+
   it("G3a: a car removed from page 2 leaves on the return to the tab; only pages 1 and 2 are read", async () => {
     await renderList();
     await scrollToEnd();
