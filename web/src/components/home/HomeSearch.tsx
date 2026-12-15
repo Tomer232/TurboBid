@@ -232,7 +232,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   // 065D: once the draft is saved, every attach, camera photo and drop goes into its one queue.
   const addsDraftFiles = sellerDrafts && selling && intake.uploadQueue !== null;
   useMarkSelling(selling);
-  useConversationSubject(selling ? null : { kind: "search", refining: !!continuedText(search) });
+  useConversationSubject(selling ? null : { kind: "search" });
   useSearchRestorer(restore);
   // Wait for the owner view before sending a file to its document uploader.
   const addsDocuments = selling && canAttachDocuments(sell.listing);

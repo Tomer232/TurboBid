@@ -95,7 +95,7 @@ function TranscriptWithBid({ listing = false }: { listing?: boolean }) {
   const { open, pane, wide } = useConversation();
   useConversationSubject(listing
     ? { kind: "listing", listingId: MITSUBISHI, title: "Mitsubishi", canAsk: true }
-    : { kind: "search", refining: false });
+    : { kind: "search" });
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <>
