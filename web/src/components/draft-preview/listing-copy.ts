@@ -1,13 +1,8 @@
 import { problemOf } from "@/lib/api/request";
-import type { ListingTextOut, LocalizedText, Problem } from "@/lib/api/types";
+import type { ListingTextIn, ListingTextOut, LocalizedText, Problem } from "@/lib/api/types";
 
-/** What the listing text is written from. The edit fields extend `POST /listings/text` (065E);
- * until listing-service accepts them, the writer sends only plate and mileage. */
-export interface CopyRequest {
-  plate: string;
-  mileage: number;
-  edit?: { instruction: string; current: ListingTextOut };
-}
+/** What the listing text is written from: `POST /listings/text`, with the seller's request. */
+export type CopyRequest = ListingTextIn;
 
 export type WriteCopy = (request: CopyRequest) => Promise<ListingTextOut>;
 

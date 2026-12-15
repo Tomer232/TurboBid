@@ -1,29 +1,27 @@
 import type { CarCard } from "@/lib/api/types";
 
-/** The model spec sheet listing-service sends on a car card (SpecHighlights). The web types
- * declare only gearbox and drive technology so far; these are the fields a highlight reads. */
+/** The model spec sheet listing-service sends on a car card (SpecHighlights). */
 export interface SpecSheet {
   gearbox: "automatic" | "manual" | null;
   horsepower?: number | null;
   airbags?: number | null;
   /** Only the systems the model has: an absent code is unknown, never "without". */
   safety_systems?: string[];
+  /** 065E: the model catalog's roof window; null when the catalog does not know. */
+  sunroof?: boolean | null;
+  /** 065E: the model catalog's drive; null when the catalog does not know. */
+  drivetrain?: "four_wheel" | "two_wheel" | null;
 }
 
-export type HighlightTopic = "safety" | "parking" | "equipment";
-
-export const HIGHLIGHT_TOPICS: HighlightTopic[] = ["safety", "parking", "equipment"];
+export type HighlightTopic = "performance" | "equipment" | "safety" | "parking";
 
 /** One feature bubble, named by the fact that proves it. */
-export interface Highlight {
-  /** The fact name listing-service stores it under, such as `safety.blind_spot_detection`. */
-  fact: string;
-  topic: HighlightTopic;
-  /** Spec sheet values are true of the model, which the card must say, not of this one car. */
-  scope: "model";
-  /** The count behind a counted feature, such as the number of airbags. */
-  count?: number;
-}
+export type Highlight =
+  | { kind: "horsepower"; topic: "performance"; horsepower: number }
+  | { kind: "four_wheel_drive" | "sunroof"; topic: "equipment" }
+  | { kind: "airbags"; topic: "equipment"; airbags: number }
+  /** `code` names a system of listing-service's SAFETY_FLAGS. */
+  | { kind: "system"; topic: "safety" | "parking"; code: string };
 
 export const MOST_HIGHLIGHTS = 5;
 
@@ -54,13 +52,15 @@ const COVERED_BY: Record<string, string> = {
   pedestrian_detection: "pedestrian_cyclist_emergency_braking",
 };
 
-// Without an emphasis the card mixes topics: the strongest safety systems, then parking, then
-// equipment, then whatever is left.
+// Without an emphasis the card mixes topics: power, the drive and roof, the strongest safety
+// systems, parking, then whatever is left.
 const DEFAULT_ROUNDS: [HighlightTopic, number][] = [
-  ["safety", 3],
+  ["performance", 1],
+  ["equipment", 2],
+  ["safety", 2],
   ["parking", 1],
-  ["equipment", 1],
   ["safety", MOST_HIGHLIGHTS],
+  ["equipment", MOST_HIGHLIGHTS],
   ["parking", MOST_HIGHLIGHTS],
 ];
 
@@ -68,21 +68,30 @@ export function specSheetOf(car: CarCard): SpecSheet | null {
   return (car.specs as SpecSheet | null | undefined) ?? null;
 }
 
-function systemHighlights(codes: Set<string>, rank: string[], topic: HighlightTopic): Highlight[] {
+function systemHighlights(codes: Set<string>, rank: string[], topic: "safety" | "parking"): Highlight[] {
   return rank
     .filter((code) => codes.has(code) && !(COVERED_BY[code] && codes.has(COVERED_BY[code])))
-    .map((code) => ({ fact: `safety.${code}`, topic, scope: "model" }));
+    .map((code) => ({ kind: "system", topic, code }));
 }
 
-/** Every highlight the evidence supports, by topic, strongest first. Codes the card cannot name
- * are left out rather than guessed at. */
+function equipmentHighlights(specs: SpecSheet): Highlight[] {
+  const found: Highlight[] = [];
+  if (specs.drivetrain === "four_wheel") found.push({ kind: "four_wheel_drive", topic: "equipment" });
+  if (specs.sunroof === true) found.push({ kind: "sunroof", topic: "equipment" });
+  if (specs.airbags) found.push({ kind: "airbags", topic: "equipment", airbags: specs.airbags });
+  return found;
+}
+
+/** Every highlight the evidence supports, by topic, strongest first. A value the card does not
+ * know, or a code it cannot name, gives no bubble: nothing is guessed. */
 export function highlightCandidates(specs: SpecSheet | null): Record<HighlightTopic, Highlight[]> {
-  const codes = new Set(specs?.safety_systems ?? []);
-  const airbags = specs?.airbags ?? 0;
+  if (!specs) return { performance: [], equipment: [], safety: [], parking: [] };
+  const codes = new Set(specs.safety_systems ?? []);
   return {
+    performance: specs.horsepower ? [{ kind: "horsepower", topic: "performance", horsepower: specs.horsepower }] : [],
+    equipment: equipmentHighlights(specs),
     safety: systemHighlights(codes, SAFETY_RANK, "safety"),
     parking: systemHighlights(codes, PARKING_RANK, "parking"),
-    equipment: airbags > 0 ? [{ fact: "airbags", topic: "equipment", scope: "model", count: airbags }] : [],
   };
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CarCard } from "@/lib/api/types";
+import type { SpecSheet } from "./highlights";
 import { MOST_INSTRUCTION_CHARACTERS, readCardEdit } from "./card-edit";
 
 const CAR = { owner_count: 2 } as CarCard;
@@ -41,9 +42,22 @@ describe("065E card edits", () => {
 
   it("checks a first-owner claim against the registry's owner count", () => {
     expect(readCardEdit("mention it is first hand", CAR).unsupported).toEqual([
-      { claim: "first_owner", reason: "contradicts_registry" },
+      { claim: "first_owner", reason: "contradicts_evidence" },
     ]);
     expect(readCardEdit("mention it is first hand", { owner_count: 1 } as CarCard).unsupported).toEqual([]);
+  });
+
+  it("backs a sunroof or 4x4 the model catalog confirms, and refuses one it denies", () => {
+    const specs: SpecSheet = { gearbox: "automatic", sunroof: true, drivetrain: "four_wheel" };
+    const backed = readCardEdit("תדגיש את הגג הנפתח וה-4x4", { ...CAR, specs } as unknown as CarCard);
+    expect(backed.unsupported).toEqual([]);
+    expect(backed.emphasis).toEqual(["equipment"]);
+    expect(backed.terms).toEqual({});
+    const denied = { ...CAR, specs: { ...specs, sunroof: false, drivetrain: "two_wheel" } } as unknown as CarCard;
+    expect(readCardEdit("mention the sunroof and 4x4", denied).unsupported).toEqual([
+      { claim: "roof_window", reason: "contradicts_evidence" },
+      { claim: "four_wheel_drive", reason: "contradicts_evidence" },
+    ]);
   });
 
   it("bounds the instruction", () => {

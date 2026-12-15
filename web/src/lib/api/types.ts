@@ -32,7 +32,17 @@ export interface CarCard {
   owner_type: string | null;
   owner_count?: number | null;
   original_use?: string | null;
-  specs?: { gearbox: string | null; drive_technology?: DriveTechnology | null } | null;
+  specs?: {
+    gearbox: string | null;
+    drive_technology?: DriveTechnology | null;
+    horsepower?: number | null;
+    airbags?: number | null;
+    /** Only the safety systems the model has. */
+    safety_systems?: string[];
+    /** 065E: from the model catalog; null when it does not know. */
+    sunroof?: boolean | null;
+    drivetrain?: "four_wheel" | "two_wheel" | null;
+  } | null;
   /** L-16: the odometer reading at the car's last annual test; null when never tested. */
   last_test_km?: number | null;
   last_test_date?: string | null;
@@ -356,6 +366,8 @@ export interface ListingCreateIn {
 export interface ListingTextIn {
   plate: string;
   mileage: number;
+  /** 065E: rewrite the copy the seller sees as they asked; facts still come from the registry. */
+  edit?: { instruction: string; current: ListingTextOut };
 }
 
 /** LT-1: the title and description the model wrote, in both languages. */
