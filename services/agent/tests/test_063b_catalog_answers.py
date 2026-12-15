@@ -738,6 +738,102 @@ def test_b2_a_detail_another_source_states_stays_beside_the_flag(
     assert [s["text"] for s in result["sentences"]] == [claim]
 
 
+def cite_reply_and_flag(client, bedrock, question: str, key: str, reply: str, claim: str):
+    """The assistant answers with `claim`, citing the seller's `reply` and the catalog flag."""
+    fact = catalog_fact(key, True)
+    language = Language(body(question)["language"])
+    flag_quote = fact_source(FactIn.model_validate(fact), language).text.splitlines()[0]
+    statement = seller_statement("Tell me about it", reply)
+    return assistant_answer(
+        client,
+        bedrock,
+        question,
+        fact,
+        sentence(
+            claim,
+            (f"statement:{statement['question_id']}", reply),
+            (f"fact:{fact['id']}", flag_quote),
+        ),
+        statements=[statement],
+    )
+
+
+ROOF_QUESTION = {"en": "Is the roof panoramic and does it open?", "he": "הגג פנורמי ונפתח?"}
+ALCOLOCK_QUESTION = {
+    "en": "Has an alcohol interlock actually been installed?",
+    "he": "האם הותקן בפועל אלקולוק?",
+}
+
+
+@pytest.mark.parametrize(
+    ("question", "key", "reply", "claim"),
+    [
+        # another detail
+        (ROOF_QUESTION["en"], ROOF, "The sunroof opens fully.", "The seller says it is panoramic."),
+        (ROOF_QUESTION["he"], ROOF, "הגג נפתח עד הסוף.", "לדברי המוכר הגג פנורמי."),
+        # the opposite
+        (
+            ROOF_QUESTION["en"],
+            ROOF,
+            "The sunroof does not open.",
+            "The seller says the roof opens.",
+        ),
+        (ROOF_QUESTION["he"], ROOF, "הגג לא נפתח.", "לדברי המוכר הגג נפתח."),
+        (
+            ALCOLOCK_QUESTION["en"],
+            ALCOLOCK,
+            "An alcolock was not installed.",
+            "The seller says an alcolock was installed.",
+        ),
+        (ALCOLOCK_QUESTION["he"], ALCOLOCK, "לא הותקן אלקולוק.", "לדברי המוכר הותקן אלקולוק."),
+        # something else
+        (ROOF_QUESTION["en"], ROOF, "The doors open easily.", "The seller says it opens."),
+        (ROOF_QUESTION["he"], ROOF, "הדלתות נפתחות בקלות.", "לדברי המוכר הגג נפתח."),
+        # half of a compound claim
+        (
+            ROOF_QUESTION["en"],
+            ROOF,
+            "The sunroof opens fully.",
+            "The seller says the roof is panoramic and opens.",
+        ),
+        (ROOF_QUESTION["he"], ROOF, "הגג נפתח עד הסוף.", "לדברי המוכר הגג פנורמי ונפתח."),
+    ],
+)
+def test_b2_a_reply_about_another_detail_the_opposite_or_another_part_backs_nothing(
+    client, bedrock, question, key, reply, claim
+):
+    result = cite_reply_and_flag(client, bedrock, question, key, reply, claim)
+
+    assert result["sentences"] == []
+
+
+@pytest.mark.parametrize(
+    ("question", "key", "reply", "claim"),
+    [
+        (
+            ROOF_QUESTION["en"],
+            ROOF,
+            "The sunroof does not open.",
+            "The seller says the sunroof does not open.",
+        ),
+        (ROOF_QUESTION["he"], ROOF, "הגג אינו נפתח.", "לדברי המוכר הגג אינו נפתח."),
+        (
+            ALCOLOCK_QUESTION["en"],
+            ALCOLOCK,
+            "No alcolock was ever installed.",
+            "The seller says no alcolock was installed.",
+        ),
+        (ALCOLOCK_QUESTION["he"], ALCOLOCK, "לא הותקן אלקולוק.", "לדברי המוכר לא הותקן אלקולוק."),
+    ],
+)
+def test_b2_a_reply_that_says_the_detail_is_absent_backs_the_same_absence(
+    client, bedrock, question, key, reply, claim
+):
+    result = cite_reply_and_flag(client, bedrock, question, key, reply, claim)
+
+    assert [s["text"] for s in result["sentences"]] == [claim]
+
+
 def test_b2_a_seller_reply_that_leaves_the_detail_open_backs_nothing(client, bedrock):
     roof = catalog_fact(ROOF, True)
     reply = "I am not sure whether it opens."
