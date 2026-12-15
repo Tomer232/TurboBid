@@ -22,6 +22,7 @@ from listing.catalog_evidence import CatalogEvidence, EvidenceState, clean_text,
 from listing.disclosure_text import description
 from listing.email_text import BABEL_LOCALES, format_price
 from listing.find_criteria import field_name
+from listing.find_family import FamilyFit
 from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE, scored_groups
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
@@ -73,6 +74,8 @@ class ListingFacts:
     catalog: dict[str, CatalogEvidence] = field(default_factory=dict)
     # 065F: the car earned the affordability point among the cars meeting the request.
     lower_priced: bool = False
+    # 065Q: the catalog evidence that makes the car a family car, when family was asked for.
+    family: FamilyFit | None = None
 
 
 def why_line(
@@ -86,9 +89,9 @@ def why_line(
     """For a sports car or hot hatch request, the registry model that makes the car one;
     then the facts that satisfy each filter that was set, in F-1's order, and each further
     constraint; then the catalog facts behind each catalog condition and each preference or
-    signal the car meets (063C) and its price when it earned the affordability point
-    (065F); then, with fewer than two facts, the reason the listing's first green badge
-    gives first."""
+    signal the car meets (063C), the family evidence when family was asked for (065Q), and
+    its price when it earned the affordability point (065F); then, with fewer than two
+    facts, the reason the listing's first green badge gives first."""
     parts = [] if sports is None else [sporty_model_fact(language, sports, facts.car)]
     parts += filter_facts(language, filters, facts)
     if constraints is not None:
@@ -96,6 +99,8 @@ def why_line(
     if preferences is not None and "performance" in (preferences.signals or []):
         parts += performance_facts(language, sports, facts.car, facts.catalog)
     parts += catalog_facts(language, constraints, preferences, facts.catalog)
+    if facts.family is not None:
+        parts += [fact_text(language, evidence) for evidence in facts.family.facts]
     if facts.lower_priced:
         price = format_price(language, facts.price)
         parts.append(CONSTRAINT_FACTS[language]["lower_priced"].format(price=price))
