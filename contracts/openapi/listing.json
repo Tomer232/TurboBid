@@ -5323,9 +5323,79 @@
         "title": "ListingPatchIn",
         "type": "object"
       },
+      "ListingTextCurrentIn": {
+        "additionalProperties": false,
+        "description": "The copy the seller sees now, in both languages, as a draft to rewrite.",
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/ListingTextDescriptionIn"
+          },
+          "title": {
+            "$ref": "#/components/schemas/ListingTextTitleIn"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "ListingTextCurrentIn",
+        "type": "object"
+      },
+      "ListingTextDescriptionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "ListingTextDescriptionIn",
+        "type": "object"
+      },
+      "ListingTextEditIn": {
+        "additionalProperties": false,
+        "description": "065E: rewrite the current copy as the seller asks. The request and the current copy\nare data: every fact still comes from the registry, and no term can change.",
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/ListingTextCurrentIn"
+          },
+          "instruction": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Instruction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instruction",
+          "current"
+        ],
+        "title": "ListingTextEditIn",
+        "type": "object"
+      },
       "ListingTextIn": {
         "additionalProperties": false,
         "properties": {
+          "edit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingTextEditIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mileage": {
             "maximum": 999999.0,
             "minimum": 0.0,
@@ -5359,6 +5429,27 @@
           "description"
         ],
         "title": "ListingTextOut",
+        "type": "object"
+      },
+      "ListingTextTitleIn": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "maxLength": 120,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "maxLength": 120,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "ListingTextTitleIn",
         "type": "object"
       },
       "LiveDocumentCheckOut": {
@@ -9523,6 +9614,22 @@
             ],
             "title": "Drive Technology He"
           },
+          "drivetrain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "four_wheel",
+                  "two_wheel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "065E: the model catalog's drive configuration; null when unknown",
+            "title": "Drivetrain"
+          },
           "engine_cc": {
             "anyOf": [
               {
@@ -9567,6 +9674,18 @@
             },
             "title": "Safety Systems",
             "type": "array"
+          },
+          "sunroof": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "065E: the model catalog's roof window flag (ADR 016); null when unknown",
+            "title": "Sunroof"
           },
           "weight_kg": {
             "anyOf": [

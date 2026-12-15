@@ -159,6 +159,9 @@ def test_ac12_full_card(loaded, client):
         "weight_kg": 1760,
         "drive_technology_he": "הנעה רגילה",
         "drive_technology": "conventional",
+        # 065E: the fixture's spec sheet has no roof window or drive column.
+        "sunroof": None,
+        "drivetrain": None,
     }
     assert car["missing_joins"] == []
     assert car["has_registry_history"] is True

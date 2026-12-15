@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
-import type { BadgeName, BadgeOut, ListingFactOut } from "@/lib/api/types";
+import type { BadgeName, BadgeOut, ListingFactOut, ReasonOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { hasDisclosureLevel, isSimulated, useBadgeHeadlines } from "./badge-headline";
 import { BadgeReasons } from "./BadgeReasons";
@@ -78,10 +78,22 @@ function SellerFace({ badge }: { badge: BadgeOut }) {
   );
 }
 
+/** 065R: the notices' own short names when this version knows them, else that there is a
+ * notice; the reasons in the badge's details below explain each one in full. */
+function useNoticeExplanation(reasons: ReasonOut[]): string {
+  const t = useTranslations("badges");
+  const formats = useFormats();
+  const names = reasons
+    .filter((reason) => reason.level === "notice" && t.has(`findings.${reason.rule_id}`))
+    .map((reason) => t(`findings.${reason.rule_id}`));
+  return names.length > 0 ? t("notice_named", { notices: formats.list(names) }) : t("notice_spoken");
+}
+
 function CarFace({ badge }: { badge: BadgeOut }) {
   const t = useTranslations("badges");
   const headlines = useBadgeHeadlines();
   const hasNotice = badge.reasons.some((reason) => reason.level === "notice");
+  const noticeExplanation = useNoticeExplanation(badge.reasons);
   return (
     <>
       <CarMark colour={badge.colour} size={24} />
@@ -90,9 +102,9 @@ function CarFace({ badge }: { badge: BadgeOut }) {
         <span className="font-semibold wrap-break-word">{headlines.car(badge, badge.reasons, "full")}</span>
       </span>
       {hasNotice && (
-        <span className="inline-flex items-center" data-notice>
+        <span className="inline-flex items-center" data-notice title={noticeExplanation}>
           <NoticeMark />
-          <span className="sr-only">{t("notice_spoken")}</span>
+          <span className="sr-only">{noticeExplanation}</span>
         </span>
       )}
     </>

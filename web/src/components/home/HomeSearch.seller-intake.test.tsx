@@ -140,6 +140,72 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     expect(screen.getByRole("button", { name: uploads.add })).toBeInTheDocument();
   });
 
+  it("065E L-5–8/11/15/17: typed km and Hebrew edits publish only the accepted revision, then link to the live listing", async () => {
+    const requests = holdRequests();
+    render(app("he", SELLER));
+    send(SALE_WORDS);
+    await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "he"), intent: "sell" }));
+    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    const path = DRAFTS + "/" + DRAFT_ID;
+    const listing = "/api/listing/listings/" + DRAFT_ID;
+    const photo = { id: "front", position: 1, purpose: "gallery", role: "exterior", status: "accepted", original_filename: "front.jpg" };
+    const terms = { starting_price: 45000, duration: "7d" };
+    const draft = { ...draftOut(1, terms), files: [photo] };
+    await requests.answerLast(DRAFTS, jsonResponse(200, draft), "POST");
+    const publish = () => screen.getByRole("button", { name: "פרסום למכירה" });
+    expect(publish()).toBeDisabled();
+    send("95000");
+    const copy = { title: { he: "מאזדה", en: "Mazda" }, description: { he: "תיאור", en: "Description" } };
+    await requests.answerLast("/api/listing/listings/text", jsonResponse(200, copy));
+    expect(requests.to(path, "PATCH")[0].body).toMatchObject({ mileage: 95000, expected_revision: 1 });
+    const saved = { ...draft, ...copy, revision: 2, terms: { ...terms, mileage: 95000 } };
+    await requests.answerLast(path, jsonResponse(200, saved), "PATCH");
+    expect(publish()).toBeEnabled();
+    send("תוריד ל־42,000 ותדגיש את מערכות הבטיחות");
+    expect(publish()).toBeDisabled();
+    await requests.answerLast("/api/listing/listings/text", jsonResponse(200, copy));
+    expect(requests.to(path, "PATCH")[1].body).toMatchObject({ starting_price: 42000, expected_revision: 2 });
+    await requests.answerLast(path, jsonResponse(200, { ...saved, revision: 3, terms: { ...saved.terms, starting_price: 42000 } }), "PATCH");
+    expect(requests.to(path + "/complete")).toHaveLength(0);
+    expect(requests.to(listing + "/submit")).toHaveLength(0);
+    fireEvent.click(publish());
+    expect(requests.to(path + "/complete")[0].body).toMatchObject({ expected_revision: 3 });
+    await requests.answerLast(path + "/complete", jsonResponse(409, { status: 409, code: "draft_changed", request_id: null }));
+    expect(publish()).toBeDisabled();
+    await requests.answerLast(path, jsonResponse(200, { ...saved, revision: 4, terms: { ...saved.terms, starting_price: 43000 } }), "GET");
+    expect(requests.to(listing + "/submit")).toHaveLength(0);
+    expect(requests.to(path + "/complete")).toHaveLength(1);
+    fireEvent.click(publish());
+    expect(requests.to(path + "/complete")[1].body).toMatchObject({ expected_revision: 4 });
+    await requests.answerLast(path + "/complete", jsonResponse(200, { kind: "listing", id: DRAFT_ID, status: "draft" }));
+    await requests.answerLast(listing + "/submit", jsonResponse(200, { status: "checking" }));
+    await requests.answerLast(listing, jsonResponse(200, { status: "live", badges: [] }));
+    expect(screen.getByRole("link", { name: (MESSAGES.he.draft_card as Record<string, string>).open_listing })).toHaveAttribute("href", "/he/listings/" + DRAFT_ID);
+    expect(requests.to(listing + "/submit")).toHaveLength(1);
+  });
+
+  it.each(["draft", "check_failed", "closed"] as const)("065E: a foreign %s replaces stale approval with a destination link", async (status) => {
+    const requests = holdRequests();
+    render(app("he", SELLER));
+    send(SALE_WORDS);
+    await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "he"), intent: "sell" }));
+    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    const draft = draftOut(4, { starting_price: 45000, duration: "7d", mileage: 95000 });
+    const photo = { id: "front", position: 1, purpose: "gallery", role: "exterior", status: "accepted", original_filename: "front.jpg" };
+    await requests.answerLast(DRAFTS, jsonResponse(200, { ...draft, files: [photo], description: { he: "תיאור", en: "Description" } }), "POST");
+    fireEvent.click(screen.getByRole("button", { name: "פרסום למכירה" }));
+    const destination = { kind: "listing", id: DRAFT_ID, status };
+    const listing = "/api/listing/listings/" + DRAFT_ID;
+    await requests.answerLast(DRAFTS + "/" + DRAFT_ID + "/complete", jsonResponse(409, { status: 409, code: "draft_converted", destination }));
+    await requests.answerLast(listing, jsonResponse(200, { status, badges: [] }));
+    expect(requests.to(listing + "/submit")).toHaveLength(0);
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    const route = status === "closed" ? "/he/listings/" : "/he/sell/";
+    expect(screen.getByRole("link", { name: intakeText("he").open_destination })).toHaveAttribute("href", route + DRAFT_ID);
+    const messages = MESSAGES.he.draft_card as Record<string, Record<string, string>>;
+    expect(screen.getByText(messages.state[status])).toBeInTheDocument();
+  });
+
   it("keeps the conversation through a language switch", async () => {
     const requests = holdRequests();
     const view = render(app("he", SELLER));

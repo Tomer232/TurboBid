@@ -376,8 +376,6 @@
       "groups_none": "עוד לא הושלם אף רכיב.",
       "simulated_level": "גילוי המוכר מדומה {level} מתוך 3 (מודעת הדמיה)",
       "simulated_none": "גילוי המוכר מדומה — (מודעת הדמיה)",
-      "short_simulated_level": "מוכר {level} · הדמיה",
-      "short_simulated_none": "מוכר — · הדמיה",
       "groups_simulated": "מדומה לצורך ההדגמה, לא נבדק: {groups}."
     },
     "groups": {
@@ -416,6 +414,7 @@
     },
     "car_pending": "היסטוריית הרכב עוד לא נבדקה",
     "notice_spoken": "יש הערה",
+    "notice_named": "הערה: {notices}",
     "detail": {
       "seller_heading": "גילוי המוכר",
       "car_heading": "היסטוריית הרכב",
@@ -507,8 +506,7 @@
         "service_recall_open": "קריאת שירות פתוחה",
         "inspection_expired": "אין בדיקה עדכנית",
         "station_not_licensed": "מכון לא אומת"
-      },
-      "simulated": "רמה מדומה {level}"
+      }
     }
   },
   "document_types": {
@@ -1595,6 +1593,75 @@
     "saving": "שומרים…",
     "cancel": "ביטול",
     "saved": "הכותרת נשמרה."
+  },
+  "draft_card": {
+    "ready": "המודעה מוכנה. אפשר לפרסם, או לכתוב לי מה לשנות.",
+    "heading": "המודעה שלך לפני הפרסום",
+    "cover_alt": "התמונה הראשית של המודעה",
+    "photo_count": "תמונה 1 מתוך {count}",
+    "photo_reviewing": "התמונה בבדיקה",
+    "photo_attention": "צריך להחליף את התמונה",
+    "no_photo": "עדיין אין תמונה",
+    "km": "<ltr>{km}</ltr> ק״מ",
+    "km_from_meter": "לפי תמונת מד המרחק",
+    "owners": "{count, plural, =1 {יד ראשונה} =2 {יד שנייה} =3 {יד שלישית} other {יד #}}",
+    "starting_price": "מחיר פתיחה",
+    "reserve": "מחיר המינימום שלך <ltr>{amount}</ltr>, גלוי רק לך",
+    "badges_label": "בדיקות",
+    "badge": {
+      "neutral": {
+        "seller": "מוכר: לא נבדק",
+        "car": "רכב: לא נבדק"
+      },
+      "pending": {
+        "seller": "מוכר: בבדיקה",
+        "car": "רכב: בבדיקה"
+      }
+    },
+    "features_label": "מאפייני הדגם, לפי קטלוג משרד התחבורה",
+    "feature": {
+      "horsepower": "<ltr>{horsepower}</ltr> כ״ס",
+      "four_wheel_drive": "4×4",
+      "sunroof": "חלון בגג",
+      "airbags": "<ltr>{count}</ltr> כריות אוויר"
+    },
+    "duration": "משך המכירה",
+    "publish": "פרסום למכירה",
+    "blocker": {
+      "mileage": "כדי לפרסם, כתבו לי כמה ק״מ הרכב עבר.",
+      "starting_price": "כדי לפרסם, כתבו לי מחיר פתיחה.",
+      "duration": "כדי לפרסם, בחרו כמה זמן המכירה תימשך.",
+      "photo": "כדי לפרסם, הוסיפו תמונה.",
+      "photo_review": "התמונות עדיין בבדיקה.",
+      "photo_attention": "צריך להחליף תמונות שאי אפשר להציג.",
+      "files_pending": "ממתין לקבצים שלך.",
+      "saving": "השינויים נשמרים."
+    },
+    "state": {
+      "converting": "שומר את המודעה.",
+      "submitting": "שולח את המודעה לבדיקות.",
+      "checking": "המודעה בבדיקה. היא תעלה כשהבדיקות יסתיימו.",
+      "checking_slow": "הבדיקות לוקחות יותר זמן מהרגיל. אפשר לעקוב אחריהן בדף המודעה.",
+      "draft": "המודעה כבר נשמרה. לפני הפרסום יש לבדוק את הטיוטה העדכנית.",
+      "closed": "המכרז הסתיים.",
+      "live": "המודעה באוויר.",
+      "check_failed": "הבדיקות לא עברו. בדף המודעה כתוב למה.",
+      "changed": "הטיוטה השתנתה בזמן הפרסום. כדאי לעבור עליה וללחוץ שוב על פרסום."
+    },
+    "open_listing": "לדף המודעה",
+    "retry": "לנסות שוב",
+    "unsupported": {
+      "no_evidence": "ברישומים של הרכב הזה אין {claim}, ולכן המודעה לא אומרת את זה.",
+      "contradicts_evidence": "הרישומים של הרכב הזה לא תומכים ב{claim}, ולכן המודעה לא אומרת את זה.",
+      "not_checkable": "אין רישום שיכול לאשר {claim}, ולכן המודעה לא אומרת את זה."
+    },
+    "claim": {
+      "roof_window": "חלון בגג",
+      "four_wheel_drive": "הנעה 4×4",
+      "first_owner": "יד ראשונה",
+      "accident_free": "היעדר תאונות",
+      "condition": "את מצב הרכב"
+    }
   },
   "sell_uploads": {
     "label": "תמונות ומסמכים",

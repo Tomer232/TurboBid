@@ -6,6 +6,7 @@ import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
+import { DraftCardSection } from "@/components/draft-preview/DraftCardSection";
 import { ChatLineItem, TurboBidLine } from "@/components/sell-chat/ChatLines";
 import { useRevealNewest } from "@/components/sell-chat/useRevealNewest";
 import { DraftUploads } from "@/components/sell-uploads/DraftUploads";
@@ -42,8 +43,13 @@ function ValueLine({ line }: { line: Extract<IntakeLine, { kind: "value" }> }) {
   return <p>{t.rich(`seller_intake.value.${field}`, { amount: formats.price(Number(value)), ...BIDI_TAGS })}</p>;
 }
 
-function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
+function IntakeLineItem({ entry, previewPlate, destination }: {
+  entry: IntakeEntry;
+  previewPlate: string | null;
+  destination: ListingDestinationOut | null;
+}) {
   const t = useTranslations("seller_intake");
+  const card = useTranslations("draft_card");
   switch (entry.kind) {
     case "seller":
       return <ChatLineItem entry={{ kind: "message", text: entry.text, id: entry.id }} />;
@@ -52,7 +58,7 @@ function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
     case "car":
       return (
         <TurboBidLine>
-          {isPersonalImport(entry.car) ? null : <RegistryCarCard car={entry.car} />}
+          {entry.plate === previewPlate || isPersonalImport(entry.car) ? null : <RegistryCarCard car={entry.car} />}
           {!isPersonalImport(entry.car) && registryHasNoMileage(entry.car) && <MileageEvidenceWarning />}
         </TurboBidLine>
       );
@@ -60,13 +66,21 @@ function IntakeLineItem({ entry }: { entry: IntakeEntry }) {
       return <TurboBidLine><ValueLine line={entry} /></TurboBidLine>;
     case "problem":
       return <TurboBidLine><ProblemMessage problem={entry.problem} /></TurboBidLine>;
-    case "destination":
+    case "unsupported":
       return (
         <TurboBidLine>
-          <p>{t(EDITABLE.has(entry.destination.status) ? "destination_draft" : "destination_listed")}</p>
-          <p><Link href={destinationPath(entry.destination)} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
+          <p>{card(`unsupported.${entry.reason}`, { claim: card(`claim.${entry.claim}`) })}</p>
         </TurboBidLine>
       );
+    case "destination": {
+      const current = destination?.id === entry.destination.id ? destination : entry.destination;
+      return (
+        <TurboBidLine>
+          <p>{card(`state.${current.status}`)}</p>
+          <p><Link href={destinationPath(current)} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
+        </TurboBidLine>
+      );
+    }
     case "sign_in":
       return (
         <TurboBidLine>
@@ -131,11 +145,12 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
       <div role="log" aria-label={t("sell_chat.log_label")}>
         <ol ref={logRef} className={cn("flex flex-col gap-4", CLEAR_OF_HEADER)}>
           {intake.entries.map((entry) => (
-            <IntakeLineItem key={entry.id} entry={entry} />
+            <IntakeLineItem key={entry.id} entry={entry} previewPlate={intake.intakeId ? intake.plate : null} destination={intake.destination} />
           ))}
         </ol>
       </div>
       {uploads && uploadQueue && <DraftUploads uploads={uploads} queue={uploadQueue} />}
+      <DraftCardSection intake={intake} />
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
       <div ref={endRef} aria-hidden="true" />
     </div>

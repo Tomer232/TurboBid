@@ -38,26 +38,26 @@ const copy = {
   en: {
     level: (n: number) => `Simulated seller disclosure ${n} of 3 (demo listing)`,
     none: "Simulated seller disclosure — (demo listing)",
-    short: (n: number) => `Seller ${n} · demo`,
-    shortNone: "Seller — · demo",
+    short: (n: number) => `Seller ${n}`,
+    shortNone: "Seller —",
     note: "this seller level is simulated for the presentation. No documents were checked.",
     state: "Simulated, not checked",
     earned: "Done",
     reason: "Simulated level for a demo listing; no documents were checked",
     groups: "Simulated for this demo, not checked:",
-    tip: (n: number | string) => `Simulated level ${n}`,
+    tip: (n: number | string) => `Disclosure level ${n}`,
   },
   he: {
     level: (n: number) => `גילוי המוכר מדומה ${n} מתוך 3 (מודעת הדמיה)`,
     none: "גילוי המוכר מדומה — (מודעת הדמיה)",
-    short: (n: number) => `מוכר ${n} · הדמיה`,
-    shortNone: "מוכר — · הדמיה",
+    short: (n: number) => `מוכר ${n}`,
+    shortNone: "מוכר —",
     note: "רמת המוכר מדומה לצורך ההצגה. לא נבדקו מסמכים.",
     state: "מדומה, לא נבדק",
     earned: "הושלם",
     reason: "רמה מדומה למודעת הדגמה; לא נבדקו מסמכים",
     groups: "מדומה לצורך ההדגמה, לא נבדק:",
-    tip: (n: number | string) => `רמה מדומה ${n}`,
+    tip: (n: number | string) => `רמת גילוי ${n}`,
   },
 };
 
@@ -87,15 +87,15 @@ describe.each(["en", "he"] as const)("064 simulated Seller stages in %s", (local
     expect(control.querySelector("svg")).toHaveAttribute("data-shield-level", "dash");
   });
 
-  it("L-10: browse and Find cards carry the short simulated label and the same level", () => {
+  it("065O: browse and Find cards carry only the level", () => {
     renderInApp(<CardBadges badges={[summary(simulatedSeller(2))]} />, { locale });
-    expect(document.querySelector('[data-badge-mark="seller"]')).toHaveTextContent(words.short(2));
+    expect(document.querySelector('[data-badge-mark="seller"] span[aria-hidden="true"]')?.textContent).toBe(words.short(2));
     renderInApp(<CardBadges badges={[summary(simulatedSeller(0))]} />, { locale });
-    expect(document.querySelectorAll('[data-badge-mark="seller"]')[1]).toHaveTextContent(words.shortNone);
+    expect(document.querySelectorAll('[data-badge-mark="seller"] span[aria-hidden="true"]')[1]?.textContent).toBe(words.shortNone);
   });
 
-  it("L-10: the featured badge tip says simulated, never a completed group", () => {
+  it("065O: the featured badge tip names only the level", () => {
     renderInApp(<Tip badge={summary(simulatedSeller(3))} />, { locale });
-    expect(document.querySelector('[data-testid="tip"]')).toHaveTextContent(words.tip(3));
+    expect(document.querySelector('[data-testid="tip"]')?.textContent).toBe(words.tip(3));
   });
 });

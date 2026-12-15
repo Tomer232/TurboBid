@@ -17,8 +17,8 @@ import pytest
 from comparison_testkit import add_published_stats
 from listing import sell_chat
 from listing.agent_client import AgentClient
+from listing.freshness import today_utc
 from listing.models import Mileage, PlateStatusRow, SellRequest
-from listing.registry import today_utc
 from listing_testkit import (
     close_now,
     create_listing,
