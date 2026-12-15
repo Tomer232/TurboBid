@@ -13,9 +13,11 @@ from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import APIRouter, Request
 from sqlalchemy.orm import Session
 from tb_common.openapi import errors
+from tb_common.vehicle_catalog import vehicle_catalog
 
-from agent.assistant import Assistant, answer_of_run, guarded_answer
+from agent.assistant import Assistant, answer_of_run, declined, guarded_answer
 from agent.bedrock import BedrockClient, ModelUnavailable
+from agent.catalog_answers import direct_catalog_answer, needs_clarification
 from agent.db import DB
 from agent.document_text import ListingGuard, listing_private_terms
 from agent.schemas import AnswerIn, AnswerOut, FactSource
@@ -46,6 +48,11 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
     state = request.app.state
     guard = listing_guard(db, body)
     timings = {"guard_ms": round((monotonic() - started) * 1000)}
+    direct = answer_without_model(db, body)
+    if direct is not None:
+        timings["total_ms"] = round((monotonic() - started) * 1000)
+        tracer = GuardedTracer(state.bedrock.tracer, guard.text)
+        return traced_answer_without_model(tracer, body, guarded_answer(direct, guard), timings)
     # 043 TR-2: nothing reaches Langfuse from this run without passing the guard.
     bedrock: BedrockClient = state.bedrock
     bedrock = bedrock.for_answer(
@@ -93,6 +100,54 @@ def answer_question(body: AnswerIn, request: Request, db: DB) -> AnswerOut:
             "listing_id": str(body.listing.id),
             "outcome": answer.outcome,
             "model_steps": run["model_steps"],
+        },
+    )
+    return answer
+
+
+def answer_without_model(db: Session, question: AnswerIn) -> AnswerOut | None:
+    """Spec 063B: a question that only points is declined, and a simple catalog question is
+    answered from its facts, both without a model call."""
+    if needs_clarification(question.text):
+        return declined()
+    return direct_catalog_answer(db, question)
+
+
+def traced_answer_without_model(
+    tracer: GuardedTracer, question: AnswerIn, answer: AnswerOut, timings: dict[str, int]
+) -> AnswerOut:
+    """The same trace and log line as a model's answer, with no model step."""
+    with tracer.session(str(question.listing.id)):
+        trace = tracer.start_trace(
+            "answer",
+            as_type="agent",
+            metadata={
+                "question_id": str(question.question_id),
+                "listing_id": str(question.listing.id),
+            },
+            input_data=question.text,
+        )
+        tracer.end(
+            trace,
+            output={
+                "outcome": answer.outcome,
+                "sentences": [sentence.text for sentence in answer.sentences],
+            },
+            metadata={
+                **timings,
+                "model_steps": 0,
+                "answered_by": "catalog" if answer.sentences else "clarification",
+                "catalog_revision": vehicle_catalog().revision,
+                "sources": len({c.source_id for s in answer.sentences for c in s.citations}),
+            },
+        )
+    log.info(
+        "question answered",
+        extra={
+            "question_id": str(question.question_id),
+            "listing_id": str(question.listing.id),
+            "outcome": answer.outcome,
+            "model_steps": 0,
         },
     )
     return answer

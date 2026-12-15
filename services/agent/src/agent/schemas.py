@@ -17,6 +17,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from tb_common.vehicle_catalog import vehicle_catalog
 
 from agent.models import ChunkKind
 
@@ -307,6 +308,28 @@ class ListingContextIn(RequestModel):
     )
 
 
+class CatalogFactIn(RequestModel):
+    """Spec 063B: the fact is the Ministry model catalog's value for this listing's exact
+    model key, read from the catalog load of `catalog_date`."""
+
+    key: ShortText
+    source_field: ShortText
+    policy: Literal["T", "N", "B", "R"]
+    catalog_date: date | None
+    revision: ShortText
+    explicit: bool
+
+
+# The value type each catalog domain gives a known value.
+CATALOG_VALUE_TYPES: dict[str, type] = {
+    "flag": bool,
+    "integer": int,
+    "enum": str,
+    "registry_name": str,
+    "decimal": str,
+}
+
+
 class FactIn(RequestModel):
     """A fact a buyer may see (008a QA-6): never an unverified one."""
 
@@ -320,6 +343,24 @@ class FactIn(RequestModel):
     document_type: DocumentType | None = None
     quote: LongText | None = None
     page: Annotated[StrictInt, Field(ge=1)] | None = None
+    catalog: CatalogFactIn | None = None
+
+    @model_validator(mode="after")
+    def _catalog_matches_the_dictionary(self) -> FactIn:
+        """A catalog fact names a dictionary field by its key and source column, as a registry
+        fact, with a value of the field's type and domain."""
+        if self.catalog is None:
+            return self
+        field = vehicle_catalog().field(self.catalog.key)
+        if (field.source, field.policy) != (self.catalog.source_field, self.catalog.policy):
+            raise ValueError("the catalog key, column and policy disagree")
+        if self.name != field.key or self.source != FactSource.registry:
+            raise ValueError("a catalog fact is a registry fact named by its key")
+        if type(self.value) is not CATALOG_VALUE_TYPES.get(field.domain.kind):
+            raise ValueError(f"{field.key} does not take {type(self.value).__name__}")
+        if field.domain.values and self.value not in field.domain.values:
+            raise ValueError(f"{field.key} has no value {self.value!r}")
+        return self
 
 
 class BadgeReasonIn(RequestModel):

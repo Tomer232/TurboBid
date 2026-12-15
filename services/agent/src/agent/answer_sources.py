@@ -2,7 +2,9 @@
 
 Every source has an id made here, never by the model, and the exact text its quotes are
 checked against (QB-5). Facts, badge reasons and seller statements are rendered from the
-listing context by fixed templates, so the same context always gives the same texts.
+listing context by fixed templates, so the same context always gives the same texts. A model
+catalog fact (spec 063B) is rendered in the question's language, says that the registry lists
+it for this model and year, and is scoped to the model, not this car.
 """
 
 from __future__ import annotations
@@ -13,14 +15,19 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from tb_common.vehicle_catalog import CatalogField, vehicle_catalog
+from tb_common.vehicle_questions import display_value as catalog_display_value
+
 from agent.models import ChunkKind
 from agent.schemas import (
     AnswerIn,
     BadgeIn,
+    CatalogFactIn,
     CitationKind,
     CitationScope,
     FactIn,
     FactSource,
+    Language,
     SellerStatementIn,
 )
 
@@ -54,11 +61,14 @@ class Source:
     note: str
     document_id: uuid.UUID | None = None
     page: int | None = None
+    # Spec 063B: a model catalog fact describes the model, not this car.
+    about_model: bool = False
 
     @property
     def scope(self) -> CitationScope:
-        """Q-13: statistics are about the car's model, everything else about this car."""
-        if self.kind == CitationKind.model_stats:
+        """Q-13: statistics and catalog facts are about the car's model, everything else
+        about this car."""
+        if self.kind == CitationKind.model_stats or self.about_model:
             return CitationScope.model
         return CitationScope.listing
 
@@ -66,13 +76,15 @@ class Source:
 def context_sources(question: AnswerIn) -> list[Source]:
     """What `get_facts` returns: the listing's facts, badges and seller statements."""
     return [
-        *(fact_source(fact) for fact in question.facts),
+        *(fact_source(fact, question.language) for fact in question.facts),
         *(badge_source(badge) for badge in question.badges),
         *(statement_source(statement) for statement in question.statements),
     ]
 
 
-def fact_source(fact: FactIn) -> Source:
+def fact_source(fact: FactIn, language: Language = Language.en) -> Source:
+    if fact.catalog is not None:
+        return catalog_fact_source(fact, fact.catalog, language)
     value_text = display_value(fact.value)
     if fact.name == "drive_technology" and isinstance(fact.value, str):
         meaning = DRIVE_TECHNOLOGY_MEANINGS.get(fact.value)
@@ -103,6 +115,60 @@ def fact_source(fact: FactIn) -> Source:
         note=note,
         document_id=fact.document_id,
         page=fact.page,
+    )
+
+
+# The registry's words for a catalog value, by the kind of statement and language.
+CATALOG_TEMPLATES = {
+    Language.en: {
+        "present": "The registry lists {label} for this model and year.",
+        "absent": "The registry lists no {label} for this model and year.",
+        "value": "The registry lists {label} as {value} for this model and year.",
+        "report": "The registry reports {label} as {value} for this model and year.",
+    },
+    Language.he: {
+        "present": "לפי מרשם הרכב, בדגם ובשנת הייצור האלה יש {label}.",
+        "absent": "לפי מרשם הרכב, בדגם ובשנת הייצור האלה אין {label}.",
+        "value": "לפי מרשם הרכב, בדגם ובשנת הייצור האלה {label}: {value}.",
+        "report": "לפי דיווח מרשם הרכב, בדגם ובשנת הייצור האלה {label}: {value}.",
+    },
+}
+CATALOG_NOTE = (
+    "From the Ministry of Transport model catalog, for this car's exact model, model type and "
+    "manufacture year (catalog load {date}). It describes the model's standard specification, "
+    "not this individual car, and a field it leaves out proves nothing. {explanation}"
+)
+
+
+def catalog_statement(field: CatalogField, value: Any, language: Language) -> str:
+    """The sentence a catalog value is quoted from: equipment as listed or not listed, a
+    report-only value as reported, any other value as listed."""
+    if field.policy == "R":
+        kind = "report"
+    elif field.domain.kind == "flag":
+        kind = "present" if value else "absent"
+    else:
+        kind = "value"
+    return CATALOG_TEMPLATES[language][kind].format(
+        label=field.label.text(language),
+        value=catalog_display_value(field, value, language.value),
+    )
+
+
+def catalog_fact_source(fact: FactIn, catalog: CatalogFactIn, language: Language) -> Source:
+    """A catalog fact the question names also carries the field's caveat, quotable, so a
+    direct answer can say that the catalog describes the model, not this car."""
+    field = vehicle_catalog().field(catalog.key)
+    lines = [catalog_statement(field, fact.value, language)]
+    if catalog.explicit:
+        lines.append(field.caveat.text(language.value))
+    loaded = catalog.catalog_date.isoformat() if catalog.catalog_date else "unknown"
+    return Source(
+        id=f"fact:{fact.id}",
+        kind=CitationKind.fact,
+        text="\n".join(lines),
+        note=CATALOG_NOTE.format(date=loaded, explanation=field.explanation.en),
+        about_model=True,
     )
 
 
