@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { WatchThisSearch } from "@/components/announcements/WatchThisSearch";
+import { showListedResults } from "@/components/conversation/turn-views";
 import { listingGrid } from "@/components/card/listing-grid";
 import { ListingCard } from "@/components/card/ListingCard";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
@@ -94,7 +95,7 @@ function NarrowedCars({ filters }: { filters: FindFilters }) {
   return (
     <>
       <h1 className="type-h1">{t("narrowed_heading", { count: loaded.total })}</h1>
-      <AuctionList firstPage={loaded} query={query} emptyMessage={t("no_results")} />
+      <AuctionList firstPage={loaded} query={query} emptyMessage={t("no_results")} onListed={showListedResults} />
     </>
   );
 }
