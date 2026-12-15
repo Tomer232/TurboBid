@@ -710,6 +710,28 @@ describe("065E: card edits, the listing's copy and Publish in the conversation",
     expect(server().terms.starting_price).toBe(42_000);
   });
 
+  it.each(["mention the 2019 model year", "תדגיש את שנת הדגם 2019"])("E1: %s is copy, never the price", async (words) => {
+    const { intake, server } = await cardShown();
+    await intake.submit(words);
+    await settle();
+    expect(server().terms.starting_price).toBe(45000);
+    expect(api.writeListingText.mock.calls[0][0].edit.instruction).toBe(words);
+    expect(api.changeSellDraft.mock.calls[0][1]).not.toHaveProperty("starting_price");
+  });
+
+  it.each(["set price to 42000 and mileage to 97000", "מחיר 42000 ונסועה 97000"])("Q-17: parse both terms in %s", async (words) => {
+    const { intake, server } = await cardShown();
+    api.sendSellTurn.mockResolvedValueOnce(parsed({ plate: PLATES.ok, starting_price: 42000, mileage: 97000 }));
+    await intake.submit(words);
+    await settle();
+    expect(api.sendSellTurn).toHaveBeenCalledOnce();
+    expect(api.sendSellTurn.mock.calls[0][0].text).toBe(words);
+    expect(server().terms).toMatchObject({ starting_price: 42000, mileage: 97000 });
+    expect(api.changeSellDraft).toHaveBeenCalledOnce();
+    expect(api.changeSellDraft.mock.calls[0][1]).toMatchObject({ starting_price: 42000, mileage: 97000, description: TEXT.description });
+    expect(api.writeListingText.mock.calls[0][0]).not.toHaveProperty("edit");
+  });
+
   it("keeps the price when the writer fails, with the last saved description", async () => {
     const { intake, server } = await cardShown();
     api.writeListingText.mockRejectedValue(new ApiError({ status: 502, code: "listing_text_failed", request_id: null }));

@@ -43,10 +43,10 @@ function ValueLine({ line }: { line: Extract<IntakeLine, { kind: "value" }> }) {
   return <p>{t.rich(`seller_intake.value.${field}`, { amount: formats.price(Number(value)), ...BIDI_TAGS })}</p>;
 }
 
-function IntakeLineItem({ entry, previewPlate, publishing }: {
+function IntakeLineItem({ entry, previewPlate, destination }: {
   entry: IntakeEntry;
   previewPlate: string | null;
-  publishing: SellerIntakeConversation["publishing"];
+  destination: ListingDestinationOut | null;
 }) {
   const t = useTranslations("seller_intake");
   const card = useTranslations("draft_card");
@@ -73,13 +73,11 @@ function IntakeLineItem({ entry, previewPlate, publishing }: {
         </TurboBidLine>
       );
     case "destination": {
-      const status = publishing.kind === "live" || publishing.kind === "checking" || publishing.kind === "check_failed"
-        ? publishing.listingId === entry.destination.id ? publishing.kind : entry.destination.status
-        : entry.destination.status;
+      const current = destination?.id === entry.destination.id ? destination : entry.destination;
       return (
         <TurboBidLine>
-          <p>{status === "checking" ? card("state.checking") : t(EDITABLE.has(status) ? "destination_draft" : "destination_listed")}</p>
-          <p><Link href={destinationPath({ ...entry.destination, status })} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
+          <p>{card(`state.${current.status}`)}</p>
+          <p><Link href={destinationPath(current)} className={STANDALONE_LINK}>{t("open_destination")}</Link></p>
         </TurboBidLine>
       );
     }
@@ -147,7 +145,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
       <div role="log" aria-label={t("sell_chat.log_label")}>
         <ol ref={logRef} className={cn("flex flex-col gap-4", CLEAR_OF_HEADER)}>
           {intake.entries.map((entry) => (
-            <IntakeLineItem key={entry.id} entry={entry} previewPlate={intake.intakeId ? intake.plate : null} publishing={intake.publishing} />
+            <IntakeLineItem key={entry.id} entry={entry} previewPlate={intake.intakeId ? intake.plate : null} destination={intake.destination} />
           ))}
         </ol>
       </div>

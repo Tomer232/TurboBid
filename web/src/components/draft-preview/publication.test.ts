@@ -76,14 +76,67 @@ describe("065E publication", () => {
     const { flow } = publication(calls);
     await flow.publish(4);
     expect(flow.state).toMatchObject({ kind: "failed", listingId: null });
-    calls.complete.mockRejectedValueOnce(
-      problem(409, "draft_converted", { destination: { kind: "listing", id: DRAFT_ID, status: "draft" } }),
-    );
+    // DF-5 returns 201 with the existing listing for the same operation ID.
     await flow.publish(4);
     const [first, second] = calls.complete.mock.calls.map(([, body]) => body.operation_id);
     expect(second).toBe(first);
     expect(auctions.size).toBe(1);
     expect(flow.state).toEqual({ kind: "live", listingId: DRAFT_ID });
+  });
+
+  it.each(["draft", "check_failed", "checking", "live", "closed"] as const)(
+    "E2: another tab converted a newer revision to %s, so stale clicks can only read",
+    async (status) => {
+      const { calls, setStatus } = server();
+      setStatus(status);
+      const destination = { kind: "listing", id: DRAFT_ID, status };
+      calls.complete.mockRejectedValueOnce(problem(409, "draft_converted", { destination }));
+      const { flow } = publication(calls);
+      await flow.publish(4);
+      await flow.publish(4);
+      expect(calls.submit).not.toHaveBeenCalled();
+      expect(calls.complete).toHaveBeenCalledOnce();
+      expect(flow.locked).toBe(true);
+      expect(flow.state).toMatchObject({ kind: status === "checking" ? "live" : status, listingId: DRAFT_ID });
+    },
+  );
+
+  it("keeps another operation read-only even when status cannot be refreshed", async () => {
+    const { calls } = server();
+    const destination = { kind: "listing", id: DRAFT_ID, status: "check_failed" };
+    calls.complete.mockRejectedValueOnce(problem(409, "draft_converted", { destination }));
+    calls.readStatus.mockRejectedValue(problem(0, "network_error"));
+    const { flow } = publication(calls);
+    await flow.publish(4);
+    await flow.publish(4);
+    expect(flow.state.kind).toBe("check_failed");
+    expect(calls.submit).not.toHaveBeenCalled();
+  });
+
+  it("recovers a closed listing on a successful operation replay without submitting", async () => {
+    const { calls } = server();
+    calls.complete.mockRejectedValueOnce(problem(0, "network_error"));
+    calls.complete.mockResolvedValueOnce({ kind: "listing", id: DRAFT_ID, status: "closed" });
+    const { flow } = publication(calls);
+    await flow.publish(4);
+    await flow.publish(4);
+    expect(flow.state.kind).toBe("closed");
+    expect(calls.submit).not.toHaveBeenCalled();
+  });
+
+  it("reports closed on resume and on retry after a refused submit", async () => {
+    const { calls, setStatus } = server();
+    setStatus("closed");
+    const { flow } = publication(calls);
+    await flow.resume({ kind: "listing", id: DRAFT_ID, status: "closed" });
+    expect(flow.state.kind).toBe("closed");
+    const retry = publication(calls).flow;
+    calls.submit.mockRejectedValueOnce(problem(409, "photo_review_pending"));
+    await retry.publish(4);
+    await retry.publish(4);
+    expect(retry.state.kind).toBe("closed");
+    expect(calls.readStatus).toHaveBeenCalledTimes(2); // Once each on resume and retry.
+    expect(calls.submit).toHaveBeenCalledOnce();
   });
 
   it("E2: a lost submit answer is read back before any retry, so no second submit is sent", async () => {
@@ -130,8 +183,9 @@ describe("065E publication", () => {
     const { calls, setStatus } = server();
     setStatus("draft");
     const { flow } = publication(calls);
-    await flow.resume(DRAFT_ID);
-    expect(flow.state).toEqual({ kind: "ready", listingId: DRAFT_ID });
+    await flow.resume({ kind: "listing", id: DRAFT_ID, status: "draft" });
+    await flow.publish(4);
+    expect(flow.state).toEqual({ kind: "draft", listingId: DRAFT_ID });
     expect(calls.complete).not.toHaveBeenCalled();
     expect(calls.submit).not.toHaveBeenCalled();
   });

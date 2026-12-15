@@ -1621,6 +1621,8 @@
       "submitting": "Sending it for its checks.",
       "checking": "Checking the listing. It goes live when the checks finish.",
       "checking_slow": "The checks are taking longer than usual. The listing page shows how they are going.",
+      "draft": "This listing is already saved. Review the current draft before publishing.",
+      "closed": "This auction has ended.",
       "live": "Your listing is live.",
       "check_failed": "The checks did not pass. The listing page says why.",
       "changed": "The draft changed while you were publishing. Look it over and press Publish again."

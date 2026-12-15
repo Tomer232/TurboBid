@@ -348,9 +348,9 @@ export class SellerIntake {
       case "saved":
         return this.adopt(outcome.draft);
       case "destination":
-        this.followListing(outcome.destination.id);
-        this.update({ destination: outcome.destination, asked: null, save: "none" });
-        this.say({ kind: "destination", destination: outcome.destination });
+        this.showDestination(outcome.destination);
+        this.publication ??= this.newPublication(outcome.destination.id);
+        void this.publication.resume(outcome.destination);
         return;
       case "refused":
         return outcome.field ? this.refuseTerm(outcome.field, outcome.problem) : this.refuseCar(outcome.problem);
@@ -565,16 +565,19 @@ export class SellerIntake {
 
   private newPublication(listingId: string): Publication {
     const isCurrent = this.claim();
-    return new Publication(listingId, (publishing) => {
-      if (isCurrent()) this.update({ publishing });
+    return new Publication(listingId, (publishing, destination) => {
+      if (!isCurrent()) return;
+      if (destination) this.showDestination(destination);
+      this.update({ publishing });
     });
   }
 
   /** The draft is a listing already (a reload, or a write after Publish): its status is read
    * back, and nothing is sent. */
-  private followListing(listingId: string): void {
-    this.publication ??= this.newPublication(listingId);
-    if (this.state.publishing.kind === "ready") void this.publication.resume(listingId);
+  private showDestination(destination: ListingDestinationOut): void {
+    const first = this.state.destination?.id !== destination.id;
+    this.update({ destination, asked: null, save: "none" });
+    if (first) this.say({ kind: "destination", destination });
   }
 
   /** One sell-parser call for words that are more than a number. */
@@ -615,12 +618,22 @@ export class SellerIntake {
       this.say({ kind: "problem", problem: { status: 422, code, request_id: null } });
       if (field === "starting_price" || field === "mileage") this.ask(field, true);
     }
-    if (answer.draft.starting_price != null && answer.draft.starting_price !== base.starting_price && !valueProblems.has("starting_price")) this.setPrice(answer.draft.starting_price);
-    if (answer.draft.mileage != null && answer.draft.mileage !== base.mileage && !valueProblems.has("mileage")) this.setMileage(answer.draft.mileage, "typed");
     const explicit: IntakeTerms = {};
+    const { starting_price, mileage } = answer.draft;
+    const editingCard = this.cardEditable();
+    if (starting_price != null && starting_price !== base.starting_price && !valueProblems.has("starting_price")) {
+      if (editingCard) explicit.starting_price = starting_price;
+      else this.setPrice(starting_price);
+    }
+    if (mileage != null && mileage !== base.mileage && !valueProblems.has("mileage")) {
+      if (editingCard) explicit.mileage = mileage;
+      else this.setMileage(mileage, "typed");
+    }
     if (answer.draft.reserve_price != null && answer.draft.reserve_price !== base.reserve_price) explicit.reserve_price = answer.draft.reserve_price;
     if (answer.draft.duration != null && answer.draft.duration !== base.duration) explicit.duration = answer.draft.duration;
-    if (Object.keys(explicit).length) this.setTerms(explicit);
+    const terms = editingCard ? this.allowedTerms(explicit) : explicit;
+    if (terms.mileage !== undefined) this.update({ readingSource: "typed" });
+    if (Object.keys(terms).length) this.setTerms(terms);
     this.askNext();
   }
 

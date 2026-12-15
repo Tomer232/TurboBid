@@ -86,13 +86,20 @@ const TERM_AMOUNT = /\d{1,3}(?:[,.]\d{3})+|\d{4,}/gu;
 
 const RESERVE_WORDS = /מחיר\s*(?:מינימום|שמורה?)|רזרב|reserve/iu;
 
-function termsIn(words: string): IntakeTerms {
+const PRICE_WORDS = /מחיר|פתיחה|(?:ת?וריד|הורד|ת?עלה|העלה)\s+ל|\b(?:price|opening bid|lower|raise|reduce|drop)\b/iu;
+const MILEAGE_WORDS = /קילומטראז|נסועה|מד מרחק|ק["״׳']?מ|קילומטר|\b(?:mileage|odometer|km|kilomet\w*)\b/iu;
+
+// Null delegates a term request that cannot be resolved as one amount to the sell parser.
+function termsIn(words: string): IntakeTerms | null {
   // Power and model features are never bids or mileage.
   const amount = amountIn(words.replace(/\d+\s*(?:כ["״]ס|כוח\s*סוס|hp\b|horsepower)/giu, " "));
-  if (!amount) return {};
-  if (amount.unit === "km" || /קילומטראז|נסועה|מד מרחק|mileage|odometer/iu.test(words)) return { mileage: amount.value };
+  const mileage = MILEAGE_WORDS.test(words);
+  const price = PRICE_WORDS.test(words) || RESERVE_WORDS.test(words) || /₪|ש["״׳']?ח|שקל|\b(?:nis|ils|shekels?)\b/iu.test(words);
+  if (!amount) return (mileage || price) && /\d/u.test(words) ? null : {};
+  if (mileage && price) return null;
+  if (amount.unit === "km" || mileage) return { mileage: amount.value };
   if (RESERVE_WORDS.test(words)) return { reserve_price: amount.value };
-  return { starting_price: amount.value };
+  return price || amount.unit === "ils" ? { starting_price: amount.value } : {};
 }
 
 interface ClaimReading {
@@ -134,7 +141,8 @@ function withoutClaims(words: string): string {
 
 function instructionOf(claims: ClaimReading, terms: IntakeTerms, emphasis: HighlightTopic[]): string | null {
   // Prices and readings are terms, which the description writer can never change.
-  const instruction = claims.rest.replace(TERM_AMOUNT, " ").replace(/\s+/gu, " ").trim();
+  const rest = Object.keys(terms).length ? claims.rest.replace(TERM_AMOUNT, " ") : claims.rest;
+  const instruction = rest.replace(/\s+/gu, " ").trim();
   // Words that only set a term ("תוריד ל־42,000") or only made claims the card refused
   // ("say it has 4x4") leave the description as it is.
   const onlyTerms = Object.keys(terms).length > 0 && emphasis.length === 0;
@@ -151,6 +159,7 @@ export function readCardEdit(words: string, car: CarCard | null): CardEdit {
   if (title) return { terms: {}, emphasis: [], unsupported: [], copyInstruction: null, title };
   const claims = readClaims(words, car);
   const terms = termsIn(withoutClaims(words));
+  if (!terms) return { terms: {}, emphasis: [], unsupported: [], copyInstruction: null, title: null };
   const named = TOPIC_WORDS.filter(([, pattern]) => pattern.test(words)).map(([topic]) => topic);
   const emphasis = [...new Set([...claims.supportedTopics, ...named])];
   return {

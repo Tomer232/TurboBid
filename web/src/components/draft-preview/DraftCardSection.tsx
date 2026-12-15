@@ -37,7 +37,8 @@ function usePublishedBadges(state: PublicationState): BadgeColourOut[] {
 
 function PublicationFooter({ state, blocked, onPublish }: { state: PublicationState; blocked: boolean; onPublish: () => void }) {
   const t = useTranslations("draft_card");
-  if (state.kind === "live" || (state.kind === "checking" && state.slow)) {
+  if (state.kind === "draft") return <Link href={`/sell/${state.listingId}`}>{t("open_listing")}</Link>;
+  if (state.kind === "live" || state.kind === "closed" || (state.kind === "checking" && state.slow)) {
     return <Link href={`/listings/${state.listingId}`} className={STANDALONE_LINK}>{t("open_listing")}</Link>;
   }
   if (state.kind === "check_failed") {

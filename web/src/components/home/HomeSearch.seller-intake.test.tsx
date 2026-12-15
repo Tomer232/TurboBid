@@ -184,6 +184,28 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     expect(requests.to(listing + "/submit")).toHaveLength(1);
   });
 
+  it.each(["draft", "check_failed", "closed"] as const)("065E: a foreign %s replaces stale approval with a destination link", async (status) => {
+    const requests = holdRequests();
+    render(app("he", SELLER));
+    send(SALE_WORDS);
+    await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "he"), intent: "sell" }));
+    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    const draft = draftOut(4, { starting_price: 45000, duration: "7d", mileage: 95000 });
+    const photo = { id: "front", position: 1, purpose: "gallery", role: "exterior", status: "accepted", original_filename: "front.jpg" };
+    await requests.answerLast(DRAFTS, jsonResponse(200, { ...draft, files: [photo], description: { he: "תיאור", en: "Description" } }), "POST");
+    fireEvent.click(screen.getByRole("button", { name: "פרסום למכירה" }));
+    const destination = { kind: "listing", id: DRAFT_ID, status };
+    const listing = "/api/listing/listings/" + DRAFT_ID;
+    await requests.answerLast(DRAFTS + "/" + DRAFT_ID + "/complete", jsonResponse(409, { status: 409, code: "draft_converted", destination }));
+    await requests.answerLast(listing, jsonResponse(200, { status, badges: [] }));
+    expect(requests.to(listing + "/submit")).toHaveLength(0);
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    const route = status === "closed" ? "/he/listings/" : "/he/sell/";
+    expect(screen.getByRole("link", { name: intakeText("he").open_destination })).toHaveAttribute("href", route + DRAFT_ID);
+    const messages = MESSAGES.he.draft_card as Record<string, Record<string, string>>;
+    expect(screen.getByText(messages.state[status])).toBeInTheDocument();
+  });
+
   it("keeps the conversation through a language switch", async () => {
     const requests = holdRequests();
     const view = render(app("he", SELLER));

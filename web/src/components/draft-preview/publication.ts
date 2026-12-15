@@ -30,8 +30,8 @@ export const SERVER_CALLS: PublicationCalls = {
 };
 
 export type PublicationState =
-  /** Publish may be pressed; `listingId` is set when the draft is already a listing. */
-  | { kind: "ready"; listingId: string | null }
+  | { kind: "ready"; listingId: null }
+  | { kind: "draft" | "closed"; listingId: string }
   | { kind: "converting" }
   | { kind: "submitting"; listingId: string }
   /** Submitted; `slow` once the checks take longer than the card waits. */
@@ -54,9 +54,9 @@ function unanswered(problem: Problem): boolean {
   return problem.status === 0 || problem.status >= 500;
 }
 
-function convertedListing(problem: Problem): string | null {
+function convertedListing(problem: Problem): ListingDestinationOut | null {
   const destination = (problem as Problem & { destination?: ListingDestinationOut }).destination;
-  return problem.code === "draft_converted" && destination ? destination.id : null;
+  return problem.code === "draft_converted" && destination ? destination : null;
 }
 
 /** 065E: Publish, pressed by the seller and only then. The draft is converted once and its
@@ -68,10 +68,11 @@ export class Publication {
   private operation: { id: string; revision: number } | null = null;
   private submitTried = false;
   private busy = false;
+  private readOnly = false;
 
   constructor(
     private readonly draftId: string,
-    private readonly onChange: (state: PublicationState) => void,
+    private readonly onChange: (state: PublicationState, destination?: ListingDestinationOut) => void,
     private readonly calls: PublicationCalls = SERVER_CALLS,
   ) {}
 
@@ -82,17 +83,18 @@ export class Publication {
   }
 
   /** On reload of a draft that is already a listing: shows where it is, and sends nothing. */
-  async resume(listingId: string): Promise<void> {
+  async resume(destination: ListingDestinationOut): Promise<void> {
+    const { id: listingId } = destination;
     this.listingId = listingId;
-    this.submitTried = true;
-    const status = await this.calls.readStatus(listingId).catch(() => null);
-    if (status !== null && IN_CHECKS_OR_LATER.includes(status)) return this.followChecks(listingId);
-    this.set(status === "check_failed" ? { kind: "check_failed", listingId } : { kind: "ready", listingId });
+    this.readOnly = true;
+    const status = await this.calls.readStatus(listingId).catch(() => destination.status);
+    if (status === "checking") return this.followChecks(listingId);
+    this.reportStatus(listingId, status);
   }
 
   /** The seller pressed Publish on the card showing `revision`. */
   async publish(revision: number): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.readOnly || this.state.kind === "live" || this.state.kind === "closed") return;
     this.busy = true;
     try {
       const listingId = this.listingId ?? (await this.convert(revision));
@@ -111,11 +113,22 @@ export class Publication {
         operation_id: this.operation.id,
       });
       this.listingId = destination.id;
+      if (destination.status !== "draft") {
+        if (destination.status === "checking") await this.followChecks(destination.id);
+        else this.reportStatus(destination.id, destination.status);
+        this.submitTried = true;
+        return null;
+      }
     } catch (error) {
       const problem = problemOf(error);
-      this.listingId = convertedListing(problem);
-      if (this.listingId) this.submitTried = true;
-      if (!this.listingId) this.set(problem.code === "draft_changed" ? { kind: "changed" } : { kind: "failed", listingId: null, problem });
+      // Only a 201 replays our own operation. Another operation can convert a later
+      // revision before the server checks ours, so this card cannot approve it.
+      const destination = convertedListing(problem);
+      if (destination) {
+        await this.resume(destination);
+        return null;
+      }
+      this.set(problem.code === "draft_changed" ? { kind: "changed" } : { kind: "failed", listingId: null, problem });
     }
     return this.listingId;
   }
@@ -126,37 +139,41 @@ export class Publication {
     this.submitTried = true;
     try {
       // A retry sends nothing until the listing's status shows the last submit was not stored.
-      const submitted = retry ? await this.alreadySubmitted(listingId) : false;
-      if (submitted === null) throw new ApiError(UNREACHABLE);
-      if (!submitted) await this.calls.submit(listingId);
+      if (retry) {
+        const status = await this.calls.readStatus(listingId).catch(() => null);
+        if (status === null) throw new ApiError(UNREACHABLE);
+        if (IN_CHECKS_OR_LATER.includes(status)) return this.followChecks(listingId, status);
+      }
+      await this.calls.submit(listingId);
     } catch (error) {
       const problem = problemOf(error);
       // A stored submit can lose its answer, and a second one is refused: only the status tells.
       const maybeStored = unanswered(problem) || problem.code === "invalid_transition";
-      if (!(maybeStored && (await this.alreadySubmitted(listingId)))) return this.set({ kind: "failed", listingId, problem });
+      const status = maybeStored ? await this.calls.readStatus(listingId).catch(() => null) : null;
+      if (status && IN_CHECKS_OR_LATER.includes(status)) return this.followChecks(listingId, status);
+      return this.set({ kind: "failed", listingId, problem });
     }
     await this.followChecks(listingId);
   }
 
-  /** Null when the status could not be read. */
-  private async alreadySubmitted(listingId: string): Promise<boolean | null> {
-    const status = await this.calls.readStatus(listingId).catch(() => null);
-    return status === null ? null : IN_CHECKS_OR_LATER.includes(status);
-  }
-
-  private async followChecks(listingId: string): Promise<void> {
-    this.set({ kind: "checking", listingId, slow: false });
+  private async followChecks(listingId: string, known?: ListingStatus): Promise<void> {
+    if (known === "live" || known === "closed") return this.reportStatus(listingId, known);
+    this.reportStatus(listingId, "checking");
     for (let waited = 0; waited < CHECK_WAIT_MS; waited += POLL_INTERVAL_MS) {
       const status = await this.calls.readStatus(listingId).catch(() => null);
-      if (status === "live" || status === "closed") return this.set({ kind: "live", listingId });
-      if (status === "check_failed") return this.set({ kind: "check_failed", listingId });
+      if (status === "live" || status === "closed" || status === "check_failed") return this.reportStatus(listingId, status);
       await this.calls.sleep(POLL_INTERVAL_MS);
     }
-    this.set({ kind: "checking", listingId, slow: true });
+    this.reportStatus(listingId, "checking", true);
   }
 
-  private set(state: PublicationState): void {
+  private reportStatus(listingId: string, status: ListingStatus, slow = false): void {
+    const destination = this.readOnly ? { kind: "listing" as const, id: listingId, status } : undefined;
+    this.set(status === "checking" ? { kind: status, listingId, slow } : { kind: status, listingId }, destination);
+  }
+
+  private set(state: PublicationState, destination?: ListingDestinationOut): void {
     this.state = state;
-    this.onChange(state);
+    this.onChange(state, destination);
   }
 }
