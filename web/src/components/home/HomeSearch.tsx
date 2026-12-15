@@ -31,7 +31,7 @@ import { canAttachDocuments, SellChatMemory, useSellChat } from "@/components/se
 import { useSession } from "@/components/session/SessionProvider";
 import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { useRouter } from "@/i18n/navigation";
-import { findCars } from "@/lib/api/listing-browser";
+import { findCars, readPlatePhoto } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { FindFilters, FindOut, Problem, UserOut } from "@/lib/api/types";
 import {
@@ -227,6 +227,9 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   const [selling, setSelling] = useState(composer.selling);
   const sell = useSellChat(composer.sell);
   const intake = useSellerIntake(composer.intake);
+  const [readingPlate, setReadingPlate] = useState(false);
+  // 065D: once the draft is saved, every attach, camera photo and drop goes into its one queue.
+  const addsDraftFiles = sellerDrafts && selling && intake.uploadQueue !== null;
   useMarkSelling(selling);
   useConversationSubject(selling ? null : { kind: "search", refining: !!continuedText(search) });
   useSearchRestorer(restore);
@@ -547,9 +550,15 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     setNotice(inChat ? null : { kind: "comparison", turn });
   }
 
-  /** SW-3, SW-14: a file from the attach or camera icon. */
-  function chooseFile(file: File) {
+  /** SW-3, SW-14: files from the attach or camera icon. 065D: a saved draft takes them all;
+   * before it, one photo is read for its plate. */
+  function chooseFiles(files: File[]) {
     setNotice(null);
+    if (addsDraftFiles) {
+      intake.addFiles(files);
+      return;
+    }
+    const [file] = files;
     if (addsDocuments) {
       sell.files.current?.addDocuments([file]);
       return;
@@ -560,9 +569,35 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
       return;
     }
     if (!canSell(text.trim())) return;
+    if (sellerDrafts) {
+      void sellWithPlatePhoto(file);
+      return;
+    }
     openSellView();
     const words = text.trim();
     void afterSellStep(sell.sendPhoto(file, words), words);
+  }
+
+  /** Spec 024 SL-9 in the seller conversation: the plate read from a photo, with the words in
+   * the bar, is the seller's message. The photo is not kept. */
+  async function sellWithPlatePhoto(photo: File) {
+    const words = text.trim();
+    setReadingPlate(true);
+    try {
+      const { plate } = await readPlatePhoto(photo);
+      if (!plate) {
+        setNotice({ kind: "problem", problem: { status: 0, code: "plate_not_read", request_id: null }, namespace: "sell_chat" });
+        return;
+      }
+      const message = words ? `${plate} ${words}` : plate;
+      setText("");
+      if (selling) void afterIntakeStep(intake.submit(message), message);
+      else startSelling(message);
+    } catch (error) {
+      setNotice({ kind: "problem", problem: problemOf(error), namespace: "sell_chat" });
+    } finally {
+      setReadingPlate(false);
+    }
   }
 
   function leaveSellView() {
@@ -594,10 +629,10 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     else setSearch({ kind: "narrowed", filters, matchingText: words });
   }
 
-  const sellPending = sell.pending !== null || intake.reading;
+  const sellPending = sell.pending !== null || intake.reading || readingPlate;
   const pendingMessage = finding
     ? t("find.finding")
-    : sell.pending === "photo"
+    : sell.pending === "photo" || readingPlate
       ? t("sell_chat.reading_photo")
       : t("sell_chat.sending");
   const bar = selling ? "sell_chat" : "find";
@@ -646,16 +681,19 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
         inputRef={inputRef}
         tools={
           <AttachButtons
-            attachLabel={addsDocuments ? t("sell_chat.attach_document") : t("sell_chat.attach")}
+            attachLabel={
+              addsDraftFiles ? t("sell_uploads.add") : addsDocuments ? t("sell_chat.attach_document") : t("sell_chat.attach")
+            }
             cameraLabel={t("sell_chat.camera")}
-            accept={(addsDocuments ? DOCUMENT_RULES : PLATE_PHOTO_RULES).types}
-            // 065B: draft files come with 065D; until then the seller conversation takes words only.
-            disabled={sessionLoading || finding || sellPending || documentsLoading || sellerDrafts}
-            onFile={chooseFile}
+            accept={(addsDraftFiles || addsDocuments ? DOCUMENT_RULES : PLATE_PHOTO_RULES).types}
+            multiple={addsDraftFiles}
+            // A draft's files keep going in while the conversation reads the seller's words.
+            disabled={sessionLoading || finding || documentsLoading || (sellPending && !addsDraftFiles)}
+            onFiles={chooseFiles}
           />
         }
       />
-      {addsDocuments && <DocumentConsent />}
+      {(addsDocuments || addsDraftFiles) && <DocumentConsent />}
     </>
   );
 }

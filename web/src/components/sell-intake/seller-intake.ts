@@ -2,6 +2,7 @@ import { lookUpPlate, sendSellTurn } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type {
   CarCard,
+  DraftFileOut,
   ListingDestinationOut,
   PersonalImportCard,
   PlateLookupOut,
@@ -12,6 +13,7 @@ import type {
 } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
 import { amountIn, isBareAmount, mileageProblem, plateIn, startingPriceProblem, withoutPlate } from "@/lib/sell-intake";
+import { UploadQueue, type UploadSnapshot } from "@/components/sell-uploads/upload-queue";
 import { DraftWrites, TERM_FIELDS, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
 import { readStoredIntake, storeIntake } from "./intake-storage";
 
@@ -46,6 +48,12 @@ export interface IntakeState {
   destination: ListingDestinationOut | null;
   terms: IntakeTerms;
   readingSource: ReadingSource | null;
+  /** The files the saved draft holds, as the server last listed them. */
+  files: DraftFileOut[];
+  /** The draft's revision after the last save, file write or read; null before the first. */
+  revision: number | null;
+  /** 065D: the files on their way into the draft; null until the draft is saved. */
+  uploads: UploadSnapshot | null;
   asked: AskedField | null;
   photosAsked: boolean;
   filesSettled: boolean;
@@ -57,7 +65,7 @@ export interface IntakeState {
 
 const EMPTY: IntakeState = {
   entries: [], plate: null, car: null, lookingUp: false, intakeId: null, destination: null,
-  terms: {}, readingSource: null, asked: null, photosAsked: false, filesSettled: false,
+  terms: {}, readingSource: null, files: [], revision: null, uploads: null, asked: null, photosAsked: false, filesSettled: false,
   mileageAsked: false, save: "none", reading: false,
 };
 
@@ -66,7 +74,8 @@ const DEFAULT_TERMS: IntakeTerms = { duration: "7d" };
 
 const LISTABLE = new Set(["ok", "ok_personal_import"]);
 
-function registryKm(car: CarCard | PersonalImportCard | null): number | null {
+/** L-16: the km at the car's last test, a lower bound for any reading. */
+export function registryKm(car: CarCard | PersonalImportCard | null): number | null {
   return car && !isPersonalImport(car) ? (car.last_test_km ?? null) : null;
 }
 
@@ -83,6 +92,7 @@ export class SellerIntake {
   /** Counts cars and resets: a step that answers after either belongs to a car that is gone. */
   private generation = 0;
   private writes: DraftWrites | null = null;
+  private uploads: UploadQueue | null = null;
   private nextId = 0;
   private listeners = new Set<() => void>();
 
@@ -140,8 +150,7 @@ export class SellerIntake {
   /** Back to Buy: the conversation ends, the saved draft stays. */
   leave(): void {
     this.generation += 1;
-    this.writes?.stop();
-    this.writes = null;
+    this.stopWrites();
     this.explicit = false;
     this.state = EMPTY;
     this.listeners.forEach((listener) => listener());
@@ -166,12 +175,36 @@ export class SellerIntake {
     return this.parse(text);
   }
 
-  /** 065D: the seller's files finished or were skipped, with the meter reading if one was read. */
+  /** 065D: the seller's files finished or were skipped, with the meter reading if one was read.
+   * Typed km always win. Without a reading any more (its meter removed, or contradicted by
+   * another), km that came from a meter are cleared and asked for once. */
   filesSettled(reading: number | null): void {
     this.update({ filesSettled: true });
-    const { readingSource } = this.state;
-    if (reading !== null && readingSource !== "typed") this.setMileage(reading, "meter");
+    const { readingSource, terms } = this.state;
+    if (readingSource !== "typed") {
+      if (reading !== null && reading !== terms.mileage) this.setMileage(reading, "meter");
+      else if (reading === null && readingSource === "meter") this.withdrawMeterReading();
+    }
     this.askNext();
+  }
+
+  /** 065D: where file and card writes go, one revision at a time with the conversation's saves.
+   * Null until the draft is saved. */
+  draftRevision(): DraftWrites | null {
+    return this.state.intakeId ? this.writes : null;
+  }
+
+  /** 065D: the queue every attach, camera and drop of this draft goes through; null until the
+   * draft is saved, when a photo can still be a plate photo. */
+  uploadQueue(): UploadQueue | null {
+    return this.uploads;
+  }
+
+  /** 065D: files for the draft. False when there is no saved draft to take them yet. */
+  addFiles(files: File[]): boolean {
+    if (!this.uploads) return false;
+    this.uploads.add(files);
+    return true;
   }
 
   /** Sends the failed save again. */
@@ -190,10 +223,16 @@ export class SellerIntake {
   /** Ends the current car, keeping the log: its draft stays saved, its answers are dropped. */
   private leaveCar(): void {
     this.generation += 1;
-    this.writes?.stop();
-    this.writes = null;
+    this.stopWrites();
     const { entries, save } = this.state;
     this.state = { ...EMPTY, entries, save: save === "disabled" ? "disabled" : "none" };
+  }
+
+  private stopWrites(): void {
+    this.writes?.stop();
+    this.writes = null;
+    this.uploads?.stop();
+    this.uploads = null;
   }
 
   private async lookUp(plate: string): Promise<void> {
@@ -254,12 +293,12 @@ export class SellerIntake {
       case "refused":
         return outcome.field ? this.refuseTerm(outcome.field, outcome.problem) : this.refuseCar(outcome.problem);
       case "disabled":
-        this.writes = null;
+        this.stopWrites();
         this.update({ save: "disabled" });
         this.say({ kind: "writes_off" });
         return;
       case "sign_in":
-        this.writes = null;
+        this.stopWrites();
         this.update({ save: "sign_in" });
         this.say({ kind: "sign_in" });
         return;
@@ -281,10 +320,33 @@ export class SellerIntake {
       }
     }
     const defaults = Object.fromEntries(Object.entries(DEFAULT_TERMS).filter(([field]) => terms[field as TermField] === undefined));
-    this.update({ terms: { ...terms, ...defaults }, intakeId: draft.id, save: writes.busy ? "saving" : "saved" });
+    this.update({
+      terms: { ...terms, ...defaults }, intakeId: draft.id, files: draft.files ?? [], revision: writes.currentRevision,
+      save: writes.busy ? "saving" : "saved",
+    });
+    if (!this.uploads) this.startUploads(writes, draft);
     this.remember();
     if (Object.keys(defaults).length) writes.queue(defaults);
     this.askNext();
+  }
+
+  /** One queue for the draft's files, from its first save until the car is left. A resumed
+   * meter's km count as read from it only when they came from a meter. */
+  private startUploads(writes: DraftWrites, draft: SellDraftOut): void {
+    const { readingSource, terms, car } = this.state;
+    const queue = new UploadQueue({
+      draftId: draft.id,
+      revision: writes,
+      storedFiles: draft.files ?? [],
+      resumedMeterKm: readingSource === "meter" ? (terms.mileage ?? null) : null,
+      readFiles: () => writes.refresh(),
+    });
+    queue.follow(registryKm(car), (reading) => this.filesSettled(reading));
+    queue.subscribe(() => {
+      if (this.uploads === queue) this.update({ uploads: queue.read(), revision: writes.currentRevision });
+    });
+    this.uploads = queue;
+    this.update({ uploads: queue.read() });
   }
 
   private refuseTerm(field: TermField, problem: Problem): void {
@@ -322,6 +384,15 @@ export class SellerIntake {
     if (code) return this.refuseLocally("mileage", code);
     this.update({ readingSource: source });
     this.setTerms({ mileage: km });
+    this.remember();
+  }
+
+  private withdrawMeterReading(): void {
+    const terms = { ...this.state.terms };
+    delete terms.mileage;
+    this.update({ terms, readingSource: null });
+    this.writes?.queue({ mileage: null });
+    this.remember();
   }
 
   private refuseLocally(field: AskedField, code: string): void {
@@ -424,9 +495,11 @@ export class SellerIntake {
 
   /** Keeps this tab's car for a reload or a sign-in return; terms only until the first save. */
   private remember(): void {
-    const { plate, intakeId, terms } = this.state;
+    const { plate, intakeId, terms, readingSource } = this.state;
     if (!plate || this.account === undefined) return;
-    storeIntake({ account: this.account, plate, intakeId, terms: this.account ? {} : terms });
+    storeIntake({
+      account: this.account, plate, intakeId, terms: this.account ? {} : terms, ...(readingSource && { readingSource }),
+    });
   }
 
   /** Until the session is known, neither: the account decides which car may come back. */
@@ -442,6 +515,7 @@ export class SellerIntake {
     if (!stored || this.account === undefined) return;
     if (stored.account !== null && stored.account !== this.account) return storeIntake(null);
     this.chooseCar(stored.plate, false);
+    this.update({ readingSource: stored.readingSource ?? null });
     if (Object.keys(stored.terms).length) this.update({ terms: stored.terms });
   }
 }

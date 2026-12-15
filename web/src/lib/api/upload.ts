@@ -1,9 +1,15 @@
 import { ApiError, problemFrom, UNREACHABLE } from "./request";
 
-/** Sends one file as the multipart field `file` and reports how much of it has gone.
+/** Sends one file as the multipart field `file`, with any other form `fields`, and reports
+ * how much of it has gone.
  * `fetch` cannot report upload progress, so this is the one call that uses XMLHttpRequest.
  * A failure throws an ApiError with the problem, as `apiRequest` does. */
-export function uploadFile<T>(url: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+export function uploadFile<T>(
+  url: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+  fields: Record<string, string> = {},
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open("POST", url);
@@ -21,6 +27,7 @@ export function uploadFile<T>(url: string, file: File, onProgress: (fraction: nu
     };
     request.onerror = () => reject(new ApiError(UNREACHABLE));
     const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, value);
     form.append("file", file);
     request.send(form);
   });

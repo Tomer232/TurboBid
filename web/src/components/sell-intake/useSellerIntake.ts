@@ -20,6 +20,9 @@ export function useSellerIntake(intake: SellerIntake) {
     start: (words: string | null) => intake.start(words),
     submit: (words: string) => intake.submit(words),
     filesSettled: (reading: number | null) => intake.filesSettled(reading),
+    draftRevision: intake.draftRevision(),
+    uploadQueue: intake.uploadQueue(),
+    addFiles: (files: File[]) => intake.addFiles(files),
     retrySave: () => intake.retrySave(),
     leave: () => intake.leave(),
   };

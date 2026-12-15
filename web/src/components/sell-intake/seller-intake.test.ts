@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { PlateLookupOut, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
+import type { DraftFileOut, PlateLookupOut, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
 import { plateLookup, PLATES, REGISTRY_MILEAGE } from "../../../test/fixtures.mjs";
 import { SellerIntake, type IntakeEntry } from "./seller-intake";
 
@@ -12,6 +12,14 @@ const api = vi.hoisted(() => ({
   getSellDraft: vi.fn(),
 }));
 vi.mock("@/lib/api/listing-browser", () => api);
+
+const files = vi.hoisted(() => ({
+  inspectDraftFile: vi.fn(),
+  uploadDraftFile: vi.fn(),
+  deleteDraftFile: vi.fn(),
+  saveGalleryOrder: vi.fn(),
+}));
+vi.mock("@/components/sell-uploads/draft-files-api", () => files);
 
 const ACCOUNT = "u-1";
 const DRAFT_ID = "d1000000-0000-4000-8000-000000000001";
@@ -39,7 +47,7 @@ function serverDraft(start: SellDraftTerms = {}) {
     revision += 1;
     return draftOut(revision, terms);
   });
-  return { terms: () => terms, bump: () => (revision += 1) };
+  return { terms: () => terms, bump: () => (revision += 1), revision: () => revision };
 }
 
 function deferred<T>() {
@@ -230,6 +238,25 @@ describe("065B B1: the price question comes before the registry answers", () => 
     const [lost, retried] = api.changeSellDraft.mock.calls.map(([, change]) => change as SellDraftPatchIn);
     expect(retried).toEqual(lost);
     expect(intake.state.save).toBe("saved");
+  });
+
+  it("stops sending after the draft keeps changing elsewhere, until the seller retries", async () => {
+    serverDraft({ duration: "7d" });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    api.changeSellDraft.mockRejectedValue(new ApiError({ status: 409, code: "draft_changed", request_id: null }));
+    await intake.submit("45000");
+    await settle();
+    await settle();
+    // The first change and one more after each of the two reloads.
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(3);
+    expect(intake.state.save).toBe("failed");
+
+    intake.retrySave();
+    await settle();
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(6);
+    expect(intake.state.save).toBe("failed");
   });
 
   it("keeps the conversation going when saving drafts is switched off", async () => {
@@ -434,5 +461,179 @@ describe("065B review: early guest terms and a refused price after the draft sta
     answer.resolve(parsed({ plate: PLATES.ok }));
     await sent;
     expect(priceQuestions(intake)).toBe(1);
+  });
+});
+
+describe("065D: km from a meter photo, and file writes beside the conversation's saves", () => {
+  async function pricedCar() {
+    const server = serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    return Object.assign(intake, { server });
+  }
+
+  function mileageQuestions(intake: SellerIntake): number {
+    return topics(intake.state.entries).filter((topic) => topic === "ask:mileage").length;
+  }
+
+  it("clears and saves away km whose meter was removed, then asks for them once", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(88_000);
+    await settle();
+    expect(intake.server.terms().mileage).toBe(88_000);
+
+    intake.filesSettled(null);
+    intake.filesSettled(null);
+    await settle();
+
+    expect(intake.state.terms.mileage).toBeUndefined();
+    expect(intake.state.readingSource).toBeNull();
+    expect(intake.server.terms().mileage).toBeNull();
+    expect(mileageQuestions(intake)).toBe(1);
+  });
+
+  it("keeps typed km when a meter disagrees or is removed", async () => {
+    const intake = await pricedCar();
+    await intake.submit("95,000 ק״מ");
+    intake.filesSettled(88_000);
+    intake.filesSettled(null);
+    await settle();
+
+    expect(intake.state.terms.mileage).toBe(95_000);
+    expect(intake.server.terms().mileage).toBe(95_000);
+    expect(mileageQuestions(intake)).toBe(0);
+  });
+
+  it("after a reload still knows the km came from the meter, so removing it clears them", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(88_000);
+    await settle();
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state).toMatchObject({ readingSource: "meter", terms: { mileage: 88_000 } });
+
+    reloaded.filesSettled(null);
+    await settle();
+    expect(reloaded.state.terms.mileage).toBeUndefined();
+    expect(intake.server.terms().mileage).toBeNull();
+  });
+
+  it("sends a file write after the save on its way, at the revision that save left", async () => {
+    const intake = await pricedCar();
+    const gate = deferred<void>();
+    const save = api.changeSellDraft.getMockImplementation()!;
+    api.changeSellDraft.mockImplementationOnce(async (id: string, change: SellDraftPatchIn) => {
+      await gate.promise;
+      return save(id, change);
+    });
+    await intake.submit("50,000 ₪");
+    const revisions: number[] = [];
+    const written = intake.draftRevision()!.write(async (expected) => {
+      revisions.push(expected);
+      intake.server.bump();
+      return { revision: expected + 1, value: "file" };
+    });
+    await settle();
+    expect(revisions).toEqual([]);
+
+    gate.resolve();
+    await expect(written).resolves.toBe("file");
+    const afterSave = ((await api.changeSellDraft.mock.results.at(-1)!.value) as SellDraftOut).revision;
+    expect(revisions).toEqual([afterSave]);
+
+    await intake.submit("52,000 ₪");
+    await settle();
+    expect(api.changeSellDraft).toHaveBeenLastCalledWith(
+      DRAFT_ID,
+      expect.objectContaining({ starting_price: 52_000, expected_revision: afterSave + 1 }),
+    );
+    expect(intake.server.terms().starting_price).toBe(52_000);
+  });
+
+  it("sends no file write that waited behind a save once the seller leaves", async () => {
+    const intake = await pricedCar();
+    const gate = deferred<void>();
+    const save = api.changeSellDraft.getMockImplementation()!;
+    api.changeSellDraft.mockImplementationOnce(async (id: string, change: SellDraftPatchIn) => {
+      await gate.promise;
+      return save(id, change);
+    });
+    await intake.submit("50,000 ₪");
+    const send = vi.fn(async (expected: number) => ({ revision: expected + 1, value: "file" }));
+    const written = intake.draftRevision()!.write(send);
+    await settle();
+
+    intake.leave();
+    gate.resolve();
+
+    await expect(written).rejects.toThrow("draft_writes_stopped");
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("065D: the draft's one upload queue", () => {
+  const PHOTO = { kind: "gallery", mileage_km: null, plate_match: "unknown", reason: null };
+
+  function photo(name: string): File {
+    return new File(["x"], name, { type: "image/jpeg" });
+  }
+
+  /** listing-service's file routes beside `serverDraft`: each upload is one revision. */
+  function serverFiles(server: ReturnType<typeof serverDraft>) {
+    const stored: DraftFileOut[] = [];
+    files.inspectDraftFile.mockResolvedValue(PHOTO);
+    files.uploadDraftFile.mockImplementation(async (_id: string, file: File, purpose: DraftFileOut["purpose"]) => {
+      const out: DraftFileOut = {
+        id: `id-${file.name}`, purpose, status: "stored", position: stored.length + 1, original_filename: file.name, role: "none",
+      };
+      stored.push(out);
+      return { file: out, revision: server.bump() };
+    });
+    api.getSellDraft.mockImplementation(async () => ({ ...draftOut(server.revision(), server.terms()), files: stored }));
+    return stored;
+  }
+
+  it("takes files only once the draft is saved, and tells the card its files, revision and whether it is busy", async () => {
+    const server = serverDraft();
+    serverFiles(server);
+    const intake = signedIn();
+    expect(intake.addFiles([photo("early.jpg")])).toBe(false);
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    expect(intake.uploadQueue()).not.toBeNull();
+
+    expect(intake.addFiles([photo("a.jpg"), photo("b.jpg")])).toBe(true);
+    expect(intake.state.uploads?.busy).toBe(true);
+    await settle();
+
+    expect(intake.state.files.map((file) => file.id)).toEqual(["id-a.jpg", "id-b.jpg"]);
+    expect(intake.state.revision).toBe(server.revision());
+    expect(intake.state.uploads).toMatchObject({ busy: false, ordering: "settled" });
+    expect(files.inspectDraftFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops the queue when the seller leaves, so a late check uploads nothing", async () => {
+    const server = serverDraft();
+    serverFiles(server);
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    const check = deferred<typeof PHOTO>();
+    files.inspectDraftFile.mockReturnValueOnce(check.promise);
+    intake.addFiles([photo("late.jpg")]);
+
+    intake.leave();
+    check.resolve(PHOTO);
+    await settle();
+
+    expect(intake.uploadQueue()).toBeNull();
+    expect(intake.state.uploads).toBeNull();
+    expect(files.uploadDraftFile).not.toHaveBeenCalled();
   });
 });

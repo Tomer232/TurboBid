@@ -1,12 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { DragEvent } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
 import { ChatLineItem, TurboBidLine } from "@/components/sell-chat/ChatLines";
 import { useRevealNewest } from "@/components/sell-chat/useRevealNewest";
+import { DraftUploads } from "@/components/sell-uploads/DraftUploads";
 import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
@@ -96,6 +98,7 @@ function SaveStatus({ save, onRetry }: { save: SaveState; onRetry: () => void })
   );
 }
 
+
 interface SellerIntakeViewProps {
   intake: SellerIntakeConversation;
   onBack: () => void;
@@ -106,8 +109,19 @@ interface SellerIntakeViewProps {
 export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
   const t = useTranslations();
   const { logRef, endRef } = useRevealNewest(intake.entries.length);
+  const { uploads, uploadQueue } = intake;
+  // 065D: files dropped on the conversation go into the same queue as the bar's attach button.
+  const dropFiles = uploadQueue
+    ? {
+        onDragOver: (event: DragEvent) => event.preventDefault(),
+        onDrop: (event: DragEvent) => {
+          event.preventDefault();
+          intake.addFiles([...event.dataTransfer.files]);
+        },
+      }
+    : {};
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" {...dropFiles}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="type-h1">{t("sell_chat.heading")}</h1>
         <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
@@ -121,6 +135,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
           ))}
         </ol>
       </div>
+      {uploads && uploadQueue && <DraftUploads uploads={uploads} queue={uploadQueue} />}
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
       <div ref={endRef} aria-hidden="true" />
     </div>

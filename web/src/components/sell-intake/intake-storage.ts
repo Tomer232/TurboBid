@@ -1,4 +1,5 @@
 import type { IntakeTerms } from "./draft-writes";
+import type { ReadingSource } from "./seller-intake";
 
 /** 065B: which car this tab is selling, so a reload or a sign-in return carries on with it.
  * The draft itself lives on the server; the tab keeps only the plate it started with (the
@@ -12,6 +13,9 @@ export interface StoredIntake {
   intakeId: string | null;
   /** Only while signed out: terms waiting for the first save after sign-in. */
   terms: IntakeTerms;
+  /** 065D: whether the saved km were typed or read from a meter, so removing that meter after a
+   * reload clears only km that came from it. */
+  readingSource?: ReadingSource | null;
 }
 
 export function readStoredIntake(): StoredIntake | null {

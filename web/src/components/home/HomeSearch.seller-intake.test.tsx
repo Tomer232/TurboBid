@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +38,9 @@ function holdRequests() {
   vi.spyOn(globalThis, "fetch").mockImplementation(
     (input, init) =>
       new Promise<Response>((answer) => {
-        held.push({ path: String(input), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null, answer });
+        // 065D: a file goes as form data, kept as it was sent.
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : (init?.body ?? null);
+        held.push({ path: String(input), method: init?.method ?? "GET", body, answer });
       }),
   );
   const to = (path: string, method?: string) => held.filter((request) => request.path === path && (!method || request.method === method));
@@ -132,6 +135,9 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     await requests.answerLast(`${DRAFTS}/${DRAFT_ID}`, jsonResponse(200, draftOut(2, { starting_price: 45_000, duration: "7d" })), "PATCH");
     expect(screen.getByText(intakeText("he").saved)).toBeInTheDocument();
     expect(requests.to("/api/listing/listings/find")).toHaveLength(1);
+    // 065D: with the photos asked for and the draft saved, files go straight into it.
+    const uploads = MESSAGES.he.sell_uploads as Record<string, string>;
+    expect(screen.getByRole("button", { name: uploads.add })).toBeInTheDocument();
   });
 
   it("keeps the conversation through a language switch", async () => {
@@ -153,5 +159,71 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
     expect(screen.getByRole("log")).toHaveTextContent(/Sign in to save this car/);
     expect(requests.to(DRAFTS)).toHaveLength(0);
+  });
+});
+
+describe("065D: the chat bar's attach and camera feed the seller's draft", () => {
+  const PLATE_PHOTOS = "/api/listing/sell/plate-photos";
+  const INSPECT = `${DRAFTS}/${DRAFT_ID}/inspect-file`;
+
+  function photo(name: string): File {
+    return new File(["x"], name, { type: "image/jpeg" });
+  }
+
+  function pickers(): HTMLInputElement[] {
+    return [...document.querySelectorAll<HTMLInputElement>('input[type="file"]:not([capture])')];
+  }
+
+  async function savedDraft(requests: ReturnType<typeof holdRequests>) {
+    render(app("en", SELLER));
+    fireEvent.click(screen.getByRole("button", { name: "Sell" }));
+    send(`${PLATES.ok} 45000`);
+    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    await requests.answerLast(DRAFTS, jsonResponse(201, draftOut(1, {})), "POST");
+    await requests.answerLast(`${DRAFTS}/${DRAFT_ID}`, jsonResponse(200, draftOut(2, { starting_price: 45_000, duration: "7d" })), "PATCH");
+  }
+
+  it("sends several files from the one picker to the draft's checks, never to the plate reader", async () => {
+    const requests = holdRequests();
+    await savedDraft(requests);
+
+    const uploads = MESSAGES.en.sell_uploads as Record<string, string>;
+    expect(screen.getByRole("button", { name: uploads.add })).toBeEnabled();
+    const [picker, ...others] = pickers();
+    expect(others).toEqual([]);
+    expect(picker.multiple).toBe(true);
+    expect(screen.getByText((MESSAGES.en.seller as Record<string, string>).document_consent)).toBeInTheDocument();
+
+    await userEvent.upload(picker, [photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
+
+    // At most two files are checked at once.
+    expect(requests.to(INSPECT, "POST")).toHaveLength(2);
+    expect(requests.to(PLATE_PHOTOS)).toHaveLength(0);
+    expect(screen.getAllByTestId("draft-upload")).toHaveLength(3);
+  });
+
+  it("takes files dropped on the conversation into the same queue", async () => {
+    const requests = holdRequests();
+    await savedDraft(requests);
+
+    fireEvent.drop(screen.getByRole("log"), { dataTransfer: { files: [photo("dropped.jpg")] } });
+
+    expect(requests.to(INSPECT, "POST")).toHaveLength(1);
+    expect(screen.getAllByTestId("draft-upload")).toHaveLength(1);
+  });
+
+  it("before a draft exists, reads one photo's plate and starts selling that car", async () => {
+    const requests = holdRequests();
+    render(app("en", SELLER));
+    const [picker] = pickers();
+    expect(picker.multiple).toBe(false);
+
+    await userEvent.upload(picker, photo("plate.jpg"));
+    expect(requests.to(PLATE_PHOTOS, "POST")).toHaveLength(1);
+    await requests.answerLast(PLATE_PHOTOS, jsonResponse(200, { plate: PLATES.ok }), "POST");
+
+    expect(screen.getByRole("log")).toHaveTextContent(intakeText("en").ask_starting_price);
+    expect(requests.to(LOOKUP)).toHaveLength(1);
+    expect(requests.to(INSPECT)).toHaveLength(0);
   });
 });
