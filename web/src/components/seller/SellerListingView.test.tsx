@@ -912,41 +912,14 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
     };
   }
 
-  it("MU-10: a never-tested car's draft shows the reworded warning above the documents area", async () => {
+  it("MU-10 (withdrawn 16 Dec 2026): a never-tested car's draft shows no mileage warning", async () => {
     stubApi({ listing: neverTestedDraft() });
     renderSellerPage(neverTestedDraft());
     await settle();
 
-    const warning = screen.getByRole("note");
-    expect(warning).toHaveTextContent("The registry has no mileage for this car");
-    expect(warning).toHaveTextContent("The listing can go live without proof");
-    expect(warning).toHaveTextContent("within seven days of submission");
-    expect(warning).not.toHaveTextContent("To publish");
-    expect(warning.compareDocumentPosition(section("Documents")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
-  });
-
-  it("MU-10: a car with no mileage row at all, not marked never-tested, shows the warning too", async () => {
-    const listing = withoutRegistryMileage(draftListing(NOW), false);
-    stubApi({ listing });
-    renderSellerPage(listing);
-    await settle();
-    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
-  });
-
-  it("MU-10: a draft of a car the registry has a mileage for shows no warning", async () => {
-    stubApi({ listing: draftListing(NOW) });
-    renderSellerPage(draftListing(NOW));
-    await settle();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-  });
-
-  it("MU-10: a car with no registry mileage whose check failed for another reason keeps the warning", async () => {
-    const listing = withoutRegistryMileage(checkFailedListing(NOW));
-    stubApi({ listing });
-    renderSellerPage(listing);
-    await settle();
-    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
+    expect(screen.queryByText("The registry has no mileage for this car")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send for checks" })).toBeEnabled();
   });
 
   it("spec 022 AC-14: mileage_evidence_missing shows its sentence, the upload area and submit again", async () => {
@@ -960,7 +933,6 @@ describe("a car with no registry mileage (spec 022 MU-10, MU-11; spec 019 ME-13)
       "The registry has no mileage for this car, and no document of the listing showed an odometer reading.",
     );
     expect(alert).toHaveTextContent("Upload a photo of the dashboard showing the odometer, then submit again.");
-    // The failure sentence says it already; the warning is not shown twice.
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
 

@@ -74,7 +74,9 @@ A seller can type one number and photograph another. That does not fail the chec
 **019b: web**
 
 - **ME-10** `/[locale]/sell`, plate step: when the car card has `needs_odometer_photo`, a warning under the card says the registry has no mileage for this car because it has not had its first annual test, that a photo of the dashboard showing the odometer is needed to publish, and that a garage invoice or an inspection report confirms the mileage. It does not stop the form.
+  Withdrawn (Tomer, 16 Dec 2026): the warning is not shown anywhere. The draft checklist's odometer item and the `history.mileage_unverified` badge reason remain.
 - **ME-11** `/[locale]/sell/[id]`, before submit: the same warning stays above the documents area for a listing with `needs_odometer_photo`.
+  Withdrawn (Tomer, 16 Dec 2026): the warning is not shown anywhere. The draft checklist's odometer item and the `history.mileage_unverified` badge reason remain.
 - **ME-12** `check_failed` with `mileage_evidence_missing`: its own sentence, the upload area open, and "submit again" (as 010b does for the other codes). If a document of the listing is `unreadable`, its row already shows why (006a V-2); the sentence does not repeat it.
 - **ME-13** Seller view of a `live` listing: each entry of `mileage_nudges` is shown with the other nudges, under a "Mileage" heading, naming the document type with an upload action (as AC-24 of spec 010).
 - **ME-14** Every new sentence exists in `web/messages/ui/he.json` and `en.json` (I-6). Mileage figures are wrapped left to right (I-4.a).
@@ -134,6 +136,7 @@ A seller can type one number and photograph another. That does not fail the chec
 019b, web:
 
 13. **AC-13** A car card with `needs_odometer_photo` shows the warning in both locales and the form continues; a card without it shows no warning.
+    Withdrawn (Tomer, 16 Dec 2026): the warning is not shown anywhere. The draft checklist's odometer item and the `history.mileage_unverified` badge reason remain.
 14. **AC-14** `/sell/[id]` of such a draft shows the warning above the documents area.
 15. **AC-15** `check_failed` with `mileage_evidence_missing` shows its sentence, the upload area and "submit again".
 16. **AC-16** A live seller view with `mileage_nudges` shows both document types under "Mileage" with an upload action; the public page of the same listing shows none.

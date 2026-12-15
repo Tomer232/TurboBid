@@ -5,14 +5,13 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { ModelStatsPanel } from "@/components/listing/ModelStatsPanel";
-import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
 import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { BIDI_TAGS } from "@/components/text/Bidi";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import type { CarCard, ModelStatsOut, PersonalImportCard } from "@/lib/api/types";
-import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
+import { isPersonalImport } from "@/lib/car";
 import { OwnListing } from "./OwnListing";
 import type { ChatEntry, ChatLine } from "./useSellChat";
 
@@ -43,8 +42,8 @@ export function TurboBidLine({ children }: { children: ReactNode }) {
   );
 }
 
-/** SW-6: the registry's card the sell form shows, with the form's warning for a car never
- * tested, or the registry's last-test reading when it has one. */
+/** SW-6: the registry's card the sell form shows, with the registry's last-test reading
+ * when it has one. */
 function CarFound({ car, plate, stats }: { car: CarCard | PersonalImportCard; plate: string; stats: ModelStatsOut | null | undefined }) {
   const t = useTranslations();
   const formats = useFormats();
@@ -53,19 +52,14 @@ function CarFound({ car, plate, stats }: { car: CarCard | PersonalImportCard; pl
     <>
       <p>{t("sell.found")}</p>
       <RegistryCarCard car={car} />
-      {registryHasNoMileage(car) ? (
-        <MileageEvidenceWarning />
-      ) : (
-        car.last_test_km != null &&
-        car.last_test_date && (
-          <p>
-            {t.rich("sell_chat.registry_mileage", {
-              date: formats.date(car.last_test_date),
-              km: formats.number(car.last_test_km),
-              ...BIDI_TAGS,
-            })}
-          </p>
-        )
+      {car.last_test_km != null && car.last_test_date && (
+        <p>
+          {t.rich("sell_chat.registry_mileage", {
+            date: formats.date(car.last_test_date),
+            km: formats.number(car.last_test_km),
+            ...BIDI_TAGS,
+          })}
+        </p>
       )}
       <ModelStatsPanel car={car} stats={stats} />
     </>

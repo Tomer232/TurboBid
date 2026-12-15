@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import type { DragEvent } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
-import { MileageEvidenceWarning } from "@/components/sell/MileageEvidenceWarning";
 import { RegistryCarCard } from "@/components/sell/RegistryCarCard";
 import { DraftCardSection } from "@/components/draft-preview/DraftCardSection";
 import { ChatLineItem, TurboBidLine } from "@/components/sell-chat/ChatLines";
@@ -16,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { useFormats } from "@/i18n/format";
 import { Link } from "@/i18n/navigation";
 import type { ListingDestinationOut } from "@/lib/api/types";
-import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
+import { isPersonalImport } from "@/lib/car";
 import { cn } from "@/lib/utils";
 import type { IntakeEntry, IntakeLine, SaveState } from "./seller-intake";
 import type { SellerIntakeConversation } from "./useSellerIntake";
@@ -59,7 +58,6 @@ function IntakeLineItem({ entry, previewPlate, destination }: {
       return (
         <TurboBidLine>
           {entry.plate === previewPlate || isPersonalImport(entry.car) ? null : <RegistryCarCard car={entry.car} />}
-          {!isPersonalImport(entry.car) && registryHasNoMileage(entry.car) && <MileageEvidenceWarning />}
         </TurboBidLine>
       );
     case "value":

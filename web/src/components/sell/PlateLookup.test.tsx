@@ -141,59 +141,16 @@ describe("plate lookup (W-3, L-2)", () => {
   });
 });
 
-describe("a car with no registry mileage (spec 022 MU-10, L-14)", () => {
-  it("AC-13: the card of a never-tested car has the warning under it, and the form goes on", async () => {
+describe("a car with no registry mileage (spec 022 MU-10, withdrawn 16 Dec 2026)", () => {
+  it.each(["en", "he"] as const)("AC-13: the card of a never-tested car has no warning under it (%s), and the form goes on", async (locale) => {
     stubRegistry();
-    renderLookup();
+    renderLookup(locale);
     typePlate(NEVER_TESTED_PLATE);
     await pauseTyping();
 
-    const card = screen.getByRole("region", { name: "From the registry" });
-    const warning = screen.getByRole("note");
-    expect(card.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(warning).toHaveTextContent("The registry has no mileage for this car");
-    expect(warning).toHaveTextContent("The listing can go live without proof");
-    expect(warning).toHaveTextContent("within seven days of submission");
-    expect(warning).not.toHaveTextContent("To publish");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(listingFormShown()).toBe(true);
-  });
-
-  it("AC-13: in Hebrew the warning is in Hebrew", async () => {
-    stubRegistry();
-    renderLookup("he");
-    typePlate(NEVER_TESTED_PLATE);
-    await pauseTyping();
-
-    const warning = screen.getByRole("note");
-    expect(warning).toHaveTextContent("אין במאגר משרד התחבורה קילומטראז׳ לרכב הזה");
-    expect(warning).toHaveTextContent("אפשר לפרסם את המודעה גם בלי הוכחה");
-    expect(warning).toHaveTextContent("בשבעת הימים שלפני ההגשה");
-    expect(warning).not.toHaveTextContent("כדי לפרסם");
-    expect(listingFormShown()).toBe(true);
-  });
-
-  it("AC-13: a car with no mileage row at all, not marked never-tested, has the warning too", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
-      const lookup = plateLookup(PLATES.ok);
-      return jsonResponse(200, { ...lookup, car: { ...lookup.car, year: 2014, last_test_km: null, last_test_date: null } });
-    });
-    renderLookup();
-    typePlate(PLATES.ok);
-    await pauseTyping();
-
-    expect(screen.getByRole("note")).toHaveTextContent("The registry has no mileage for this car");
-    expect(listingFormShown()).toBe(true);
-  });
-
-  it("AC-13: a car the registry has a mileage for shows no warning", async () => {
-    stubRegistry();
-    renderLookup();
-    typePlate(PLATES.ok);
-    await pauseTyping();
-
-    expect(screen.getByRole("region", { name: "From the registry" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: locale === "en" ? "From the registry" : "ממאגר משרד התחבורה" })).toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    expect(listingFormShown()).toBe(true);
   });
 });
 

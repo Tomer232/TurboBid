@@ -1107,11 +1107,7 @@
       "copy_hint": "A language left empty gets the other language's text."
     },
     "create": "Create draft",
-    "creating": "Creating draft",
-    "odometer_warning": {
-      "title": "The registry has no mileage for this car",
-      "body": "The listing can go live without proof. Verification requires an original odometer photo taken within seven days of submission. The browser camera saves a JPEG without the capture date (EXIF). For verification, use “Attach a document” to select the original file from your camera."
-    }
+    "creating": "Creating draft"
   },
   "sell_chat": {
     "attach": "Attach a photo of the plate or the vehicle licence",

@@ -10,9 +10,8 @@ import { Button } from "@/components/ui/button";
 import { lookUpPlate } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { PlateLookupOut, Problem } from "@/lib/api/types";
-import { isPersonalImport, registryHasNoMileage } from "@/lib/car";
+import { isPersonalImport } from "@/lib/car";
 import { normalizePlate } from "@/lib/plate";
-import { MileageEvidenceWarning } from "./MileageEvidenceWarning";
 import { RegistryCarCard } from "./RegistryCarCard";
 
 /** How long typing must pause before a complete plate is looked up, so an 8-digit plate is
@@ -24,8 +23,7 @@ const INVALID_PLATE: Problem = { status: 422, code: "invalid_plate", request_id:
 /** The lookup while no answer is shown: nothing asked yet, asking, or it failed. */
 type LookupProgress = { kind: "idle" } | { kind: "looking" } | { kind: "problem"; problem: Problem };
 
-/** The registry's answer for a plate, as the seller sees it (AC-20), with the mileage
- * warning for a car the registry has no reading for (spec 022 MU-10). */
+/** The registry's answer for a plate, as the seller sees it (AC-20). */
 function LookupResult({ result }: { result: PlateLookupOut }) {
   const t = useTranslations();
   if (result.outcome === "ok" && result.car && !isPersonalImport(result.car)) {
@@ -33,7 +31,6 @@ function LookupResult({ result }: { result: PlateLookupOut }) {
       <>
         <p role="status">{t("sell.found")}</p>
         <RegistryCarCard car={result.car} />
-        {registryHasNoMileage(result.car) && <MileageEvidenceWarning />}
         <ModelStatsPanel car={result.car} stats={result.model_stats} />
       </>
     );

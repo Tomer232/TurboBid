@@ -46,6 +46,7 @@ C-6 is unchanged and is the reason the colour is yellow: missing evidence is nev
 **web**
 
 - **MU-10** The warning at the plate step and on the draft's page (019 ME-10, ME-11) is reworded: the registry holds no mileage for this car; the listing can go live without proof; without a dashboard photo the History badge is yellow at best; a garage invoice or an inspection report confirms the mileage. It is shown whenever the lookup has no `last_test_km`, not only for `needs_odometer_photo`. It never stops the form.
+  Withdrawn (Tomer, 16 Dec 2026): the warning was removed from the plate step, the sell chat, the seller intake and the draft's page.
 - **MU-11** The `check_failed` sentence for `mileage_evidence_missing` (019 ME-12) stays, for listings that failed before this spec. Submitting such a listing again follows the new rule.
 - **MU-12** Spec 021's draft checklist already lists the odometer photo as recommended; its wording matches MU-10.
 
