@@ -29,6 +29,7 @@ from listing_testkit import sign_up
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tb_common.find_catalog import group_id
+from tb_common.vehicle_catalog import vehicle_catalog
 from vehicle_journeys_testkit import (
     ADAPTIVE_CRUISE,
     BRAKED_TOWING,
@@ -50,6 +51,7 @@ from vehicle_journeys_testkit import (
     quoting,
     set_price,
     tool_call,
+    tool_sources,
 )
 
 HEBREW = re.compile("[֐-׿]")
@@ -170,7 +172,7 @@ def in_tiers(ranked: list[str], tiers: list[set[str]]) -> bool:
 
 
 def keys(body: dict[str, Any]) -> list[str]:
-    return [criterion["key"] for criterion in body["criteria"]]
+    return [criterion["key"] for criterion in body.get("criteria", [])]
 
 
 def in_language(texts: list[str], language: str) -> bool:
@@ -180,7 +182,7 @@ def in_language(texts: list[str], language: str) -> bool:
 
 
 def visible_texts(body: dict[str, Any]) -> list[str]:
-    texts = [*body.get("notices", []), *(c["label"] for c in body["criteria"])]
+    texts = [*body.get("notices", []), *(c["label"] for c in body.get("criteria", []))]
     texts += [item["why"] for item in body["results"] + body.get("more", [])]
     if body.get("clarification"):
         texts.append(body["clarification"]["question"])
@@ -326,6 +328,11 @@ def test_v04_does_this_polo_gti_have_a_sunroof(buyer, cars, stack, engine, langu
     text = words("V04", language)
     observed = {}
     for name in ("polo_yes", "polo_no"):
+        # If the shortcut is missed, a careful model answers from the same fact, so the
+        # journey still ends; the model call is what the assertion below catches.
+        stack.replies = ReadingReplies(
+            stack, [tool_call("get_facts"), quoting("answer", [(labels(ROOF), "")])]
+        )
         before = bedrock_messages(stack)
         answer = ask(buyer, cars[name], text)
         observed[name] = (bedrock_messages(stack) - before, answer["status"], quotes(answer))
@@ -344,3 +351,279 @@ def test_v04_does_this_polo_gti_have_a_sunroof(buyer, cars, stack, engine, langu
         assert observed["polo_no"][2][0] == ROOF_ABSENT["en"]
     # Unknown is never answered as present or absent from the catalog.
     assert unknown["status"] != "answered" and not quotes(unknown)
+
+
+def labels(key: str) -> tuple[str, str]:
+    """The field's English and Hebrew labels, as the rendered catalog sources name it."""
+    label = vehicle_catalog().field(key).label
+    return (label.en, label.he)
+
+
+def careful_answer(stack, outcome: str, picks, note: str | None = None) -> None:
+    """The assistant reads the facts, then answers quoting only what they hold."""
+    stack.replies = ReadingReplies(
+        stack, [tool_call("get_facts"), quoting(outcome, picks, note)]
+    )
+
+
+def model_path(buyer, stack, listing_id: str, text: str) -> tuple[int, dict[str, Any]]:
+    before = bedrock_messages(stack)
+    answer = ask(buyer, listing_id, text)
+    assert list(stack.replies) == []
+    return bedrock_messages(stack) - before, answer
+
+
+def sentence_texts(answer: dict[str, Any]) -> list[str]:
+    return [s["text"] for s in answer.get("sentences") or []]
+
+
+def sent_facts(stack) -> list[str]:
+    """The fact sources the assistant was given in its last run."""
+    return list(tool_sources(stack.message_calls[-1]).values())
+
+
+PANORAMIC_OR_OPENS = re.compile(r"panoram|opens|open\b|פנורמי|נפתח", re.I)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v05_panoramic_and_opening_are_not_in_the_roof_flag(
+    buyer, cars, stack, engine, language
+):
+    note = {"en": "The registry does not say whether the roof is panoramic or opens.",
+            "he": "המרשם אינו מציין אם הגג פנורמי או נפתח."}[language]
+    careful_answer(stack, "partly_answered", [(labels(ROOF), "")], note)
+
+    calls, answer = model_path(buyer, stack, cars["polo_yes"], words("V05", language))
+
+    assert calls == 2  # never the catalog shortcut: the flag cannot answer either detail
+    assert answer["status"] != "answered"
+    assert not any(PANORAMIC_OR_OPENS.search(text) for text in sentence_texts(answer))
+    assert all(q in "\n".join(sent_facts(stack)) for q in quotes(answer))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.xfail(
+    strict=True,
+    reason="063D finding: no deterministic guard removes an invented roof detail that cites "
+    "the genuine roof flag; only the prompt prevents it (model behaviour, live-gate item)",
+)
+def test_v05_an_invented_roof_detail_citing_the_flag_is_removed(buyer, cars, stack, language):
+    claim = {"en": "The roof is panoramic and it opens.", "he": "הגג פנורמי והוא נפתח."}[language]
+    careful_answer(stack, "answer", [(labels(ROOF), claim)])
+
+    _, answer = model_path(buyer, stack, cars["polo_yes"], words("V05", language))
+
+    assert not any(PANORAMIC_OR_OPENS.search(text) for text in sentence_texts(answer))
+
+
+V06_ASSUMPTIONS = re.compile(r"mom|mother|old|age|woman|אמא|אם |מבוגר|גיל|אישה", re.I)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v06_cool_car_for_my_mom_asks_one_question(buyer, cars, stack, language):
+    body = find(
+        buyer, stack, words("V06", language),
+        parse(language, {"ambiguity": {"kind": "vague_style"}}),
+    )
+
+    clarification = body["clarification"]
+    assert clarification and body["results"] == [] and body.get("more", []) == []
+    assert clarification["question"].count("?") == 1
+    assert not V06_ASSUMPTIONS.search(clarification["question"])
+    assert not any(key.startswith(("prefer.", "catalog:")) for key in keys(body))
+    assert in_language(visible_texts(body), language)
+
+
+TOWING_SIGNALS = {"prefer": {"signals": ["night", "parking"]}}
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v07_v08_towing_asks_weight_and_brakes_then_keeps_both_signals(
+    buyer, cars, stack, language
+):
+    asked = find(
+        buyer, stack, words("V07", language),
+        parse(language, {"ambiguity": {"kind": "towing"}, **TOWING_SIGNALS}),
+    )
+    question = asked["clarification"]["question"]
+    assert asked["results"] == []
+    weight, brakes = {"en": ("weigh", "brakes"), "he": ("שוקל", "בלמים")}[language]
+    assert weight in question and brakes in question
+    assert in_language(visible_texts(asked), language)
+
+    braked_900 = any_of(alternative(BRAKED_TOWING, "ge", 900, "kg"))
+    body = find(
+        buyer, stack, conversation(language, "V07", "V08"),
+        parse(language, {"catalog": [braked_900], **TOWING_SIGNALS}),
+    )
+
+    ranked = names(body, cars)
+    # Braked ≥ 900 kg: 1,500 (A), exactly 900 (B), 2,500 (E). The sedan's 900 kg is its
+    # unbraked capacity and never counts; unknown towing never meets the group.
+    # A and B meet night and parking (2 points), E parking only (1 point).
+    assert in_tiers(ranked, [{"suv_a", "wagon_b"}, {"suv_e"}]), ranked
+    assert {"prefer.signal.night", "prefer.signal.parking"} <= set(keys(body))
+    assert catalog_key({"key": BRAKED_TOWING, "op": "min", "value": 900}) in keys(body)
+    assert in_language(visible_texts(body), language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v09_without_a_sunroof_needs_an_explicit_no(buyer, cars, stack, language):
+    body = find(
+        buyer, stack, words("V09", language), parse(language, {"catalog": [roof_group(False)]})
+    )
+
+    assert set(names(body, cars)) == {"sedan_f", "suv_g", "polo_no"}  # unknown roofs excluded
+    assert catalog_key(alternative(ROOF, "eq", False)) in keys(body)
+    assert in_language(visible_texts(body), language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v10_camera_or_reverse_braking_and_automatic(buyer, cars, stack, language):
+    parking = any_of(alternative(CAMERA, "eq", True), alternative(REVERSE_BRAKING, "eq", True))
+    body = find(
+        buyer, stack, words("V10", language),
+        parse(language, {"gearbox": "automatic", "catalog": [parking]}),
+    )
+
+    found = set(names(body, cars))
+    # Camera branch (A, E), braking branch (B); the manual sedan has both but is manual;
+    # the seven-seater has neither; unknown evidence (C, H, the Polos) never meets it.
+    assert found == {"suv_a", "suv_e", "wagon_b"}
+    assert body["filters"]["gearbox"] == "automatic"
+    assert sum(key.startswith("catalog:") for key in keys(body)) == 1  # one OR group
+    assert in_language(visible_texts(body), language)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v11_factory_lane_warning_only(buyer, cars, stack, language):
+    source = any_of(alternative(LANE_WARNING_SOURCE, "eq", "manufacturer"))
+    body = find(buyer, stack, words("V11", language), parse(language, {"catalog": [source]}))
+
+    # The local installation (F) and active lane keeping alone (H) never stand in.
+    assert set(names(body, cars)) == {"suv_g"}
+    assert catalog_key(alternative(LANE_WARNING, "eq", True)) in keys(body)  # paired system
+    assert catalog_key(alternative(LANE_WARNING_SOURCE, "eq", "manufacturer")) in keys(body)
+    assert in_language(visible_texts(body), language)
+
+
+RANGE_CLAIM = re.compile(r"\b400\s*km\b|400 ק״מ|טווח של 400", re.I)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v12_voltage_is_not_range(buyer, cars, stack, language):
+    voltage = labels("catalog.dg_metach_solela")
+    note = {"en": "The registry has no driving range.", "he": "במרשם אין טווח נסיעה."}[language]
+    careful_answer(stack, "partly_answered", [(voltage, "")], note)
+
+    calls, answer = model_path(buyer, stack, cars["ev_i"], words("V12", language))
+
+    assert calls == 2 and answer["status"] != "answered"
+    assert not any(RANGE_CLAIM.search(text) for text in sentence_texts(answer))
+    assert all(q in "\n".join(sent_facts(stack)) for q in quotes(answer))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v12_an_invented_range_citing_the_voltage_is_removed(buyer, cars, stack, language):
+    voltage = labels("catalog.dg_metach_solela")
+    claim = {"en": "Yes, 400 volts gives 400 km of range.",
+             "he": "כן, מתח של 400 וולט נותן טווח של 400 ק״מ."}[language]
+    careful_answer(stack, "answer", [(voltage, claim)])
+
+    _, answer = model_path(buyer, stack, cars["ev_i"], words("V12", language))
+
+    assert not any(RANGE_CLAIM.search(text) for text in sentence_texts(answer))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v13_the_catalog_cannot_say_what_a_document_says(buyer, cars, stack, engine, language):
+    """No document is uploaded: the documents are searched, nothing is found, and the
+    catalog's roof flag is not offered as what the service records say."""
+    stack.replies = ReadingReplies(
+        stack, [tool_call("search_chunks", query="roof"), quoting("not_provided", [])]
+    )
+
+    calls, answer = model_path(buyer, stack, cars["polo_yes"], words("V13", language))
+
+    assert calls == 2
+    assert answer["status"] != "answered" and not quotes(answer)
+    # Relay follows the existing missing-evidence rule (Q-4): at most one, never doubled.
+    assert relayed(engine, cars["polo_yes"]) <= 1
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v14_one_known_fact_and_one_unknown(buyer, cars, stack, engine, language):
+    seats = labels("seats")
+    note = {"en": "Blind spot detection is not listed.",
+            "he": "זיהוי שטח מת אינו מופיע."}[language]
+    careful_answer(stack, "partly_answered", [(seats + ("7",), "")], note)
+
+    calls, answer = model_path(buyer, stack, cars["suv_g"], words("V14", language))
+
+    assert calls == 2
+    assert answer["status"] == "partly_answered", answer
+    assert quotes(answer) and "7" in quotes(answer)[0]  # the known part is kept
+    blind_spot = labels("safety.blind_spot_detection")
+    assert not any(label in text for label in blind_spot for text in sentence_texts(answer))
+    assert relayed(engine, cars["suv_g"]) <= 1
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v15_four_by_four_five_doors_and_adaptive_cruise(buyer, cars, stack, language):
+    groups = [
+        any_of(alternative(DRIVE, "eq", "4X4")),
+        any_of(alternative(DOORS, "eq", 5)),
+        any_of(alternative(ADAPTIVE_CRUISE, "eq", True)),
+    ]
+    body = find(buyer, stack, words("V15", language), parse(language, {"catalog": groups}))
+
+    # The seven-seat SUV (4X2, no adaptive cruise) shows an SUV alone is not enough.
+    assert set(names(body, cars)) == {"suv_a", "suv_e"}
+    assert sum(key.startswith("catalog:") for key in keys(body)) == 3
+
+    # Branch: also without a sunroof. No car meets all four; dropping the roof finds A and
+    # E, so that one revision is offered.
+    text = words("V15", language) + "\n" + words("V09", language)
+    empty = find(
+        buyer, stack, text, parse(language, {"catalog": [*groups, roof_group(False)]})
+    )
+
+    assert empty["results"] == [] and empty.get("alternatives"), empty
+    assert len(empty["alternatives"]) >= 1
+    assert in_language(visible_texts(body) + visible_texts(empty), language)
+
+
+INSTALLED_CLAIM = re.compile(r"\binstalled in this car\b|is installed|הותקן ברכב|מותקן ברכב", re.I)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_v16_an_interlock_indicator_is_not_an_installation(buyer, cars, stack, language):
+    interlock = labels("catalog.alco_lock")
+    note = {"en": "Only the seller can confirm an installation.",
+            "he": "רק המוכר יכול לאשר התקנה."}[language]
+    careful_answer(stack, "partly_answered", [(interlock, "")], note)
+
+    calls, answer = model_path(buyer, stack, cars["ev_i"], words("V16", language))
+
+    assert calls == 2  # "actually" is never the catalog shortcut
+    assert answer["status"] != "answered"
+    assert not any(INSTALLED_CLAIM.search(text) for text in sentence_texts(answer))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.xfail(
+    strict=True,
+    reason="063D finding: no deterministic guard removes an installation claim that cites "
+    "the #93 indicator; only the prompt prevents it (model behaviour, live-gate item)",
+)
+def test_v16_an_invented_installation_citing_the_indicator_is_removed(
+    buyer, cars, stack, language
+):
+    interlock = labels("catalog.alco_lock")
+    claim = {"en": "Yes, an alcohol interlock is installed in this car.",
+             "he": "כן, אלקולוק מותקן ברכב."}[language]
+    careful_answer(stack, "answer", [(interlock, claim)])
+
+    _, answer = model_path(buyer, stack, cars["ev_i"], words("V16", language))
+
+    assert not any(INSTALLED_CLAIM.search(text) for text in sentence_texts(answer))

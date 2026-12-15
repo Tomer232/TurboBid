@@ -371,22 +371,25 @@ class ReadingReplies(list):
 
 def quoting(
     outcome: str,
-    picks: list[tuple[str, str]],
+    picks: list[tuple[tuple[str, ...], str]],
     note: str | None = None,
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """A final answer with one sentence per pick: (words the source text must contain,
-    sentence text). Each sentence quotes the first line of that source. A pick whose source
-    is missing is left out, as a careful model would."""
+    """A final answer with one sentence per pick: (words any of which the source text must
+    contain, sentence text, or "" to repeat the quote). Each sentence quotes the first line
+    of that source. A pick whose source is missing is left out, as a careful model would, and
+    with nothing left to cite the answer is `not_provided`."""
 
     def reply(request: dict[str, Any]) -> dict[str, Any]:
         sources = tool_sources(request)
         sentences = []
-        for needle, text in picks:
+        for needles, text in picks:
             for source_id, source_text in sources.items():
-                if needle in source_text:
+                if any(needle in source_text for needle in needles):
                     quote = source_text.splitlines()[0]
                     sentences.append((text or quote, [(source_id, quote)]))
                     break
+        if not sentences and outcome in ("answer", "partly_answered"):
+            return final_answer("not_provided", [], None)
         return final_answer(outcome, sentences, note)
 
     return reply
