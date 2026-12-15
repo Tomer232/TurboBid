@@ -3,19 +3,23 @@
 import { Menu } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type MouseEvent } from "react";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { useDisclosure } from "@/components/disclosure/useDisclosure";
 import { Button } from "@/components/ui/button";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { opensElsewhere, useHomeReset } from "./HomeLink";
 import { useSelling } from "./useSelling";
 
-type Section = "auctions" | "sell" | "closed";
+type Section = "sell" | "buy";
+
+/** 065A: `?sell` opens the home page's sell view, so the link also works as a deep link. */
+export const SELL_QUERY = "sell";
 
 const LINKS = [
-  { section: "auctions", href: "/" },
-  { section: "sell", href: "/sell" },
-  { section: "closed", href: { pathname: "/", query: { status: "closed" } } },
+  { section: "sell", href: { pathname: "/", query: { [SELL_QUERY]: "1" } } },
+  { section: "buy", href: "/" },
 ] as const;
 
 // The current link stands on a 2px ink rule; the others show a hairline one on hover.
@@ -25,19 +29,26 @@ const CURRENT_LINK = "aria-[current=page]:border-ink aria-[current=page]:text-in
 const OPEN_PANEL =
   "max-md:absolute max-md:inset-x-0 max-md:top-full max-md:z-2 max-md:flex-col max-md:items-stretch max-md:gap-0 max-md:border-b max-md:border-ink max-md:bg-surface-0 max-md:px-4 max-md:py-2";
 
-// G-7: while the home page's sell chat is open, neither auction link is current.
+// G-7, 065A: the home page's sell chat and the listing form are Sell; live auctions are Buy.
 function sectionOf(pathname: string, status: string | null, selling: boolean): Section | null {
-  if (pathname === "/") {
-    if (selling) return null;
-    return status === "closed" ? "closed" : "auctions";
-  }
-  if (pathname === "/sell") return "sell";
+  if (pathname === "/sell" || (pathname === "/" && selling)) return "sell";
+  if (pathname === "/" && status !== "closed") return "buy";
   return null;
+}
+
+/** 065A: Sell opens the sell view at once on the home page; elsewhere `?sell` opens it there. */
+function useSellClick(): (event: MouseEvent<HTMLAnchorElement>) => void {
+  const { workspace } = useConversation();
+  return (event) => {
+    if (event.defaultPrevented || opensElsewhere(event)) return;
+    workspace.emit({ kind: "sell", words: null });
+  };
 }
 
 function NavLinks({ current }: { current: Section | null }) {
   const t = useTranslations("header");
   const { open, close, toggle, containerRef, buttonRef } = useDisclosure();
+  const onClick = { sell: useSellClick(), buy: useHomeReset() };
 
   return (
     <div ref={containerRef}>
@@ -68,7 +79,10 @@ function NavLinks({ current }: { current: Section | null }) {
               CURRENT_LINK,
               open && "max-md:py-2.5",
             )}
-            onClick={close}
+            onClick={(event) => {
+              onClick[section](event);
+              close();
+            }}
           >
             {t(section)}
           </Link>
@@ -84,8 +98,8 @@ function NavLinksWithQuery() {
   return <NavLinks current={sectionOf(pathname, useSearchParams().get("status"), selling)} />;
 }
 
-/** SH-1, SH-2: the three site links, the current one marked; under 768px they sit behind a
- * menu button. */
+/** SH-1, SH-2, 065A: Sell and Buy, the current one marked; under 768px they sit behind a menu
+ * button. Closed auctions are a link on the home page's list. */
 export function MainNav() {
   return (
     <Suspense fallback={<NavLinks current={null} />}>

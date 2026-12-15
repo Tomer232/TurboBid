@@ -230,7 +230,7 @@ test.describe("061D U3.3: one composer whatever the mode", () => {
       await input.fill("family car");
       await input.press("Enter");
       await page.waitForLoadState("networkidle");
-      await page.locator("#chat-bar [data-agent-toggle]").click();
+      // 065A: the first search opens the conversation.
       await expect(page.getByTestId("conversation")).toBeVisible();
       await input.fill("unsent draft");
       await input.focus();

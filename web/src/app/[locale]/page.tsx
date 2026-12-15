@@ -51,6 +51,16 @@ async function loadPage(query: URLSearchParams): Promise<ListingPage | Problem> 
   }
 }
 
+/** 065A: closed auctions left the primary navigation for this secondary link on live home. */
+function ClosedAuctionsLink() {
+  const header = useTranslations("header");
+  return (
+    <Link href={{ pathname: "/", query: { status: "closed" } }} className="touch-target relative px-2 font-semibold whitespace-nowrap">
+      {header("closed")}
+    </Link>
+  );
+}
+
 interface AllAuctionsProps {
   query: URLSearchParams;
   firstPage: ListingPage | Problem;
@@ -71,7 +81,8 @@ function AllAuctions({ query, firstPage, heading }: AllAuctionsProps) {
         <Heading id="list-heading" className={heading === "h1" ? "type-h1" : "type-h2"}>
           {closed ? t("closed_title") : t("list_title")}
         </Heading>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!closed && <ClosedAuctionsLink />}
           <FilterPanel query={query.toString()} />
           {!closed && <SortMenu query={query.toString()} />}
         </div>
@@ -109,6 +120,7 @@ async function LiveAuctions({ query }: { query: URLSearchParams }) {
           <EmptyNotice>
             {t("empty")} <Link href="/sell">{t("empty_action")}</Link>
           </EmptyNotice>
+          <ClosedAuctionsLink />
         </div>
       </HomeSearch>
     );

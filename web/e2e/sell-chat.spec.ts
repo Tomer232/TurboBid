@@ -662,13 +662,12 @@ test("AC-27 (SW-15): at the limit, Submit in the chat says why", async ({ page, 
   await expect(page).toHaveURL("/en");
 });
 
-// 061H G-7: the sell chat opens at the auctions' own address; while it is open neither auction
-// link is current, and the right one comes back however the chat ends. The closed list has no
-// bar, so selling starts from Auctions only.
+// 061H G-7, 065A: the sell chat opens at the home page's own address; while it is open Sell is
+// current, and Buy comes back however the chat ends.
 
 const SITE_LINKS = {
-  en: { menu: "Menu", nav: "Main", auctions: "Auctions", closed: "Closed auctions", back: "Back to all auctions" },
-  he: { menu: "תפריט", nav: "ניווט ראשי", auctions: "מכירות", closed: "מכירות שהסתיימו", back: "חזרה לכל המכירות" },
+  en: { menu: "Menu", nav: "Main", sell: "Sell", buy: "Buy", back: "Back to all auctions" },
+  he: { menu: "תפריט", nav: "ניווט ראשי", sell: "מכירה", buy: "קנייה", back: "חזרה לכל המכירות" },
 } as const;
 
 /** The site links marked current; on a phone they sit behind the menu, which is closed again. */
@@ -677,7 +676,7 @@ async function currentSiteLinks(page: Page, locale: "en" | "he", phone: boolean)
   const menu = page.locator("header").getByRole("button", { name: names.menu });
   if (phone) await menu.click();
   const links = page.locator("header").getByRole("navigation", { name: names.nav }).getByRole("link");
-  await expect(links).toHaveCount(3);
+  await expect(links).toHaveCount(2);
   const current = await links.evaluateAll((items) =>
     items.filter((item) => item.getAttribute("aria-current") === "page").map((item) => item.textContent ?? ""),
   );
@@ -695,30 +694,41 @@ for (const locale of LOCALES) {
     { label: "desktop", width: 1440, height: 900 },
     { label: "phone", width: 390, height: 844 },
   ]) {
-    test(`061H G-7: ${locale} on ${label}, selling marks no auction link; Back, the logo and the links restore it`, async ({ page }) => {
+    test(`061H G-7, 065A A2: ${locale} on ${label}, selling marks Sell; Back, the logo and Buy restore Buy`, async ({ page }) => {
       const names = SITE_LINKS[locale];
       const phone = label === "phone";
       await page.setViewportSize({ width, height });
       await signIn(page, SELLER_ACCOUNT, locale);
       await openHome(page, locale);
-      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.buy]);
 
       await startSelling(page, locale);
-      expect(await currentSiteLinks(page, locale, phone)).toEqual([]);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.sell]);
       await page.getByRole("button", { name: names.back }).click();
-      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.buy]);
 
       await startSelling(page, locale);
       await page.locator("header").getByRole("link", { name: "TurboBid" }).click();
       await expect(page.getByRole("button", { name: names.back })).toHaveCount(0);
-      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.auctions]);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.buy]);
 
-      await startSelling(page, locale);
+      // Sell opens the sell view with nothing typed; Back leaves it; Buy ends it for good.
       if (phone) await page.locator("header").getByRole("button", { name: names.menu }).click();
-      await page.locator("header").getByRole("link", { name: names.closed }).click();
-      await expect(page).toHaveURL(/status=closed/);
+      await page.locator("header").getByRole("link", { name: names.sell }).click();
+      await expect(page.getByRole("button", { name: names.back })).toBeVisible();
+      await expect(page).toHaveURL(`/${locale}?sell=1`);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.sell]);
+      await page.goBack();
       await expect(page.getByRole("button", { name: names.back })).toHaveCount(0);
-      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.closed]);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.buy]);
+
+      await page.goto(`/${locale}?sell=1`);
+      await expect(page.getByRole("button", { name: names.back })).toBeVisible();
+      if (phone) await page.locator("header").getByRole("button", { name: names.menu }).click();
+      await page.locator("header").getByRole("link", { name: names.buy }).click();
+      await expect(page).toHaveURL(`/${locale}`);
+      await expect(page.getByRole("button", { name: names.back })).toHaveCount(0);
+      expect(await currentSiteLinks(page, locale, phone)).toEqual([names.buy]);
     });
   }
 }

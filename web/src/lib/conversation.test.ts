@@ -6,6 +6,7 @@ import {
   comparisonIntent,
   isRefinement,
   lastTwoCars,
+  opensConversation,
   refinedSearchText,
   subjectChangesAt,
   withViewedCar,
@@ -99,5 +100,14 @@ describe("spec 049 §5: subject dividers", () => {
   it("marks each change of subject in the history", () => {
     const turns = [search("1"), question("2", "a"), question("3", "a"), question("4", "b"), search("5")];
     expect(turns.map((_, index) => subjectChangesAt(turns, index))).toEqual([false, true, false, true, true]);
+  });
+});
+
+describe("065A: when the conversation opens by itself", () => {
+  it("opens on the first turn from home, and on a car page from the second", () => {
+    expect(opensConversation([], true)).toBe(false);
+    expect(opensConversation([search("1")], true)).toBe(true);
+    expect(opensConversation([question("1", "a")], false)).toBe(false);
+    expect(opensConversation([question("1", "a"), question("2", "a")], false)).toBe(true);
   });
 });

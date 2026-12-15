@@ -18,7 +18,7 @@ import { useSession } from "@/components/session/SessionProvider";
 import { usePathname } from "next/navigation";
 import {
   lastTwoCars,
-  TURNS_BEFORE_CONVERSATION,
+  opensConversation,
   withViewedCar,
   type ComparedCar,
   type ComparisonTurn,
@@ -28,6 +28,7 @@ import {
   type Turn,
 } from "@/lib/conversation";
 import { useQuestionSource, type QuestionSource } from "./useQuestionSource";
+import { WorkspaceEvents } from "./workspace-events";
 
 /** Which pane a phone or a narrow window shows while the conversation is open (§3). */
 export type Pane = "chat" | "page";
@@ -38,8 +39,8 @@ export const WIDE_SCREEN = "(min-width: 1200px)";
 export interface Conversation extends QuestionSource {
   searchState?: [Search | null, (search: Search | null) => void];
   turns: Turn[];
-  /** Opens automatically on the second buyer turn, or sooner from the agent mark, even with no
-   * turn yet (059C CC-4). */
+  /** Opens automatically on the first turn sent from home (ADR 017), elsewhere on the second, or
+   * from the agent mark even with no turn yet (059C CC-4). */
   open: boolean;
   setCollapsed: (collapsed: boolean) => void;
   subject: Subject | null;
@@ -55,9 +56,11 @@ export interface Conversation extends QuestionSource {
   removeTurn: (id: string) => void;
   /** §1: a deliberate new conversation. */
   reset: () => void;
-  /** 059A HR-3: the logo's reset of the active view only. The turns stay; the visible search,
-   * any search waiting to be restored and the open chat do not. */
+  /** 059A HR-3, 065A: the logo's and Buy's reset of the active view only. The turns stay; the
+   * visible search, any search waiting to be restored, the open chat and the sell view do not. */
   resetActiveView: () => void;
+  /** 065A: the Sell, Buy and submit signals for this tab's conversation. */
+  workspace: WorkspaceEvents;
   /** Changes on every active-view reset, so the home page can start again from nothing. */
   activeView: number;
   /** HR-3: called when a search or restore starts. The returned check is false once the active
@@ -104,6 +107,7 @@ const NO_CONVERSATION: Conversation = {
   removeTurn: doNothing,
   reset: doNothing,
   resetActiveView: doNothing,
+  workspace: new WorkspaceEvents(),
   activeView: 0,
   claimActiveView: () => () => true,
   viewedCars: [],
@@ -244,11 +248,12 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
   const [activeView, setActiveView] = useState(0);
   const activeViewRef = useRef(0);
   const [visit, setVisit] = useState({ route: pathname, key: {} });
+  const [workspace] = useState(() => new WorkspaceEvents());
   if (visit.route !== pathname) setVisit({ route: pathname, key: {} });
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
-  const collapsed = history.collapsed ?? history.turns.length < TURNS_BEFORE_CONVERSATION;
+  const collapsed = history.collapsed ?? !opensConversation(history.turns, subject?.kind === "search");
   // CC-4: an explicit open shows the conversation before its first turn.
   const open = !collapsed && subject !== null;
   const setPane = useCallback((next: Pane) => setPaneOfRoute({ route: pathname, pane: next }), [pathname]);
@@ -279,12 +284,12 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       // CC-4 with 059A HR-1: an explicit open shows the comparison in chat; a logo collapse does not hide it.
       const collapsedByBuyer = history.collapsed === true && !history.collapsedByLogo;
       const inChat = history.collapsed === false
-        || (history.turns.length + 1 >= TURNS_BEFORE_CONVERSATION && !collapsedByBuyer);
+        || (opensConversation([...history.turns, turn], subject?.kind === "search") && !collapsedByBuyer);
       addTurn(turn);
       if (inChat && !wide) setPane("chat");
       return { turn, inChat };
     },
-    [history, addTurn, wide, setPane],
+    [history, subject, addTurn, wide, setPane],
   );
   // CC-3: on a narrow screen, a car's conversation opened from Ask shows the chat first.
   const openListingChat = useCallback((listingId: string) => {
@@ -303,7 +308,8 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
     setHistory((current) => ({ ...current, collapsed: true, collapsedByLogo: true }));
     setPaneOfRoute({ route: pathname, pane: "page" });
     setActiveView(activeViewRef.current);
-  }, [pathname, cancelListingChat]);
+    workspace.emit({ kind: "buy", viewGeneration: activeViewRef.current });
+  }, [pathname, cancelListingChat, workspace]);
   const claimActiveView = useCallback(() => {
     const claimed = activeViewRef.current;
     return () => activeViewRef.current === claimed;
@@ -334,6 +340,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       removeTurn,
       reset,
       resetActiveView,
+      workspace,
       activeView,
       claimActiveView,
       viewedCars: history.viewedCars,
@@ -350,7 +357,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       showQuestionSource,
       endQuestionSource,
     }),
-    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, visit, questionSource, showQuestionSource, endQuestionSource],
+    [history, search, open, setCollapsed, subject, wide, pane, setPane, composerSlot, addTurn, updateTurn, removeTurn, reset, resetActiveView, workspace, activeView, claimActiveView, viewCar, restoreSearch, compare, registerSubject, requestListingChat, composerFocusRequest, visit, questionSource, showQuestionSource, endQuestionSource],
   );
 
   return <ConversationContext.Provider value={conversation}>{children}</ConversationContext.Provider>;

@@ -1,8 +1,8 @@
 import type { AuctionAnswer, FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
 import { isPersonalImport } from "./car";
 
-/** Spec 049 §1: the conversation replaces the single-turn layout from the second buyer turn. */
-export const TURNS_BEFORE_CONVERSATION = 2;
+/** Spec 049 §1: questions on a car page open the conversation from the second turn. */
+const TURNS_BEFORE_CONVERSATION = 2;
 
 /** What the chat bar on the current page talks about (§5). A search refines the results on
  * screen, if any; a car takes questions unless it is closed or the buyer's own (§6), and `own`
@@ -72,6 +72,13 @@ export interface ComparisonTurn {
 }
 
 export type Turn = SearchTurn | QuestionTurn | ComparisonTurn;
+
+/** ADR 017 (065A): on the home page the first buyer turn opens the conversation beside the
+ * results, so they stay in view while its answer loads. A car page keeps spec 049's second-turn
+ * threshold until 065I moves its first answer into the conversation. */
+export function opensConversation(turns: Turn[], onHome: boolean): boolean {
+  return turns.length >= (onHome ? 1 : TURNS_BEFORE_CONVERSATION);
+}
 
 /** §7: a short message after a search narrows or widens it; a longer one starts a new search. */
 const MOST_REFINEMENT_WORDS = 6;
