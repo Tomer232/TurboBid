@@ -24,7 +24,7 @@ from sqlalchemy import (
     or_,
     select,
 )
-from tb_common.find_catalog import SIGNALS, condition_id, signal_conditions
+from tb_common.find_catalog import COMPUTED_SIGNALS, SIGNALS, condition_id, signal_conditions
 
 from listing.badge_rules import GREEN, RED
 from listing.catalog_evidence import CatalogSnapshot, catalog_predicate
@@ -50,7 +50,7 @@ _COMMERCIAL_NAME = Listing.car["commercial_name"].astext
 _TRIM = Listing.car["trim"].astext
 _HORSEPOWER = Listing.car[("specs", "horsepower")].astext
 # L-10.b: the current price, or the starting price while there are no bids.
-_price = func.coalesce(Listing.current_price, Listing.starting_price)
+current_price = func.coalesce(Listing.current_price, Listing.starting_price)
 HYBRID_FUEL_BY_BASE = {Fuel.petrol: Fuel.hybrid_petrol, Fuel.diesel: Fuel.hybrid_diesel}
 
 
@@ -187,7 +187,7 @@ def filter_conditions(filters: FindFilters, published: bool = False) -> list[Col
     """F-1: one condition per filter that is set; a list means "any of"."""
     conditions: list[ColumnElement[bool]] = []
     if filters.max_price is not None:
-        conditions.append(_price <= filters.max_price)
+        conditions.append(current_price <= filters.max_price)
     if filters.min_year is not None:
         conditions.append(Listing.car_year >= filters.min_year)
     if filters.body_type:
@@ -259,7 +259,7 @@ def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bo
         if constraints.exclude_exterior_color:
             conditions.append(paint.not_in(constraints.exclude_exterior_color))
     if constraints.min_price is not None:
-        conditions.append(_price >= constraints.min_price)
+        conditions.append(current_price >= constraints.min_price)
     if constraints.min_mileage_km is not None:
         conditions.append(Listing.mileage >= constraints.min_mileage_km)
     if constraints.max_mileage_km is not None:
@@ -321,10 +321,12 @@ def scored_groups(preferences: FindPreferences) -> list[Alternatives]:
     groups first, then signals in the dictionary's order. An alternative an earlier group
     already lists is left out of later ones, so one piece of evidence earns one point: a
     reverse camera meets "prefer a camera" and not also parking, which reverse braking
-    alone can still earn. The performance signal is scored in Python by the sports rules."""
+    alone can still earn. The computed signals are scored in Python (`find`)."""
     groups = [g.model_dump()["any_of"] for g in preferences.catalog or []]
     requested = set(preferences.signals or [])
-    groups += [signal_conditions(s) for s in SIGNALS if s in requested and s != "performance"]
+    groups += [
+        signal_conditions(s) for s in SIGNALS if s in requested and s not in COMPUTED_SIGNALS
+    ]
     counted: set[str] = set()
     scored = []
     for alternatives in groups:
@@ -366,6 +368,13 @@ def preference_conditions(
     if preferences.green:
         conditions.append(and_(*(badge_matches(b, GREEN, published) for b in preferences.green)))
     return conditions
+
+
+def preference_count(preferences: FindPreferences) -> int:
+    """The points a car meeting every preference earns: each condition and scored group,
+    and each computed signal (065F: tells a partial match from a full one)."""
+    computed = set(preferences.signals or []) & COMPUTED_SIGNALS
+    return len(preference_conditions(preferences)) + len(scored_groups(preferences)) + len(computed)
 
 
 def preference_score(

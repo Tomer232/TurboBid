@@ -8,8 +8,8 @@ reply and listing-service checks them again before any SQL is written, with this
 
 Keys the typed filters already own (year, price, body type, seats, horsepower, gearbox,
 fuel, drive technology, make, model and trim) stay out of the allowlist, so a condition has
-one representation only. Soft signals name the reviewed evidence of 063C's table; they rank
-cars and never decide eligibility.
+one representation only. Soft signals name the reviewed evidence of 063C's table and 065F's
+small car and lower price; they rank cars and never decide eligibility.
 """
 
 from __future__ import annotations
@@ -27,7 +27,16 @@ from tb_common.vehicle_catalog import (
 
 MAX_GROUPS = 16
 MAX_ALTERNATIVES = 8
-Signal = Literal["family_access", "larger_body", "performance", "parking", "night", "highway"]
+Signal = Literal[
+    "family_access",
+    "larger_body",
+    "performance",
+    "parking",
+    "night",
+    "highway",
+    "compact",
+    "affordability",
+]
 SIGNALS: tuple[str, ...] = (
     "family_access",
     "larger_body",
@@ -35,7 +44,12 @@ SIGNALS: tuple[str, ...] = (
     "parking",
     "night",
     "highway",
+    "compact",
+    "affordability",
 )
+# Signals scored outside SQL: performance by the reviewed sports rules, affordability by
+# the current prices of the cars that meet every requirement (065F).
+COMPUTED_SIGNALS = frozenset({"performance", "affordability"})
 # Represented by a typed filter or constraint, or not searchable yet (engine size, 048 B020).
 TYPED_KEYS = frozenset(
     {
@@ -124,7 +138,8 @@ def group_id(alternatives: Iterable[Mapping[str, Any]]) -> str:
 
 def signal_conditions(signal: str) -> list[dict[str, Any]]:
     """The dictionary conditions a signal scores, any one of which earns its point. The
-    performance signal has none: it uses the reviewed sports model rules."""
+    computed signals have none: performance uses the reviewed sports model rules and
+    affordability the matching cars' current prices."""
     for entry in vehicle_catalog().signals:
         if entry.id == signal:
             return [condition.model_dump() for condition in entry.any_of]

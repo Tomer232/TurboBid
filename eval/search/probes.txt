@@ -63,6 +63,7 @@ B068 body=suv year=2021 price=85000 ; year=2020
 B069 make=toyota model=corolla gearbox=automatic owners=1 / make=toyota model=corolla gearbox=automatic owners=2 ; gearbox=manual / owners=3
 B070 make=volkswagen model=golf trim=base fuel=diesel / make=volkswagen model=golf trim=base fuel=petrol ; trim=gti / trim=unknown
 B072 seats=5 price=79999 / seats=7 price=79999 ; seats=4 / price=80000
+B073 gearbox=automatic body=hatchback / gearbox=automatic body=suv ; gearbox=manual body=hatchback
 B081 body=suv price=100000 ; price=100001
 B082 body=suv price=120000 km=100000 ; km=100001
 B083 sports=yes km=482 ; km=483 / sports=no

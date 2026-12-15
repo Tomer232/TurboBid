@@ -26,6 +26,7 @@ from tb_common.colour_review import ColourCheckOut
 from tb_common.find_catalog import (
     MAX_ALTERNATIVES,
     MAX_GROUPS,
+    SIGNALS,
     Signal,
     check_condition,
     group_id,
@@ -1951,8 +1952,8 @@ class FindPreferences(_RegistryConditions):
     catalog: CatalogGroups | None = Field(
         default=None, description="Spec 063C: catalog groups, one point each when met"
     )
-    signals: Annotated[list[Signal], Field(min_length=1, max_length=6)] | None = Field(
-        default=None, description="Spec 063C: reviewed soft signals, one point each"
+    signals: Annotated[list[Signal], Field(min_length=1, max_length=len(SIGNALS))] | None = Field(
+        default=None, description="Specs 063C, 065F: reviewed soft signals, one point each"
     )
 
     @field_validator("catalog")

@@ -17,6 +17,8 @@ APPLIED_NOTICES = {
     "notice:parking",
     "notice:night",
     "notice:highway",
+    "notice:compact",
+    "notice:affordability",
 }
 DISCLOSURES = ("applied_preference", "family_interpretation", "unsupported_preference")
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -55,6 +55,8 @@ from listing.listing_filters import (
     badge_matches,
     catalog_conditions,
     constraint_conditions,
+    current_price,
+    preference_count,
     preference_score,
     seat_count,
 )
@@ -105,6 +107,8 @@ SELL_INTENT = "sell"
 # 048 B072 (Tomer, 12 Dec 2026): a family car seats at least five, with no body type implied.
 FAMILY_CAR_SEATS = 5
 REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
+# 065F, ADR 017: a city car is read as the small car preference, never asked about.
+CITY_TOPIC = "city"
 # 056I: a watch keeps only its normalized criteria, in the visitor's tab. Its request row
 # still counts toward the limits, so it holds this fixed marker in place of the words.
 WATCH_REQUEST_TEXT = "[watch]"
@@ -163,15 +167,18 @@ def open_find_request(
 class Candidate:
     """One eligible listing before ranking. `preference` counts every preference and
     signal it meets; `power` is its known horsepower when performance was asked for, else
-    0, and orders cars with equal preferences (063C)."""
+    0, and orders cars with equal preferences (063C). `lower_priced` says it earned the
+    affordability point (065F)."""
 
     id: uuid.UUID
     ends_at: datetime | None
     car: dict[str, Any]
     preference: int
+    price: int = 0
     power: int = 0
     red: bool = False
     revision: int | None = None
+    lower_priced: bool = False
 
 
 def catalog_snapshot_for(db: Session, search: Search, stale_days: int) -> CatalogSnapshot | None:
@@ -187,10 +194,10 @@ def candidates_in_trust_order(
     """Live listings meeting every hard condition, catalog groups included: the most
     preferences met first, then, with performance asked for, the higher known horsepower,
     then best trust rank. An auction whose time has run out is left out even before the
-    close job marks it closed. The sports rules run in Python, so with a sports condition or
-    the performance signal every eligible row is read and checked before the cap, which
-    never pads or reorders the candidates by anything else. The read transaction ends here,
-    so none is open during the card call."""
+    close job marks it closed. The sports rules and the computed signals run in Python, so
+    with a sports condition, performance or affordability every eligible row is read and
+    checked before the cap, which never pads or reorders the candidates by anything else.
+    The read transaction ends here, so none is open during the card call."""
     published = publication.mode(db) == "live"
     snapshot = catalog_snapshot_for(db, search, stale_days)
     preference = preference_score(search.preferences, published, snapshot).label("preference")
@@ -203,19 +210,29 @@ def candidates_in_trust_order(
         extra.append(catalog_value_subquery(HORSEPOWER, snapshot).label("power"))
     query = (
         listings_with_sellers(ListingStatus.live.value, search.filters, published)
-        .with_only_columns(Listing.id, Listing.ends_at, Listing.car, preference, *extra)
+        .with_only_columns(
+            Listing.id,
+            Listing.ends_at,
+            Listing.car,
+            preference,
+            current_price.label("price"),
+            *extra,
+        )
         .where(*constraint_conditions(search.constraints))
         .where(*catalog_conditions(search.constraints, snapshot))
         .where(or_(Listing.ends_at.is_(None), Listing.ends_at > now))
         .order_by(preference.desc(), *rank_order(published))
     )
-    if not has_sports_condition(search) and not wants_performance(search):
+    computed = wants_performance(search) or wants_affordability(search)
+    if not has_sports_condition(search) and not computed:
         rows = db.execute(query.limit(MAX_CANDIDATES)).all()
     else:
         rows = [row for row in db.execute(query).all() if meets_sports_condition(row.car, search)]
     db.commit()
     candidates = [candidate_of(row, search) for row in rows]
-    if wants_performance(search):
+    if wants_affordability(search):
+        candidates = with_affordability(candidates)
+    if computed:
         # Stable: equal preferences and power keep the trust order the query gave.
         candidates.sort(key=lambda candidate: (-candidate.preference, -candidate.power))
     return candidates[:MAX_CANDIDATES]
@@ -223,6 +240,26 @@ def candidates_in_trust_order(
 
 def wants_performance(search: Search) -> bool:
     return "performance" in search.signals
+
+
+def wants_affordability(search: Search) -> bool:
+    return "affordability" in search.signals
+
+
+def with_affordability(candidates: list[Candidate]) -> list[Candidate]:
+    """065F: a car priced at or below the lower median of every car meeting the hard
+    conditions earns the affordability point, unless it is the dearest of them, so one car
+    or equal prices earn nothing. No budget is assumed: only current prices are compared."""
+    prices = sorted(candidate.price for candidate in candidates)
+    if not prices:
+        return candidates
+    lower_median, highest = prices[(len(prices) - 1) // 2], prices[-1]
+    return [
+        replace(candidate, preference=candidate.preference + 1, lower_priced=True)
+        if candidate.price <= lower_median and candidate.price < highest
+        else candidate
+        for candidate in candidates
+    ]
 
 
 def candidate_of(row: Any, search: Search) -> Candidate:
@@ -238,6 +275,7 @@ def candidate_of(row: Any, search: Search) -> Candidate:
         ends_at=row.ends_at,
         car=row.car,
         preference=preference,
+        price=row.price,
         power=power,
         red=bool(getattr(row, "red", False)),
         revision=getattr(row, "revision", None),
@@ -314,9 +352,11 @@ def results(
     language: str,
     now: datetime,
     stale_days: int,
+    lower_priced: frozenset[uuid.UUID] = frozenset(),
 ) -> list[FindResultOut]:
     """The browse card of each listing, in the given order, with its "why" line. Every
-    hard condition is checked again against the listing as it is now."""
+    hard condition is checked again against the listing as it is now. `lower_priced` are
+    the cars that earned the affordability point (065F)."""
     snapshot = catalog_snapshot_for(db, search, stale_days)
     query = (
         listings_with_sellers(
@@ -355,6 +395,7 @@ def results(
                     badges=badges[listing.id],
                     mileage=listing.mileage,
                     catalog=evidence.get(listing.id, {}),
+                    lower_priced=listing.id in lower_priced,
                 ),
                 search.sports,
                 search.constraints,
@@ -431,6 +472,19 @@ def read_family_car(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]
     return wanted.model_copy(update={"unsupported": unsupported, "filters": filters}), True
 
 
+def read_city_car(wanted: FindFiltersResult) -> FindFiltersResult:
+    """065F, ADR 017: a city car, wished for or demanded, ranks small cars higher and is
+    never asked about, since no listing evidence defines one."""
+    if not any(request.topic == CITY_TOPIC for request in wanted.unsupported):
+        return wanted
+    unsupported = [request for request in wanted.unsupported if request.topic != CITY_TOPIC]
+    signals = list(wanted.preferences.signals or [])
+    preferences = wanted.preferences.model_copy(
+        update={"signals": signals if "compact" in signals else [*signals, "compact"]}
+    )
+    return wanted.model_copy(update={"unsupported": unsupported, "preferences": preferences})
+
+
 def prepared_search(
     text: str, wanted: FindFiltersResult, sports: SportsRequest | None
 ) -> tuple[FindFiltersResult, Search, bool]:
@@ -438,7 +492,7 @@ def prepared_search(
     were added."""
     if sports is not None and not names_body_type(text):
         wanted = without_guessed_body_type(wanted)
-    wanted, family_seats_added = read_family_car(wanted)
+    wanted, family_seats_added = read_family_car(read_city_car(wanted))
     return wanted, search_of(wanted, sports), family_seats_added
 
 
@@ -540,7 +594,7 @@ async def answer_find_request(
         else []
     )
     ordered_ids, ranking = await gate.run(rank_candidates, agent, wanted.query, candidates)
-    found, more, offered, ranking = await run_with_session(
+    finished = await run_with_session(
         request,
         finish_search,
         find_request,
@@ -558,11 +612,11 @@ async def answer_find_request(
         extra={
             "duration_ms": round((time.monotonic() - started) * 1000),
             "candidates": len(candidates),
-            "results": len(found),
-            "more": len(more),
-            "ranking": ranking.value,
+            "results": len(finished.found),
+            "more": len(finished.more),
+            "ranking": finished.ranking.value,
             "clarification": question is not None,
-            "alternatives": len(offered),
+            "alternatives": len(finished.alternatives),
             "sports_rules": RULES_VERSION,
             "catalog_revision": vehicle_catalog().revision,
             "catalog_groups": len(search.constraints.catalog or []),
@@ -574,19 +628,46 @@ async def answer_find_request(
         intent=wanted.intent,
         filters=wanted.filters,
         language=wanted.language,
-        ranking=ranking.value,
-        results=found,
-        more=more,
+        ranking=finished.ranking.value,
+        results=finished.found,
+        more=finished.more,
         criteria=[] if selling else additional_criteria(search, wanted.language),
         clarification=question,
-        alternatives=offered,
+        alternatives=finished.alternatives,
         notices=notices(
-            search, wanted.language, wanted.unsupported, bool(found), family_seats_added
+            search,
+            wanted.language,
+            wanted.unsupported,
+            bool(finished.found),
+            family_seats_added,
+            partial=finished.partial,
         )
         if searched
         else [],
         watch=eligible_watch(search, wanted) if searched else None,
     )
+
+
+def is_partial_match(
+    search: Search, candidates: list[Candidate], found: list[FindResultOut]
+) -> bool:
+    """065F: whether no car shown meets every preference, so the cards show trade-offs."""
+    wanted = preference_count(search.preferences)
+    met = {candidate.id: candidate.preference for candidate in candidates}
+    return bool(found) and wanted > 0 and max(met.get(r.listing.id, 0) for r in found) < wanted
+
+
+@dataclass(frozen=True)
+class FinishedSearch:
+    """What a search shows once ranked: the best results and the rest, the alternatives
+    to an empty search, the ranking used, and whether no car shown meets every
+    preference (065F), all read from the same candidates."""
+
+    found: list[FindResultOut]
+    more: list[FindResultOut]
+    alternatives: list[FindChoice]
+    ranking: FindRanking
+    partial: bool
 
 
 def finish_search(
@@ -600,22 +681,26 @@ def finish_search(
     ranking: FindRanking,
     clock: ClockFn,
     stale_days: int,
-) -> tuple[list[FindResultOut], list[FindResultOut], list[FindChoice], FindRanking]:
+) -> FinishedSearch:
     """After the card ranking, in one transaction: the results as they stand now, the
-    alternatives when a search matched nothing, and the stored request. Returns (found,
-    more, alternatives, ranking)."""
+    alternatives when a search matched nothing, and the stored request. When the listings
+    changed since ranking, the order, the affordability reasons and the partial notice all
+    come from the refreshed candidates."""
     if candidates and publication.mode(db) == "live":
         fresh = candidates_in_trust_order(db, search, clock(), stale_days)
         if fresh != candidates:
+            candidates = fresh
             ordered_ids, ranking = [row.id for row in fresh], FindRanking.trust_only
-    matches = results(db, ordered_ids, search, wanted.language, clock(), stale_days)
+    lower_priced = frozenset(row.id for row in candidates if row.lower_priced)
+    matches = results(db, ordered_ids, search, wanted.language, clock(), stale_days, lower_priced)
     found, more = matches[:MAX_RESULTS], matches[MAX_RESULTS:]
     offered = (
         alternatives(db, search, wanted, clock(), stale_days) if searched and not found else []
     )
     db.add(find_request)  # stored by an earlier step's session, now closed
     store_results(db, find_request, wanted, found, ranking)
-    return found, more, offered, ranking
+    partial = is_partial_match(search, candidates, found)
+    return FinishedSearch(found, more, offered, ranking, partial)
 
 
 def store_watch_request(
