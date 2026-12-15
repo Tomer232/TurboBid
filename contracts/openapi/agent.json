@@ -1878,6 +1878,17 @@
             "title": "Query",
             "type": "string"
           },
+          "sort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FindSort"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "065P: an explicit order the visitor asked for"
+          },
           "unsupported": {
             "description": "Spec 050.2: requests no listing evidence settles",
             "items": {
@@ -2105,6 +2116,21 @@
           "watch"
         ],
         "title": "FindPurpose",
+        "type": "string"
+      },
+      "FindSort": {
+        "description": "065P: an explicit order the visitor asked for; `relevance` is the default order.",
+        "enum": [
+          "relevance",
+          "price_asc",
+          "price_desc",
+          "year_desc",
+          "year_asc",
+          "mileage_asc",
+          "mileage_desc",
+          "documentation_desc"
+        ],
+        "title": "FindSort",
         "type": "string"
       },
       "Fuel": {

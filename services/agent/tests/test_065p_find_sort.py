@@ -59,7 +59,9 @@ def test_p3_an_unknown_order_is_dropped_never_asked_about(client, bedrock):
 
 def test_p3_a_reply_without_an_order_reads_as_before(client, bedrock):
     """Older replies stay readable: no `sort` key at all in the body."""
-    body = find(client, bedrock, "cheap for a student", reply("en", prefer={"signals": ["affordability"]}))
+    body = find(
+        client, bedrock, "cheap for a student", reply("en", prefer={"signals": ["affordability"]})
+    )
 
     assert "sort" not in body
     assert body["preferences"] == {"signals": ["affordability"]}
@@ -74,7 +76,9 @@ def test_p3_the_prompt_tells_an_order_from_affordability():
 def test_p3_a_remembered_parse_keeps_its_order(client, bedrock):
     """The cached interpretation carries the order; the same words make no second call."""
     assert PARSER_VERSION.startswith("065P.")
-    first = find(client, bedrock, "newest electric", reply("en", fuel=["electric"], sort="year_desc"))
+    first = find(
+        client, bedrock, "newest electric", reply("en", fuel=["electric"], sort="year_desc")
+    )
     again = client.post(URL, json={"text": "newest electric"})
 
     assert again.status_code == 200 and again.json() == first
