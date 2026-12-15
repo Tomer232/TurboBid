@@ -16,8 +16,15 @@ import httpx
 import pytest
 from catalog_evidence_testkit import car_card, complete_row, copy_listing, source_header
 from listing.agent_client import AgentClient
-from listing.catalog_facts import CATALOG_FACT_NAMESPACE, question_catalog_keys
+from listing.catalog_facts import (
+    CATALOG_FACT_NAMESPACE,
+    LISTED_TOPICS,
+    listed_catalog_keys,
+    listed_topic,
+    question_catalog_keys,
+)
 from listing.models import Fact, Listing, Outbox, Question
+from listing.schemas import ContextCatalog
 from listing_testkit import make_live, sign_up
 from registry_testkit import load
 from sqlalchemy import select
@@ -203,6 +210,26 @@ def test_b1_a_question_naming_no_field_gets_the_compact_known_list(
     assert policies <= {"B", "N", "T"}
     assert not any(fact["catalog"]["explicit"] for fact in catalog)
     assert {fact["name"] for fact in catalog} >= {"safety.lane_keeping", "safety.abs"}
+
+
+def test_b1_the_compact_list_is_grouped_by_topic_and_adds_nothing_to_each_fact(
+    client, engine, registry_files, template, buyer, agent
+):
+    load_catalog(engine, registry_files, roof_rows("1", "0"))
+    listing_id = listing_for(engine, template, PRIVATE_P, "P")
+
+    ask(buyer, listing_id, "What driver assistance does it have?")
+
+    catalog = [fact for fact in agent.requests[-1]["facts"] if "catalog" in fact]
+    topics = [listed_topic(fact["name"]) for fact in catalog]
+    assert topics == sorted(topics) and len(set(topics)) > 1
+    assert all(set(fact["catalog"]) == set(ContextCatalog.model_fields) for fact in catalog)
+
+
+def test_b1_every_topic_names_listed_fields_only_once():
+    listed = set(listed_catalog_keys())
+    named = [key for topic in LISTED_TOPICS for key in topic]
+    assert len(named) == len(set(named)) and set(named) <= listed
 
 
 def test_b1_a_report_field_is_sent_only_when_named(
