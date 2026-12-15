@@ -21,15 +21,14 @@ interface Box {
 }
 
 /** Where the bid action sits, whether a click at its centre and corners reaches it, and where the
- * chat bar and its fade begin. */
+ * chat bar's input begins. */
 async function bidActionFacts(page: Page, name: string) {
   return page.evaluate((actionName) => {
     const section = document.querySelector('section[aria-labelledby="auction-heading"]');
     const candidates = section ? [...section.querySelectorAll<HTMLElement>("a, button")] : [];
     const target = candidates.find((element) => element.textContent?.trim() === actionName);
     const dock = document.querySelector<HTMLElement>("[data-chat-dock]");
-    const haze = dock?.previousElementSibling as HTMLElement | null;
-    if (!target || !dock || !haze) return null;
+    if (!target || !dock) return null;
     const box = target.getBoundingClientRect();
     const points = [
       [0.5, 0.5],
@@ -47,19 +46,20 @@ async function bidActionFacts(page: Page, name: string) {
       bottom: box.bottom,
       reached,
       composerTop: composer.getBoundingClientRect().top,
-      hazeTop: haze.getBoundingClientRect().top,
     };
   }, name);
 }
 
+// fix/listing-hero-fit: the photo band now takes the first screen's spare height, so the action
+// may reach into the top of the chat bar's fade; it stays clear of the bar itself and clickable.
 const LAPTOPS = [
-  { width: 1440, height: 824, clearOfFade: true },
-  { width: 1366, height: 768, clearOfFade: false },
-  { width: 1280, height: 720, clearOfFade: false },
+  { width: 1440, height: 824 },
+  { width: 1366, height: 768 },
+  { width: 1280, height: 720 },
 ];
 
 for (const locale of LOCALES) {
-  for (const { width, height, clearOfFade } of LAPTOPS) {
+  for (const { width, height } of LAPTOPS) {
     test(`061I B-2: at ${width}x${height} in ${locale} the guest's sign-in-to-bid is clear of the chat bar on load`, async ({ page, request }) => {
       const messages = readMessages(locale);
       await resetApi(request);
@@ -67,16 +67,15 @@ for (const locale of LOCALES) {
       await page.goto(`/${locale}/listings/${LISTING_IDS.live}`);
       await page.waitForLoadState("networkidle");
       const facts = await bidActionFacts(page, messages.auction.sign_in_to_bid);
-      expect(facts, "the action, the chat bar and its fade are on the page").not.toBeNull();
+      expect(facts, "the action and the chat bar are on the page").not.toBeNull();
       expect(facts!.reached, "a click anywhere on the action reaches it").toBe(true);
       expect(facts!.bottom).toBeLessThanOrEqual(facts!.composerTop);
-      if (clearOfFade) expect(facts!.bottom).toBeLessThanOrEqual(facts!.hazeTop);
       // The badges and their full due-diligence notice still follow the price bar.
       await expect(page.locator("[data-badge-row]")).toContainText(messages.badges.not_checked);
     });
   }
 
-  test(`061I B-2: at 1440x824 in ${locale} a signed-in buyer's place-bid is clear of the chat bar and its fade`, async ({ page, request }) => {
+  test(`061I B-2: at 1440x824 in ${locale} a signed-in buyer's place-bid is clear of the chat bar`, async ({ page, request }) => {
     const messages = readMessages(locale);
     await resetApi(request);
     await page.setViewportSize({ width: 1440, height: 824 });
@@ -84,7 +83,7 @@ for (const locale of LOCALES) {
     const facts = await bidActionFacts(page, messages.auction.place_bid);
     expect(facts).not.toBeNull();
     expect(facts!.reached).toBe(true);
-    expect(facts!.bottom).toBeLessThanOrEqual(facts!.hazeTop);
+    expect(facts!.bottom).toBeLessThanOrEqual(facts!.composerTop);
   });
 
   test(`061I B-3: at 320px signed in, the ${locale} header keeps the whole logo and room around the language switch`, async ({ page, request }) => {
