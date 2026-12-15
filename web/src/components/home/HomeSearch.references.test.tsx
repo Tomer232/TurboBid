@@ -6,6 +6,7 @@ import { registerVisibleCar } from "@/components/card/visible-cars";
 import { useCarTurnFollower, useCarTurnHandler, type CarTurn, type EndReason } from "@/components/conversation/car-references";
 import { ConversationProvider, useConversation } from "@/components/conversation/ConversationProvider";
 import type { WorkspaceEvent } from "@/components/conversation/workspace-events";
+import type { ComparedCar } from "@/lib/conversation";
 import type { CarIntent } from "@/lib/references/route-turn";
 import { findAnswer } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
@@ -62,9 +63,23 @@ function Listener({ heard }: { heard: WorkspaceEvent[] }) {
   return null;
 }
 
-function renderHome(taken: CarTurn[] | null, heard: WorkspaceEvent[] = [], follower?: { took: string[]; ended: EndReason[] }) {
+/** Two cars the buyer opened earlier, as their pages record them. */
+function OpenedEarlier() {
+  const { viewCar, turns } = useConversation();
+  useEffect(() => {
+    for (const [listingId, title] of [[TOYOTA, "TOYOTA COROLLA 2019"], [MITSUBISHI, "MITSUBISHI SPACE STAR 2020"]]) {
+      const car: ComparedCar = { listingId, title, names: [], year: 2019, mileage: null, price: 80_000, ownerCount: null, gearbox: null, fuel: null };
+      viewCar(car);
+    }
+  }, [viewCar]);
+  const compared = turns.flatMap((turn) => (turn.kind === "comparison" ? (turn.cars ?? []).map((car) => car.listingId) : []));
+  return <output data-testid="compared">{compared.join(" ")}</output>;
+}
+
+function renderHome(taken: CarTurn[] | null, heard: WorkspaceEvent[] = [], follower?: { took: string[]; ended: EndReason[] }, opened = false) {
   return renderInApp(
     <ConversationProvider>
+      {opened && <OpenedEarlier />}
       <Listener heard={heard} />
       {follower && <AmountTaker {...follower} />}
       {taken && <Taker intents={["ask", "compare", "bid"]} taken={taken} />}
@@ -199,6 +214,32 @@ describe("065H: home turns about shown cars", () => {
     await waitFor(() => expect(taken).toEqual([expect.objectContaining({ route: "ask", listingIds: [TOYOTA] })]));
     expect(factsRequests()).toHaveLength(1);
     expect(findCalls()).toBe(0);
+  });
+
+  it("searches for the car a statement describes, even with a car in focus and its \"it\"", async () => {
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    await userEvent.type(bar(), "כמה מושבים יש למיצובישי?{Enter}");
+    await userEvent.type(bar(), "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו{Enter}");
+    await userEvent.type(bar(), "תמצא לי רכב קטן שמתאים לחניה בתל אביב עבור סטודנט{Enter}");
+
+    await waitFor(() => expect(findCalls()).toBe(2));
+    expect(taken.map(({ route, listingIds }) => ({ route, listingIds }))).toEqual([{ route: "ask", listingIds: [MITSUBISHI] }]);
+    const sent = fetch.mock.calls.filter(([url]) => String(url).endsWith(FIND_PATH)).map(([, init]) => JSON.parse(String(init?.body)).text);
+    expect(sent[0]).toBe("אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו");
+  });
+
+  it("with no car on screen, compares the last two cars opened instead of offering an empty choice", async () => {
+    removals.splice(0).forEach((remove) => remove());
+    const taken: CarTurn[] = [];
+    renderHome(taken, [], undefined, true);
+    await userEvent.type(bar(), "תשווה בין שני הרכבים{Enter}");
+
+    expect(screen.queryByRole("list", { name: "רכבים מתאימים" })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("compared")).toHaveTextContent(`${TOYOTA} ${MITSUBISHI}`));
+    expect(taken).toEqual([]);
+    expect(findCalls()).toBe(0);
+    expect(bar()).toHaveValue("");
   });
 
   it("a search for a blue car still goes to Find, once", async () => {

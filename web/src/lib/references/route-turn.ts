@@ -100,6 +100,22 @@ const BID_HE = /(?<![א-ת])(?:תציע|תציעי|תציעו|להציע|אצי�
 const COMPARE_EN = /\b(?:compare|comparison|comparing|versus|vs|difference between)\b/iu;
 const COMPARE_HE = /(?<![א-ת])(?:ל?השוו|תשוו|השוואה|מול|לעומת|ההבדל בין)(?![א-ת])|(?<![א-ת])(?:ל?השוו|תשוו)[א-ת]*/u;
 
+// A statement of the car the buyer wants searches, even when a relative clause in it says "it":
+// "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו", "a small car for a student". It needs both a want
+// or a purpose and an indefinite car; "זה רכב משפחתי" and "it's a family car" say what a car is.
+const WANTED_CUE_EN = /\b(?:wants?|needs?|looking for|for (?:a|an|my|our)|suitable for|good for)\b/iu;
+const SOME_CAR_EN = /(?<!\b(?:it's|it is|this is|that is|that's|is it|is this)\s)\b(?:a|an|some)\s+(?:[\w'-]+\s+){0,4}?(?:car|cars|suv|vehicle|hatchback|sedan|minivan|jeep|crossover)\b/iu;
+const WANTED_CUE_HE = /(?<![א-ת])(?:ו?(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|מחפש|מחפשת|מחפשים|מעוניין|מעוניינת|מעוניינים|מעדיף|מעדיפה|מעדיפים|בשביל|עבור)|ש?מתאי?מ?(?:ה|ים|ות)?)(?![א-ת])/u;
+const SOME_CAR_HE = /(?<![א-ת])(?<!(?:זה|זו|זאת|הוא|היא) )(?:רכב|רכבים|מכונית|מכוניות|אוטו|ג'יפ|ג׳יפ)(?![א-ת])(?!\s+(?:הזה|הזאת|הזו|זה|זו|זאת|כזה|כזאת|כזו)(?![א-ת]))/u;
+// Only a question form that asks of a car: Hebrew "יש" mid-sentence ("שיש בו מקום") describes.
+const ASKS_HE = /^(?:ו)?(?:האם|כמה|מה|איך|למה|מדוע|מתי|איפה|איזה|איזו|מי|יש|אין)(?![א-ת])/u;
+
+function describesWantedCar(words: string): boolean {
+  const text = words.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (text.includes("?") || QUESTION_EN.test(text) || ASKS_HE.test(text)) return false;
+  return (WANTED_CUE_EN.test(text) && SOME_CAR_EN.test(text)) || (WANTED_CUE_HE.test(text) && SOME_CAR_HE.test(text));
+}
+
 type WordsIntent = "sell" | "find" | CarIntent;
 
 function intentOf(words: string): WordsIntent {
@@ -132,6 +148,7 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
     ({ route, listingIds, words, clarification, turnId, explorationId: state.explorationId });
 
   if (intent === "find" || intent === "sell") return findTurn(state, decide, view, intent);
+  if (intent === "ask" && describesWantedCar(words)) return findTurn(state, decide, view);
 
   const shown = candidatesOf(view.visible, facts);
   const pool = [...shown, ...[...state.known.values()].filter((car) => !shown.some((seen) => seen.listingId === car.listingId))];
@@ -283,6 +300,8 @@ function clarify(
 ): Routed {
   const carIntent: CarIntent = intent === "bid" || intent === "compare" ? intent : "ask";
   const decision = decide("clarify", choices.map((car) => car.listingId), { reason, intent: carIntent });
+  // With no car to offer there is nothing to pick, so no reply is read as a pick.
+  if (choices.length === 0) return { decision, state: { ...state, pending: null } };
   return { decision, state: { ...state, pending: { intent: carIntent, words: decision.words, choices, settled } } };
 }
 

@@ -368,3 +368,42 @@ describe("065H: a short reply inherits the pending bid only when it just picks",
     },
   );
 });
+
+describe("065H: a description of the car the buyer wants searches, whatever it says of \"it\"", () => {
+  const focused = () => viewOf(HOME_HE, { focusedListingId: TOYOTA });
+
+  it.each([
+    "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו",
+    "רכב משפחתי שיש בו מקום לעגלה עבור תינוק",
+    "תמצא לי רכב קטן שמתאים לחניה בתל אביב עבור סטודנט",
+    "רכב קטן שמתאים לחניה בתל אביב עבור סטודנט",
+    "רכב קטן לסטודנט שקל לחנות איתו בתל אביב",
+    "My wife wants a big family car that's fun.",
+    "I need a cheap car that I can park easily with it",
+    "A small car for a student that is easy to park in Tel Aviv",
+  ])("%s", (words) => {
+    const asked = send(INITIAL_REFERENCE_STATE, "is it automatic?", focused());
+    expect(asked.decision.route).toBe("ask");
+    const described = send(asked.state, words, focused());
+    expect(described.decision).toMatchObject({ route: "find", listingIds: [] });
+    expect(described.state.lastTargetIds).toEqual([]);
+  });
+
+  it.each([
+    ["is it a good car for my wife?", "ask"],
+    ["האם זה רכב שמתאים לסטודנט?", "ask"],
+    ["it's a good car for a student", "ask"],
+    ["תציע עליו, אשתי רוצה רכב כזה", "bid"],
+    ["תציע עליו 80 אלף", "bid"],
+  ])("still takes %s to the car in focus", (words, route) => {
+    expect(send(INITIAL_REFERENCE_STATE, words, focused()).decision).toMatchObject({ route, listingIds: [TOYOTA] });
+  });
+});
+
+describe("065H: a comparison with no car on screen", () => {
+  it.each(["compare these two", "תשווה בין שניהם"])("%s offers nothing to pick and keeps no choice open", (words) => {
+    const routed = send(INITIAL_REFERENCE_STATE, words, viewOf([]));
+    expect(routed.decision).toMatchObject({ route: "clarify", listingIds: [], clarification: { reason: "no_target", intent: "compare" } });
+    expect(routed.state.pending).toBeNull();
+  });
+});

@@ -5,3 +5,8 @@
 - 065H: a new search, Buy, Sell or leaving for another page forgets the car in focus and any choice still open, and replies from before it are not shown.
 - 065H: `POST /listings/visible-facts` returns the public names, year, registry colour, price and any photo colour in conflict with the registry for up to 32 live listings, in one request, from the listing's cached colour review (no model call, no sign-in). Home asks it only when a message names a colour and some shown car's photo colour is unknown, so a card the buyer never opened can still raise a colour clarification; if the request fails, the cards' own colours decide.
 - 065H: each car offered in a clarification shows its card's cover photo, when it has one.
+
+### Fixed
+
+- 065H: a statement describing the car the buyer wants, such as "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו" or a small car for a student, searches even when a car is in focus and the words say "it"; questions and bids about the car in focus still go to it.
+- 065H: "compare these two" with no car on screen compares the last two cars opened, as before, instead of offering an empty choice.
