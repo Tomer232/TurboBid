@@ -15,6 +15,7 @@ import {
   useSearchRestorer,
 } from "@/components/conversation/ConversationProvider";
 import { ComparisonReply } from "@/components/conversation/TurnReply";
+import { useTurnViewCapture } from "@/components/conversation/useTurnViewCapture";
 import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
 import { SELL_QUERY } from "@/components/header/MainNav";
@@ -183,6 +184,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
   const sessionLoading = user === undefined;
   const inputRef = useRef<HTMLInputElement>(null);
   const conversation = useConversation();
+  useTurnViewCapture();
   const [composer] = useState(() => composerFor(conversation.pageVisit, conversation.activeView));
   const [text, setText] = useState(composer.text);
   const [finding, setFinding] = useState(composer.finding);
@@ -413,7 +415,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
 
   /** §7: an explicit comparison, from the public facts of the last two cars opened, private. */
   function compare(words: string) {
-    const { turn, inChat } = conversation.compare(words);
+    const { turn, inChat } = conversation.compare(words, true);
     setText("");
     setNotice(inChat ? null : { kind: "comparison", turn });
   }

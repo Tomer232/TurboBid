@@ -26,6 +26,9 @@ interface Sent {
   direction: "rtl" | "ltr";
 }
 
+/** Announced on `window` with each recorded view, so the browser tests can read what was captured. */
+export const TURN_VIEW_EVENT = "turnbid:turn-view";
+
 const views = new Map<string, TurnView>();
 let generation: number | null = null;
 let lastResolvedId: string | null = null;
@@ -47,6 +50,7 @@ export function recordTurnView({ turnId, viewGeneration, direction }: Sent, cont
     lastResolvedId,
   });
   views.set(turnId, view);
+  window.dispatchEvent(new CustomEvent(TURN_VIEW_EVENT, { detail: view }));
   return view;
 }
 
