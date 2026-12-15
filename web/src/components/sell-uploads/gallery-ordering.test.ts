@@ -87,7 +87,7 @@ describe("065D: the cover follows the late gallery review", () => {
     expect(arranged.state).toBe("settling");
     await settle();
 
-    expect(gallery.reads).toBe(3);
+    expect(gallery.reads).toBe(4); // Includes the preview read after the cover moved.
     expect(saveGalleryOrder).toHaveBeenCalledOnce();
     expect(gallery.order).toEqual(["p2", "p0", "p1"]);
     expect(arranged.state).toBe("settled");

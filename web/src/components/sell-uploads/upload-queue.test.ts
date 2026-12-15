@@ -496,6 +496,18 @@ describe("065D: the gallery after a batch settles", () => {
 });
 
 describe("065D: revisions and resumed drafts", () => {
+  it("065E: a resumed gallery under review stays busy until the accepted cover is read", async () => {
+    const pending = { id: "p", purpose: "gallery", position: 1, original_filename: "p.jpg", role: "none", status: "reviewing" } as const;
+    server.stored.push({ ...pending });
+    server.reviews.set("p.jpg", { status: "accepted", role: "exterior" });
+    const queue = queueFor({ storedFiles: [pending] });
+    expect(queue.read().busy).toBe(true);
+    await settle();
+    expect(queue.read().busy).toBe(false);
+    expect(server.reads).toBeGreaterThan(0);
+    expect(saveGalleryOrder).not.toHaveBeenCalled();
+  });
+
   it("after a reload counts the resumed meter's km, until that meter is removed", async () => {
     const photo: StoredDraftFile = { id: "id-photo", purpose: "gallery", position: 1, original_filename: "photo.jpg", role: "none" };
     const meterFile: StoredDraftFile = { id: "id-meter", purpose: "odometer", position: 1, original_filename: "meter.jpg", role: "none" };

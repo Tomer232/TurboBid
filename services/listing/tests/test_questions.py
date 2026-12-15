@@ -21,6 +21,7 @@ from comparison_testkit import add_published_stats
 from listing.agent_client import AgentClient
 from listing.auction_answers import auction_intent
 from listing.documents import MAX_DOCUMENTS
+from listing.freshness import today_utc
 from listing.models import (
     AuctionRequest,
     Badge,
@@ -36,7 +37,6 @@ from listing.models import (
     Recall,
 )
 from listing.questions import NEXT_STATUSES, can_move, store_answer
-from listing.registry import today_utc
 from listing.schemas import MAX_CATALOGUE_FIELDS, AnswerResult
 from listing_testkit import (
     add_document,

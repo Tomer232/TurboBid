@@ -3,6 +3,10 @@
 agent-service writes the title and description in Hebrew and English from the registry's
 car card and the typed mileage. This route only checks the request and passes the facts
 on: nothing it returns is stored, so the seller can edit or throw the text away.
+
+065E: a request may carry the seller's words and the copy they see now, to rewrite it. The
+facts are still read here from this plate's registry card, so a rewrite can never carry
+another car's facts or change a term.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from listing.listings import check_mileage_against_registry, listable_car, plate
 from listing.models import ListingTextRequest, User
 from listing.rate_limit import check_hourly_limit, lock_requester
 from listing.registry import LISTABLE_OUTCOMES, LookupOutcome
-from listing.schemas import ListingTextFacts, ListingTextIn, ListingTextOut
+from listing.schemas import ListingTextEditIn, ListingTextFacts, ListingTextIn, ListingTextOut
 
 router = APIRouter(tags=["listings"])
 
@@ -50,10 +54,12 @@ def count_request(db: Session, user: User, now: datetime) -> None:
     db.commit()
 
 
-def facts_for_model(car: dict[str, Any], mileage: int, now: datetime) -> ListingTextFacts:
+def facts_for_model(
+    car: dict[str, Any], mileage: int, now: datetime, edit: ListingTextEditIn | None = None
+) -> ListingTextFacts:
     model_car = {name: value for name, value in car.items() if name not in WITHHELD_CAR_FIELDS}
     return ListingTextFacts(
-        car=model_car, mileage=mileage, today=now.astimezone(ISRAEL_TIME).date()
+        car=model_car, mileage=mileage, today=now.astimezone(ISRAEL_TIME).date(), edit=edit
     )
 
 
@@ -82,7 +88,7 @@ def write_listing_text(
     db.commit()
     agent: AgentClient = request.app.state.agent_client
     try:
-        return agent.listing_text(facts_for_model(car, body.mileage, now))
+        return agent.listing_text(facts_for_model(car, body.mileage, now, body.edit))
     except AgentUnavailable as exc:
         raise ProblemError(
             503, "text_unavailable", "Writing the listing text is unavailable. Type it instead."

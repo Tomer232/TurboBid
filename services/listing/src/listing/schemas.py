@@ -256,6 +256,13 @@ class SpecHighlights(BaseModel):
     weight_kg: int | None
     drive_technology_he: str | None
     drive_technology: DriveTechnology | None = None
+    sunroof: bool | None = Field(
+        default=None,
+        description="065E: the model catalog's roof window flag (ADR 016); null when unknown",
+    )
+    drivetrain: Literal["four_wheel", "two_wheel"] | None = Field(
+        default=None, description="065E: the model catalog's drive configuration; null when unknown"
+    )
 
     @model_validator(mode="after")
     def derive_drive_technology(self) -> SpecHighlights:
@@ -2297,9 +2304,41 @@ class CardRankResults(BaseModel):
 # ---------- the generated listing text (spec 021b) ----------
 
 
+# 065E: the longest seller request a listing text rewrite takes.
+LISTING_TEXT_INSTRUCTION_MAX_LENGTH = 300
+
+
+class ListingTextTitleIn(RequestModel):
+    he: Annotated[StrictStr, Field(max_length=TITLE_MAX_LENGTH)]
+    en: Annotated[StrictStr, Field(max_length=TITLE_MAX_LENGTH)]
+
+
+class ListingTextDescriptionIn(RequestModel):
+    he: Description
+    en: Description
+
+
+class ListingTextCurrentIn(RequestModel):
+    """The copy the seller sees now, in both languages, as a draft to rewrite."""
+
+    title: ListingTextTitleIn
+    description: ListingTextDescriptionIn
+
+
+class ListingTextEditIn(RequestModel):
+    """065E: rewrite the current copy as the seller asks. The request and the current copy
+    are data: every fact still comes from the registry, and no term can change."""
+
+    instruction: Annotated[
+        StrictStr, Field(min_length=1, max_length=LISTING_TEXT_INSTRUCTION_MAX_LENGTH)
+    ]
+    current: ListingTextCurrentIn
+
+
 class ListingTextIn(RequestModel):
     plate: StrictStr
     mileage: Mileage
+    edit: ListingTextEditIn | None = None
 
 
 class ListingTextOut(BaseModel):
@@ -2316,6 +2355,7 @@ class ListingTextFacts(BaseModel):
     car: dict[str, Any]
     mileage: int
     today: date = Field(description="Today in Israel time")
+    edit: ListingTextEditIn | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 # ---------- sell in chat (spec 024b) ----------

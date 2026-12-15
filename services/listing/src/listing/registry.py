@@ -9,13 +9,15 @@ from __future__ import annotations
 import enum
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from listing.badge_rules import as_int
+from listing.catalog_evidence import card_catalog_highlights, catalog_snapshot
+from listing.freshness import is_stale
 from listing.models import (
     Dataset,
     Fuel,
@@ -119,17 +121,6 @@ def _iso(value: Any) -> Any:
     return value.isoformat() if isinstance(value, date) else value
 
 
-def today_utc() -> date:
-    return datetime.now(UTC).date()
-
-
-def is_stale(data_date: date | None, stale_days: int, today: date | None = None) -> bool:
-    """NF-5.a: more than `stale_days` old. A dataset never loaded is stale."""
-    if data_date is None:
-        return True
-    return ((today or today_utc()) - data_date).days > stale_days
-
-
 def _data_date(db: Session, vehicle: Vehicle) -> date:
     dates = [
         d
@@ -223,7 +214,10 @@ def car_card(db: Session, vehicle: Vehicle, stale_days: int = DEFAULT_STALE_DAYS
     has_key = None not in key[:3]
     spec = db.get(ModelSpec, key) if has_key else None
     price = db.get(ListPrice, key) if has_key else None
-    card["specs"] = _specs(spec) if spec else None
+    card["specs"] = None
+    if spec is not None:
+        snapshot = catalog_snapshot(db, stale_days)
+        card["specs"] = _specs(spec) | card_catalog_highlights(spec, card, snapshot)
     card["list_price"] = (
         {"price_nis": price.price_nis, "importer": price.importer} if price else None
     )

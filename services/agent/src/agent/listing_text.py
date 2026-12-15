@@ -4,6 +4,11 @@ One model call writes a listing's title and description in Hebrew and English fr
 registry facts and the typed mileage, under the house rules in `prompts/listing_text.md`.
 The model sees no plate, VIN or seller (LT-3). Its reply is checked here (LT-5) and asked
 for once more when it fails (LT-6). Nothing is stored.
+
+065E: a rewrite also sends the seller's request and the copy they see now. Both reach the
+model as data beside the facts, never as facts: the reply's numbers are still checked against
+the facts alone, and a current copy holding a number the facts do not (another car's text, or a
+term) is left out, so the text is written fresh.
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ from tb_common.request_id import get_request_id
 from agent.bedrock import BedrockClient, ModelCall, ModelReply, ModelUnavailable
 from agent.document_model import load_prompt
 from agent.problems import RETRY_AFTER_SECONDS
-from agent.schemas import ListingTextCar, ListingTextIn, ListingTextOut
+from agent.schemas import ListingTextCar, ListingTextEdit, ListingTextIn, ListingTextOut
 
 log = logging.getLogger("agent.listing_text")
 
@@ -88,24 +93,25 @@ def write_listing_text(body: ListingTextIn, request: Request) -> ListingTextOut:
     bedrock: BedrockClient = state.bedrock
     band = age_band(body.car, body.today)
     facts_text = render_facts(body, band)
+    allowed = allowed_numbers(facts_text)
+    edit = grounded_edit(body.edit, allowed)
     # LT-7: one trace per request; the facts hold no plate, VIN or seller.
-    trace = bedrock.tracer.start_trace(
-        "listing_text",
-        metadata={"request_id": get_request_id(), "age_band": band.value},
-        input_data=facts_text,
-    )
+    metadata = {"request_id": get_request_id(), "age_band": band.value}
+    if body.edit is not None:
+        metadata["edit"] = "rewrite" if edit is not None and edit.current is not None else "fresh"
+    trace = bedrock.tracer.start_trace("listing_text", metadata=metadata, input_data=facts_text)
     problems: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
         call = ModelCall(
             model_id=state.listing_text_model_id,
             system=SYSTEM_PROMPT,
-            content=user_content(facts_text, problems),
+            content=user_content(facts_text, problems, edit),
             reply_schema=REPLY_SCHEMA,
             max_tokens=MAX_OUTPUT_TOKENS,
             effort=EFFORT,
         )
         reply = _ask_model(bedrock, call, trace, attempt)
-        text, problems = checked_listing_text(reply.output, allowed_numbers(facts_text))
+        text, problems = checked_listing_text(reply.output, allowed)
         if text is not None:
             bedrock.tracer.end(trace, output=text.model_dump())
             return text
@@ -167,9 +173,30 @@ def render_facts(body: ListingTextIn, band: AgeBand) -> str:
     return json.dumps(facts, ensure_ascii=False, indent=2)
 
 
-def user_content(facts_text: str, problems: list[str]) -> list[dict[str, Any]]:
-    """The facts as data (NF-25); on the retry, also why the first answer was rejected."""
+def grounded_edit(edit: ListingTextEdit | None, allowed: set[str]) -> ListingTextEdit | None:
+    """The edit without a current copy that holds numbers the facts do not: that copy was
+    written for other facts and must not carry them into this text."""
+    if edit is None or edit.current is None:
+        return edit
+    current = ListingTextOut.model_validate(edit.current.model_dump())
+    if unsupported_numbers(current, allowed):
+        return edit.model_copy(update={"current": None})
+    return edit
+
+
+def user_content(
+    facts_text: str, problems: list[str], edit: ListingTextEdit | None = None
+) -> list[dict[str, Any]]:
+    """The facts as data (NF-25), then any seller request with the copy it rewrites; on the
+    retry, also why the first answer was rejected."""
     content = [{"type": "text", "text": f"<facts>\n{facts_text}\n</facts>"}]
+    if edit is not None:
+        if edit.current is not None:
+            current = json.dumps(edit.current.model_dump(), ensure_ascii=False, indent=2)
+            content.append({"type": "text", "text": f"<current_copy>\n{current}\n</current_copy>"})
+        content.append(
+            {"type": "text", "text": f"<seller_request>\n{edit.instruction}\n</seller_request>"}
+        )
     if problems:
         reasons = "\n".join(f"- {problem}" for problem in problems)
         content.append(
@@ -226,11 +253,25 @@ def content_problems(value: str, allowed: set[str]) -> list[str]:
         problems.append("has a currency sign")
     if LONG_DIGIT_RUN.search(value):
         problems.append("has a run of 7 or more digits")
-    unsupported = [
+    unsupported = numbers_not_in_facts(value, allowed)
+    if unsupported:
+        problems.append(f"has numbers the facts do not hold: {', '.join(unsupported)}")
+    return problems
+
+
+def numbers_not_in_facts(value: str, allowed: set[str]) -> list[str]:
+    """The numbers of four digits or more in a text that the facts do not hold."""
+    return [
         number
         for number in (match.replace(",", "") for match in NUMBER.findall(value))
         if len(number) >= CHECKED_NUMBER_DIGITS and number not in allowed
     ]
-    if unsupported:
-        problems.append(f"has numbers the facts do not hold: {', '.join(unsupported)}")
-    return problems
+
+
+def unsupported_numbers(text: ListingTextOut, allowed: set[str]) -> list[str]:
+    return [
+        number
+        for part in (text.title, text.description)
+        for value in (part.he, part.en)
+        for number in numbers_not_in_facts(value, allowed)
+    ]
