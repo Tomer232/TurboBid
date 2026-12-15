@@ -1,9 +1,10 @@
-import { act, screen } from "@testing-library/react";
-import { useEffect } from "react";
+import { act, screen, within } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisibleCars } from "@/components/card/visible-cars";
 import { useCarReferences, type CarReferences } from "@/components/conversation/car-references";
-import { ConversationProvider, useConversation } from "@/components/conversation/ConversationProvider";
+import { BidInConversation } from "@/components/conversation/BidInConversation";
+import { ConversationProvider, useConversation, useConversationSubject } from "@/components/conversation/ConversationProvider";
 import type { TurnView } from "@/components/conversation/turn-views";
 import { getListing, placeBid, redeemReturnIntent } from "@/lib/api/listing-browser";
 import type { ListingDetailOut, UserOut } from "@/lib/api/types";
@@ -89,6 +90,20 @@ function renderConversation(user: UserOut | null = BUYER) {
   );
 }
 
+/** The shell's mount on home: the bid taker lives beside the transcript and shows in its slot. */
+function TranscriptWithBid() {
+  const { open } = useConversation();
+  useConversationSubject({ kind: "search", refining: false });
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <p>{open ? "open" : "closed"}</p>
+      <BidInConversation slot={open ? slot : null} />
+      {open && <div ref={setSlot} data-testid="transcript-bid" />}
+    </>
+  );
+}
+
 /** What home does with a typed turn: offer it to followers, else route it and hand it over. */
 function send(words: string): "taken" | "delivered" | "not_delivered" {
   const references = shell.references as CarReferences;
@@ -170,6 +185,23 @@ describe("065J with 065H: the conversation's one bid taker", () => {
     renderConversation();
     expect(await screen.findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
     expect(redeemReturnIntent).toHaveBeenCalledTimes(1);
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("opens the conversation for a routed bid and shows it in the transcript", async () => {
+    renderInApp(
+      <ConversationProvider>
+        <Shell />
+        <TranscriptWithBid />
+      </ConversationProvider>,
+      { locale: "he", user: BUYER },
+    );
+    expect(screen.getByText("closed")).toBeInTheDocument();
+    expect(send("תציע 88000 על המיצובישי")).toBe("delivered");
+    expect(screen.getByText("open")).toBeInTheDocument();
+    const slot = await screen.findByTestId("transcript-bid");
+    expect(await within(slot).findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
+    expect(screen.getAllByTestId("chat-bid-amount")).toHaveLength(1);
     expect(placeBid).not.toHaveBeenCalled();
   });
 });

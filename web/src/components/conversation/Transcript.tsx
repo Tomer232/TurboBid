@@ -82,7 +82,7 @@ function NoQuestionsHere({ subject }: { subject: Extract<Subject, { kind: "listi
 /** §1, §2, §3: the chat column or pane: the history with its collapse and new-conversation
  * controls, then the place the chat bar moves into. On a car that takes no questions there is
  * no bar, and a line says so. */
-export function Transcript() {
+export function Transcript({ bidSlotRef }: { bidSlotRef?: (element: HTMLElement | null) => void }) {
   const t = useTranslations("conversation");
   const { turns, subject, setCollapsed, reset, restoreSearch, setComposerElement } = useConversation();
   const router = useRouter();
@@ -108,6 +108,8 @@ export function Transcript() {
           <p className="type-body-sm text-ink-muted">{t("empty_listing")}</p>
         )}
         <TurnList onRestore={restore} />
+        {/* 065J: the bid in progress, after the turns it follows. */}
+        <div ref={bidSlotRef} className="type-body-sm" data-testid="conversation-bid" />
       </div>
       {subject?.kind === "listing" && !subject.canAsk && <NoQuestionsHere subject={subject} />}
       <div ref={setComposerElement} className="sticky bottom-0 flex-none" />
