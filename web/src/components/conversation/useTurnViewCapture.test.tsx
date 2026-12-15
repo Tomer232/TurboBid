@@ -7,7 +7,7 @@ import type { ComparedCar } from "@/lib/conversation";
 import { renderInApp } from "../../../test/render";
 import { ConversationProvider, useConversation } from "./ConversationProvider";
 import { ConversationShell } from "./ConversationShell";
-import { TURN_VIEW_EVENT, turnView, type TurnView } from "./turn-views";
+import { TURN_VIEW_PROBE, turnView, type TurnView } from "./turn-views";
 import type { WorkspaceEvent } from "./workspace-events";
 
 // 065G: a comparison sent from home is a buyer turn like a search: announced once, with its own
@@ -50,7 +50,6 @@ function bar(): HTMLInputElement {
 }
 
 const recorded: TurnView[] = [];
-const keep = (event: Event) => recorded.push((event as CustomEvent<TurnView>).detail);
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -59,11 +58,11 @@ beforeEach(() => {
   Element.prototype.scrollTo = vi.fn();
   vi.spyOn(globalThis, "fetch").mockReturnValue(new Promise<Response>(() => {}));
   document.elementFromPoint = () => null;
-  window.addEventListener(TURN_VIEW_EVENT, keep);
+  Reflect.set(window, TURN_VIEW_PROBE, recorded);
 });
 
 afterEach(() => {
-  window.removeEventListener(TURN_VIEW_EVENT, keep);
+  Reflect.deleteProperty(window, TURN_VIEW_PROBE);
   recorded.splice(0);
   vi.unstubAllGlobals();
 });

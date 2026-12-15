@@ -26,8 +26,9 @@ interface Sent {
   direction: "rtl" | "ltr";
 }
 
-/** Announced on `window` with each recorded view, so the browser tests can read what was captured. */
-export const TURN_VIEW_EVENT = "turnbid:turn-view";
+/** An array a browser test may place on `window` before the page loads to receive each recorded
+ * view. Nothing in the app defines it, so outside such a test no view leaves this module. */
+export const TURN_VIEW_PROBE = "turnbidTurnViewProbe";
 
 const views = new Map<string, TurnView>();
 let generation: number | null = null;
@@ -50,7 +51,8 @@ export function recordTurnView({ turnId, viewGeneration, direction }: Sent, cont
     lastResolvedId,
   });
   views.set(turnId, view);
-  window.dispatchEvent(new CustomEvent(TURN_VIEW_EVENT, { detail: view }));
+  const probe: unknown = Reflect.get(window, TURN_VIEW_PROBE);
+  if (Array.isArray(probe)) probe.push(view);
   return view;
 }
 

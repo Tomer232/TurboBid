@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { readCatalogue } from "../scripts/check-catalogues.mjs";
 import { LISTING_IDS } from "../test/fixtures.mjs";
-import type { TurnView } from "../src/components/conversation/turn-views";
+import { TURN_VIEW_PROBE, type TurnView } from "../src/components/conversation/turn-views";
 import type { FindOut } from "../src/lib/api/types";
 import { resetApi } from "./helpers";
 
@@ -20,15 +20,11 @@ type Seen = [listingId: string, section: string];
 
 /** Every view the page records, in order, as the browser test's own copy. */
 async function collectViews(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const views: unknown[] = [];
-    Object.assign(window, { recordedViews: views });
-    window.addEventListener("turnbid:turn-view", (event) => views.push((event as CustomEvent).detail));
-  });
+  await page.addInitScript((probe) => Reflect.set(window, probe, []), TURN_VIEW_PROBE);
 }
 
 function recordedViews(page: Page): Promise<TurnView[]> {
-  return page.evaluate(() => (window as unknown as { recordedViews: TurnView[] }).recordedViews);
+  return page.evaluate((probe) => Reflect.get(window, probe) as TurnView[], TURN_VIEW_PROBE);
 }
 
 async function seen(page: Page, index: number): Promise<Seen[]> {
