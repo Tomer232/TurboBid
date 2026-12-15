@@ -1,19 +1,33 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "@/components/session/SessionProvider";
-import { getListing, getMyBids, placeBid } from "@/lib/api/listing-browser";
+import { getListing, getMyBids, keepReturnIntent, placeBid, redeemReturnIntent } from "@/lib/api/listing-browser";
 import { ApiError, UNREACHABLE } from "@/lib/api/request";
 import type { Locale } from "@/i18n/routing";
 import type { BidPlacedOut, ListingDetailOut, Problem, UserOut } from "@/lib/api/types";
 import type { FeedListener } from "@/lib/live/feed";
 import { bidEvent, listingAt } from "@/lib/live/testkit";
 import type { RoutingDecision } from "@/lib/references/route-turn";
+import { forgetReturn } from "@/lib/return-intent";
 import { renderInApp } from "../../../../test/render";
 import { ChatBidTurn } from "./ChatBidTurn";
-import { BID_ANSWER_TIMEOUT_MS, useChatBid, type ChatBidControls } from "./useChatBid";
+import { BID_ANSWER_TIMEOUT_MS, useChatBid, type BidReturnPage, type ChatBidControls } from "./useChatBid";
 
-vi.mock("@/lib/api/listing-browser", () => ({ getListing: vi.fn(), placeBid: vi.fn(), getMyBids: vi.fn() }));
+vi.mock("@/lib/api/listing-browser", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/listing-browser")>()),
+  getListing: vi.fn(),
+  placeBid: vi.fn(),
+  getMyBids: vi.fn(),
+  keepReturnIntent: vi.fn(),
+  redeemReturnIntent: vi.fn(),
+}));
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("@/i18n/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/i18n/navigation")>()),
+  useRouter: () => ({ replace: vi.fn(), push, refresh: vi.fn(), prefetch: vi.fn() }),
+}));
 
 const feed = vi.hoisted(() => ({ listeners: new Map<string, FeedListener>() }));
 vi.mock("@/lib/live/feed", async (importOriginal) => {
@@ -42,6 +56,7 @@ function mitsubishi(overrides: Partial<ListingDetailOut> = {}): ListingDetailOut
     title: { he: "מיצובישי אאוטלנדר", en: "Mitsubishi Outlander" },
     title_source: { he: "manual", en: "manual" },
     car: { make_he: "מיצובישי", model_he: "אאוטלנדר", commercial_name: "OUTLANDER", year: 2018, fuel: null } as ListingDetailOut["car"],
+    photos: [{ id: "photo-1", url: "/api/listing/listings/photo-1.jpg" }],
     starting_price: 80_000,
     current_price: 85_000,
     minimum_bid: 85_500,
@@ -59,24 +74,24 @@ function placed(amount: number): BidPlacedOut {
 
 const harness: { bid: ChatBidControls | null; signIn: ((user: UserOut | null) => void) | null } = { bid: null, signIn: null };
 
-function Conversation({ user: initialUser }: { user: UserOut | null }) {
+function Conversation({ user: initialUser, returnTo = null }: { user: UserOut | null; returnTo?: BidReturnPage | null }) {
   const [user, setUser] = useState(initialUser);
   useEffect(() => {
     harness.signIn = setUser;
   }, []);
   return (
     <SessionContext.Provider value={{ user, unavailable: false, setUser }}>
-      <BidTurn />
+      <BidTurn returnTo={returnTo} />
     </SessionContext.Provider>
   );
 }
 
-function BidTurn() {
-  const bid = useChatBid();
+function BidTurn({ returnTo }: { returnTo: BidReturnPage | null }) {
+  const bid = useChatBid({ returnTo });
   useEffect(() => {
     harness.bid = bid;
   });
-  return <ChatBidTurn bid={bid} onSignIn={() => {}} />;
+  return <ChatBidTurn bid={bid} />;
 }
 
 function start(words: string, { user = BUYER as UserOut | null, locale = "he" as Locale } = {}) {
@@ -94,6 +109,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  forgetReturn();
 });
 
 describe("065J J1: the exact bid, sent only on Confirm", () => {
@@ -101,9 +117,11 @@ describe("065J J1: the exact bid, sent only on Confirm", () => {
     vi.mocked(placeBid).mockResolvedValue(placed(88_000));
     start("תציע 88000 על המיצובישי");
 
-    const confirmation = await screen.findByTestId("chat-bid-confirm");
-    expect(confirmation).toHaveTextContent("מיצובישי אאוטלנדר");
-    expect(confirmation).toHaveTextContent("2018");
+    await screen.findByTestId("chat-bid-confirm");
+    const car = screen.getByTestId("chat-bid-car");
+    expect(car).toHaveTextContent("מיצובישי אאוטלנדר");
+    expect(car).toHaveTextContent("2018");
+    expect(car.querySelector("img")).toHaveAttribute("src", expect.stringContaining("photo-1"));
     expect(screen.getByTestId("chat-bid-amount")).toHaveTextContent("88,000");
     expect(screen.queryByText("כמה תרצה להציע?")).toBeNull();
     expect(placeBid).not.toHaveBeenCalled();
@@ -162,9 +180,9 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
     expect(placeBid).not.toHaveBeenCalled();
   });
 
-  it("asks a guest to sign in, then reads again and asks for a fresh confirmation", async () => {
+  it("asks a guest to sign in, then reads again on a same-page sign-in and asks for a fresh confirmation", async () => {
     start("bid 88000", { locale: "en", user: null });
-    expect(await screen.findByRole("button", { name: "Sign in to bid" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Sign in to bid ₪88,000" })).toBeInTheDocument();
     vi.mocked(getListing).mockResolvedValue(mitsubishi({ minimum_bid: 86_000 }));
     act(() => harness.signIn?.({ ...BUYER, locale: "en" }));
     expect(await screen.findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
@@ -233,5 +251,60 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
     await screen.findByTestId("chat-bid-placed");
     act(() => feed.listeners.get(MITSUBISHI)?.onEvents([bidEvent(5, { listing_id: MITSUBISHI, price: 89_000, minimum_bid: 89_500 })] as never));
     await waitFor(() => expect(screen.queryByTestId("chat-bid-placed")).toBeNull());
+  });
+
+  it("keeps a guest's amount through the sign-in page and brings it back for a fresh read and confirmation", async () => {
+    vi.mocked(keepReturnIntent).mockResolvedValue({ handle: "h".repeat(43), expires_at: "2999-01-01T00:00:00Z" });
+    start("bid 88000", { locale: "en", user: null });
+    fireEvent.click(await screen.findByRole("link", { name: "Sign in to bid ₪88,000" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith({ pathname: "/sign-in", query: { next: `/listings/${MITSUBISHI}` } }));
+    expect(keepReturnIntent).toHaveBeenCalledWith({ action: "bid", locale: "en", listing_id: MITSUBISHI, amount: 88_000 }, expect.anything());
+    cleanup();
+
+    // Back from the sign-in page on the car's page, signed in; the minimum rose meanwhile.
+    vi.mocked(redeemReturnIntent).mockResolvedValue({
+      action: "bid",
+      locale: "en",
+      destination: `/listings/${MITSUBISHI}`,
+      listing_id: MITSUBISHI,
+      amount: 88_000,
+      text: null,
+    });
+    vi.mocked(getListing).mockClear();
+    vi.mocked(getListing).mockResolvedValue(mitsubishi({ minimum_bid: 87_000 }));
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    expect(await screen.findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
+    expect(getListing).toHaveBeenCalledTimes(1);
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("asks again, never raising, when a returned amount fell below the new minimum", async () => {
+    sessionStorage.setItem(
+      "turbobid.return",
+      JSON.stringify({ handle: "h".repeat(43), action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2999-01-01T00:00:00Z" }),
+    );
+    vi.mocked(redeemReturnIntent).mockResolvedValue({
+      action: "bid",
+      locale: "en",
+      destination: `/listings/${MITSUBISHI}`,
+      listing_id: MITSUBISHI,
+      amount: 88_000,
+      text: null,
+    });
+    vi.mocked(getListing).mockResolvedValue(mitsubishi({ minimum_bid: 90_500 }));
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    expect(await screen.findByTestId("chat-bid-correction")).toHaveTextContent("The minimum bid is ₪90,500.");
+    expect(screen.getByLabelText("Your bid (NIS)")).toHaveValue("88000");
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("says so when the kept bid can no longer be brought back", async () => {
+    sessionStorage.setItem(
+      "turbobid.return",
+      JSON.stringify({ handle: "h".repeat(43), action: "bid", destination: `/listings/${MITSUBISHI}`, locale: "en", expiresAt: "2000-01-01T00:00:00Z" }),
+    );
+    renderInApp(<Conversation user={{ ...BUYER, locale: "en" }} returnTo={{ listingId: MITSUBISHI, explorationId: 0 }} />, { locale: "en" });
+    expect(await screen.findByText("Your earlier action couldn't be brought back. Nothing was sent.")).toBeInTheDocument();
+    expect(placeBid).not.toHaveBeenCalled();
   });
 });

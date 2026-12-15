@@ -36,7 +36,15 @@ export type Correction =
 export type Stop = "sign_in" | "own_listing" | "closed" | "capped" | "leading" | "missing" | "read_failed" | "rejected";
 
 /** Why a bid in progress was dropped without sending anything. */
-export type Ending = "cancelled" | "target_changed" | "signed_out" | "buy" | "new_search" | "closed_view";
+export type Ending =
+  | "cancelled"
+  | "target_changed"
+  | "signed_out"
+  | "buy"
+  | "new_search"
+  | "closed_view"
+  /** A bid kept through the sign-in page could not be brought back. */
+  | "return_expired";
 
 export type ChatBid =
   | { phase: "idle" }
@@ -81,6 +89,8 @@ type Stamped = { session: number };
 
 export type ChatBidAction =
   | { type: "bid_turn"; session: number; listingId: string; explorationId: number; words: string }
+  /** A guest's bid kept through the sign-in page (056 Demo B), back on the car's page. */
+  | { type: "returned"; session: number; listingId: string; explorationId: number; amount: number | null }
   | ({ type: "read"; listing: ListingDetailOut; viewerId: string | null } & Stamped)
   | ({ type: "read_failed"; problem: Problem } & Stamped)
   | { type: "amount"; amount: TypedAmount }
@@ -225,11 +235,18 @@ function afterAuctionMoved(state: ChatBid, listing: ListingDetailOut): ChatBid {
 }
 
 export function chatBidReducer(state: ChatBid, action: ChatBidAction): ChatBid {
-  if ("session" in action && action.type !== "bid_turn" && action.session !== sessionOf(state)) return state;
+  const startsSession = action.type === "bid_turn" || action.type === "returned";
+  if ("session" in action && !startsSession && action.session !== sessionOf(state)) return state;
   switch (action.type) {
     case "bid_turn": {
       const target = { session: action.session, listingId: action.listingId, explorationId: action.explorationId };
       return { phase: "reading", target, amount: amountInBidWords(action.words) };
+    }
+    case "returned": {
+      // Read again and confirmed again: what was chosen before sign-in is never sent as it was.
+      const target = { session: action.session, listingId: action.listingId, explorationId: action.explorationId };
+      const amount: TypedAmount = action.amount === null ? { kind: "none" } : { kind: "amount", value: action.amount };
+      return { phase: "reading", target, amount };
     }
     case "read":
       return state.phase === "reading" ? afterRead(state, action.listing, action.viewerId) : state;
@@ -273,7 +290,8 @@ export function chatBidReducer(state: ChatBid, action: ChatBidAction): ChatBid {
     case "cancel":
       return isActive(state) && state.phase !== "sending" ? { phase: "ended", reason: "cancelled" } : state;
     case "end":
-      return isActive(state) ? { phase: "ended", reason: action.reason } : state;
+      // A kept bid that cannot come back is said so even when nothing else was in progress.
+      return isActive(state) || action.reason === "return_expired" ? { phase: "ended", reason: action.reason } : state;
   }
 }
 

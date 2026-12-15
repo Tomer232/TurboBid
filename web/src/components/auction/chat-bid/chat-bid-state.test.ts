@@ -3,7 +3,7 @@ import type { VisibleCars } from "@/components/card/visible-cars";
 import type { TurnView } from "@/components/conversation/turn-views";
 import type { ListingDetailOut, Problem } from "@/lib/api/types";
 import { listingAt } from "@/lib/live/testkit";
-import { INITIAL_REFERENCE_STATE, routeTurn, type ReferenceState, type RoutingDecision } from "@/lib/references/route-turn";
+import { INITIAL_REFERENCE_STATE, chooseListing, routeTurn, type ReferenceState, type RoutingDecision } from "@/lib/references/route-turn";
 import { unverified, type BidRecovery } from "../bid-recovery";
 import {
   NO_BID,
@@ -204,5 +204,55 @@ describe("065J J2: corrections, eligibility and answers", () => {
     const later = chatBidReducer(sending(), { type: "bid_turn", session: 2, listingId: KIA, explorationId: 0, words: "תציע" });
     const placed = { id: "b", amount: 88_000, current_price: 88_000, minimum_bid: 88_500, bid_count: 4 };
     expect(chatBidReducer(later, { type: "placed", session: 1, placed })).toBe(later);
+  });
+
+  it.each(["88 אלף", "88,000 ש״ח", "₪88,000", "88000 שקלים", "88.000"])("takes the Hebrew numeric reply %s as 88,000 for the same car", (reply) => {
+    const bidTurn = say(start, "תציע על המיצובישי");
+    const answered = say({ ...bidTurn, bid: readBack(bidTurn.bid) }, reply);
+    expect(answered.decision).toBeNull();
+    expect(answered.bid).toMatchObject({ phase: "confirming", amount: 88_000, target: { listingId: MITSUBISHI } });
+  });
+
+  it("routes an explicit search that contains a number as a search while the amount is pending", () => {
+    const bidTurn = say(start, "תציע על המיצובישי");
+    const asking = { ...bidTurn, bid: readBack(bidTurn.bid) };
+    const search = say(asking, "תמצא לי טויוטה עד 90000");
+    expect(search.decision?.route).toBe("find");
+    expect(search.bid).toEqual({ phase: "ended", reason: "new_search" });
+  });
+});
+
+describe("065J: two matching cars are chosen first, keeping the amount", () => {
+  it("asks which car, then confirms the amount said before the choice without asking for it", () => {
+    const twoCars: TurnView = {
+      ...view(),
+      visible: {
+        ...view().visible,
+        occurrences: view().visible.occurrences.map((car) => ({ ...car, colour: "לבן" })),
+      },
+    };
+    const routed = routeTurn(INITIAL_REFERENCE_STATE, { turnId: "t1", words: "תציע 88000 על הלבן", view: twoCars });
+    expect(routed.decision).toMatchObject({ route: "clarify", clarification: { intent: "bid" } });
+    expect(actionForDecision(routed.decision, NO_BID, 1)).toBeNull();
+
+    const chosen = chooseListing(routed.state, { turnId: "t2", listingId: MITSUBISHI, available: [MITSUBISHI, KIA] });
+    expect(chosen.decision).toMatchObject({ route: "bid", listingIds: [MITSUBISHI], words: "תציע 88000 על הלבן" });
+    const action = actionForDecision(chosen.decision, NO_BID, 1) as ChatBidAction;
+    expect(readBack(chatBidReducer(NO_BID, action))).toMatchObject({ phase: "confirming", amount: 88_000 });
+  });
+
+  it("drops a confirmation in progress while another car must be chosen", () => {
+    const turn = say(start, "תציע 88000 על המיצובישי");
+    const confirming = readBack(turn.bid);
+    if (confirming.phase !== "confirming") throw new Error(confirming.phase);
+    const clarify: RoutingDecision = {
+      route: "clarify",
+      listingIds: [MITSUBISHI, KIA],
+      words: "תציע 90000 על הלבן",
+      clarification: { reason: "several_match", intent: "bid" },
+      turnId: "t3",
+      explorationId: confirming.target.explorationId,
+    };
+    expect(chatBidReducer(confirming, actionForDecision(clarify, confirming, 2) as ChatBidAction)).toEqual({ phase: "ended", reason: "target_changed" });
   });
 });

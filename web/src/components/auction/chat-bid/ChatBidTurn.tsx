@@ -1,7 +1,8 @@
 "use client";
 
-import { createTranslator, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { ReturnLink } from "@/components/auth/ReturnLink";
 import { CoverPhoto } from "@/components/card/CoverPhoto";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BuyerListingName } from "@/components/listing/BuyerListingName";
@@ -11,20 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useFormats } from "@/i18n/format";
-import type { Locale } from "@/i18n/routing";
 import type { ListingDetailOut } from "@/lib/api/types";
 import { MAXIMUM_BID } from "@/lib/price-limits";
-import { CHAT_BID_TEXT } from "./chat-bid-text";
+import { amountProblem } from "../bid-controls";
 import type { ChatBid, Correction } from "./chat-bid-state";
 import type { ChatBidControls } from "./useChatBid";
 
 // The confirmation's photo, as the compact card shows it.
 const PHOTO = "relative grid h-18 w-24 flex-none place-items-center overflow-hidden rounded-photo bg-surface-3 text-center text-ink-muted";
-
-function useChatBidText() {
-  const locale = useLocale() as Locale;
-  return createTranslator({ locale, messages: CHAT_BID_TEXT[locale] });
-}
 
 /** The car the bid is for: photo, name and year, as the confirmation fixes them. */
 function BidCar({ listing }: { listing: ListingDetailOut }) {
@@ -49,7 +44,7 @@ function BidCar({ listing }: { listing: ListingDetailOut }) {
 }
 
 function AuctionFacts({ listing }: { listing: ListingDetailOut }) {
-  const text = useChatBidText();
+  const text = useTranslations("chat_bid");
   const formats = useFormats();
   const key = listing.current_price === null ? "facts_starting_price" : "facts_high_bid";
   const price = formats.price(listing.current_price ?? listing.starting_price);
@@ -58,7 +53,7 @@ function AuctionFacts({ listing }: { listing: ListingDetailOut }) {
 
 function CorrectionText({ correction, listing, draft }: { correction: Correction; listing: ListingDetailOut; draft: number | null }) {
   const t = useTranslations("auction");
-  const text = useChatBidText();
+  const text = useTranslations("chat_bid");
   const formats = useFormats();
   const minimum = formats.price(listing.minimum_bid);
   switch (correction) {
@@ -79,7 +74,7 @@ function CorrectionText({ correction, listing, draft }: { correction: Correction
  * field for the amount. A typed chat reply answers it as well. */
 function AskAmount({ state, bid }: { state: Extract<ChatBid, { phase: "asking" }>; bid: ChatBidControls }) {
   const t = useTranslations("auction");
-  const text = useChatBidText();
+  const text = useTranslations("chat_bid");
   const inputId = useId();
   const [typed, setTyped] = useState(state.draft === null ? "" : String(state.draft));
 
@@ -121,7 +116,7 @@ function AskAmount({ state, bid }: { state: Extract<ChatBid, { phase: "asking" }
 /** B-14: the exact bid, inline, waiting for the buyer's own click on Confirm. */
 function ConfirmBid({ state, bid }: { state: Extract<ChatBid, { phase: "confirming" | "sending" }>; bid: ChatBidControls }) {
   const t = useTranslations("auction");
-  const text = useChatBidText();
+  const text = useTranslations("chat_bid");
   const formats = useFormats();
   const pending = state.phase === "sending";
   return (
@@ -166,9 +161,32 @@ function Placed({ state }: { state: Extract<ChatBid, { phase: "placed" }> }) {
   );
 }
 
-function Stopped({ state, bid, onSignIn }: { state: Extract<ChatBid, { phase: "stopped" }>; bid: ChatBidControls; onSignIn?: () => void }) {
+/** A guest goes to the sign-in page through the existing kept action (056 Demo B): a valid
+ * amount is kept on the server and comes back to the car's page, where it is read again and
+ * confirmed again. Any other amount is not kept; the guest signs in and asks again. */
+function GuestSignIn({ state }: { state: Extract<ChatBid, { phase: "stopped" }> }) {
   const t = useTranslations("auction");
-  const text = useChatBidText();
+  const locale = useLocale() as "he" | "en";
+  const formats = useFormats();
+  const listingId = state.target.listingId;
+  const minimum = state.listing?.minimum_bid ?? null;
+  const kept =
+    state.amount !== null && minimum !== null && amountProblem(String(state.amount), minimum) === null ? state.amount : null;
+  const intent = kept === null ? null : ({ action: "bid", locale, listing_id: listingId, amount: kept } as const);
+  return (
+    <Button asChild className="self-start">
+      <ReturnLink intent={intent} next={`/listings/${listingId}`}>
+        {kept === null
+          ? t("sign_in_to_bid")
+          : t.rich("sign_in_to_bid_amount", { amount: formats.price(kept), ...BIDI_TAGS })}
+      </ReturnLink>
+    </Button>
+  );
+}
+
+function Stopped({ state, bid }: { state: Extract<ChatBid, { phase: "stopped" }>; bid: ChatBidControls }) {
+  const t = useTranslations("auction");
+  const text = useTranslations("chat_bid");
   const formats = useFormats();
   const say = (message: ReactNode) => (
     <p role="status" className="type-body-sm" data-testid="chat-bid-stopped">
@@ -180,11 +198,7 @@ function Stopped({ state, bid, onSignIn }: { state: Extract<ChatBid, { phase: "s
       return (
         <div className="flex flex-col gap-2">
           {say(text("sign_in"))}
-          {onSignIn && (
-            <Button type="button" className="self-start" onClick={onSignIn}>
-              {t("sign_in_to_bid")}
-            </Button>
-          )}
+          <GuestSignIn state={state} />
         </div>
       );
     case "own_listing":
@@ -211,16 +225,11 @@ function Stopped({ state, bid, onSignIn }: { state: Extract<ChatBid, { phase: "s
   }
 }
 
-interface ChatBidTurnProps {
-  bid: ChatBidControls;
-  /** Starts sign-in; the bid comes back for a fresh read and a fresh confirmation. */
-  onSignIn?: () => void;
-}
-
 /** 065J: the bid in progress, inline in the conversation. */
-export function ChatBidTurn({ bid, onSignIn }: ChatBidTurnProps) {
+export function ChatBidTurn({ bid }: { bid: ChatBidControls }) {
   const t = useTranslations("auction");
-  const text = useChatBidText();
+  const authText = useTranslations("auth");
+  const text = useTranslations("chat_bid");
   const { state } = bid;
   switch (state.phase) {
     case "idle":
@@ -247,8 +256,9 @@ export function ChatBidTurn({ bid, onSignIn }: ChatBidTurnProps) {
     case "placed":
       return <Placed state={state} />;
     case "stopped":
-      return <Stopped state={state} bid={bid} onSignIn={onSignIn} />;
+      return <Stopped state={state} bid={bid} />;
     case "ended":
+      if (state.reason === "return_expired") return <p role="status" className="type-body-sm">{authText("return_expired")}</p>;
       return <p role="status" className="type-body-sm">{text(state.reason === "cancelled" ? "cancelled" : "dropped")}</p>;
   }
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { useSession } from "@/components/session/SessionProvider";
+import { useReturnedIntent } from "@/components/session/useReturnedIntent";
 import { getListing, placeBid } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type { BidPlacedOut, ListingDetailOut } from "@/lib/api/types";
@@ -48,10 +49,22 @@ export interface ChatBidControls {
   end: (reason: Ending) => void;
 }
 
+/** The car page open now, and the exploration it belongs to: a bid a guest kept through the
+ * sign-in page comes back here (056 Demo B). */
+export interface BidReturnPage {
+  listingId: string;
+  explorationId: number;
+}
+
 interface Options {
   /** A 201: the shell passes it on to every copy of the car the page shows. */
   onBidPlaced?: (listingId: string, placed: BidPlacedOut) => void;
+  /** Null away from a car page: no kept bid returns there. */
+  returnTo?: BidReturnPage | null;
 }
+
+// No kept bid ever returns to this destination.
+const NO_RETURN_PAGE = "";
 
 function viewerOf(state: ChatBid): string | null {
   return "viewerId" in state ? state.viewerId : null;
@@ -77,7 +90,7 @@ function withinDeadline<T>(request: Promise<T>): Promise<T | typeof TIMED_OUT> {
 }
 
 /** 065J: a bid prepared in the conversation for the car 065H resolved, sent only on Confirm. */
-export function useChatBid({ onBidPlaced }: Options = {}): ChatBidControls {
+export function useChatBid({ onBidPlaced, returnTo = null }: Options = {}): ChatBidControls {
   const [state, dispatch] = useReducer(chatBidReducer, NO_BID);
   const { user } = useSession();
   const viewerId = user === undefined ? undefined : (user?.id ?? null);
@@ -90,6 +103,23 @@ export function useChatBid({ onBidPlaced }: Options = {}): ChatBidControls {
   const sessions = useRef(0);
   // A second Confirm in the same frame, before React re-renders, sends nothing.
   const sending = useRef(false);
+
+  // A full redirect through the sign-in page: the kept amount is read again and confirmed again.
+  const returnExploration = returnTo?.explorationId ?? 0;
+  useReturnedIntent("bid", returnTo === null ? NO_RETURN_PAGE : `/listings/${returnTo.listingId}`, {
+    onReturned(redeemed) {
+      if (redeemed.kind === "expired" || redeemed.intent.listing_id === null) {
+        dispatch({ type: "end", reason: "return_expired" });
+        return;
+      }
+      sessions.current += 1;
+      const { listing_id: listingId, amount } = redeemed.intent;
+      dispatch({ type: "returned", session: sessions.current, listingId, explorationId: returnExploration, amount });
+    },
+    onOwnerLeft() {
+      dispatch({ type: "end", reason: "signed_out" });
+    },
+  });
 
   const stillCurrent = useCallback((session: number) => sessionOf(latest.current) === session, []);
 
