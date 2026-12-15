@@ -1,4 +1,4 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VisibleCars } from "@/components/card/visible-cars";
@@ -128,6 +128,45 @@ afterEach(() => {
 });
 
 describe("065J with 065H: the conversation's one bid taker", () => {
+  it.each(["תציע 88000 על המיצובישי האדומה", "תציע 88000 על המיצובישי 2021"])(
+    "DJ-8: a conflicting description clears the old confirmation without preparing another bid: %s",
+    async (words) => {
+      renderConversation();
+      send("תציע 88000 על המיצובישי");
+      await screen.findByTestId("chat-bid-confirm");
+      expect(send(words)).toBe("not_delivered");
+      expect(screen.queryByTestId("chat-bid-confirm")).toBeNull();
+      expect(getListing).toHaveBeenCalledTimes(1);
+      expect(placeBid).not.toHaveBeenCalled();
+    },
+  );
+
+  it("DJ-8: a pronoun cannot prepare a bid for a car missing from the current public facts", async () => {
+    renderConversation();
+    expect(send("תציע 88000 על המיצובישי")).toBe("delivered");
+    await screen.findByTestId("chat-bid-confirm");
+    await shell.references?.readColourEvidence([MITSUBISHI], async () => ({ listings: [] }));
+    expect(send("תציע עליו")).toBe("not_delivered");
+    expect(getListing).toHaveBeenCalledExactlyOnceWith(MITSUBISHI);
+    expect(screen.queryByTestId("chat-bid-confirm")).toBeNull();
+    expect(screen.queryByTestId("chat-bid-ask")).toBeNull();
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("B-14: an explicit red car outranks the previous car even alongside a pronoun", async () => {
+    renderConversation();
+    send("כמה עולה המיצובישי?");
+    vi.mocked(getListing).mockResolvedValueOnce(mitsubishi({ id: KIA, title: { he: "קיה פיקנטו", en: "Kia Picanto" } }));
+    expect(send("תציע 88000 על האדומה, היא נראית טוב")).toBe("delivered");
+    expect(await screen.findByTestId("chat-bid-car")).toHaveTextContent("קיה פיקנטו");
+    expect(getListing).toHaveBeenCalledExactlyOnceWith(KIA);
+    expect(placeBid).not.toHaveBeenCalled();
+    vi.mocked(placeBid).mockResolvedValueOnce({ id: "bid-4", amount: 88_000, current_price: 88_000, minimum_bid: 88_500, bid_count: 4 });
+    fireEvent.click(within(screen.getByTestId("chat-bid-confirm")).getByRole("button", { name: "אישור" }));
+    await screen.findByTestId("chat-bid-placed");
+    expect(placeBid).toHaveBeenCalledExactlyOnceWith(KIA, 88_000);
+  });
+
   it("takes a routed bid once and confirms the amount said, without sending", async () => {
     renderConversation();
     expect(send("תציע 88000 על המיצובישי")).toBe("delivered");
