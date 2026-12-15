@@ -1564,6 +1564,18 @@ class ContextListing(BaseModel):
     )
 
 
+class ContextCatalog(BaseModel):
+    """Spec 063B: a fact read from the Ministry model catalog for this listing's exact model
+    key. Its id is derived, never a stored fact row, unless it repeats one."""
+
+    key: str = Field(description="The dictionary's canonical key, e.g. catalog.halon_bagg_ind")
+    source_field: str = Field(description="The catalog column, in its source spelling")
+    policy: Literal["T", "N", "B", "R"]
+    catalog_date: date | None = Field(description="The catalog load the value was read from")
+    revision: str = Field(description="The dictionary revision")
+    explicit: bool = Field(description="The question names this field")
+
+
 class ContextFact(BaseModel):
     id: uuid.UUID
     source: Literal["registry", "seller", "document"]
@@ -1575,6 +1587,7 @@ class ContextFact(BaseModel):
     document_type: DocumentTypeCode | None = None
     quote: str | None = None
     page: int | None = None
+    catalog: ContextCatalog | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class ContextReason(BaseModel):
@@ -1630,6 +1643,17 @@ class AnswerResult(BaseModel):
     sentences: list[AnswerSentence] = Field(default_factory=list)
     suggested_document_type: DocumentTypeCode | None = None
     unanswered_note: str | None = None
+
+    @model_validator(mode="after")
+    def _cited_outcome_has_text(self) -> AnswerResult:
+        """Spec 063B: an answer with no sentence, or a blank one, would show the buyer
+        nothing; it is read as a broken answer, never stored."""
+        cited = self.outcome in ("answered", "partly_answered")
+        if cited and not self.sentences:
+            raise ValueError(f"{self.outcome} without sentences")
+        if any(not sentence.text.strip() for sentence in self.sentences):
+            raise ValueError("a blank sentence")
+        return self
 
 
 # ---------- notifications (spec 009a) ----------

@@ -2,10 +2,11 @@
 
 Only what a buyer may see (NF-24): registry and seller facts, the verified facts of read car
 documents with their type, quote and page (never a VIN, 043 GD-5), the badges with their
-reasons, the model key with the revision of the comparison served for it (spec 060), and the
-seller's published replies on this listing (Q-9). Never an unverified fact, a nudge, a file, a
-storage key or anything of a check-only document (spec 047 SC-2): leaving those out of
-`document_revisions` also keeps their chunks out of the search.
+reasons, the model key with the revision of the comparison served for it (spec 060), the
+seller's published replies on this listing (Q-9) and the model catalog facts the question calls
+for (spec 063B). Never an unverified fact, a nudge, a file, a storage key or anything of a
+check-only document (spec 047 SC-2): leaving those out of `document_revisions` also keeps their
+chunks out of the search.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from listing.buyer_guard import VIN_FACT_NAMES
+from listing.catalog_facts import with_catalog_facts
 from listing.disclosure_text import description, heading
 from listing.listing_evidence import public_badges, rule_document
 from listing.model_stats import current_model_stats, model_ref
@@ -64,7 +66,9 @@ def answer_request(
                 ).all()
             ),
         ),
-        facts=buyer_visible_facts(db, listing.id),
+        facts=with_catalog_facts(
+            db, listing, question.text, buyer_visible_facts(db, listing.id), stale_days
+        ),
         badges=badge_reasons(db, listing.id, question.language),
         statements=seller_statements(db, listing.id),
     )
