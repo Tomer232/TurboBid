@@ -44,6 +44,11 @@ export class ListingCopy {
     return { title: merged("title"), description: merged("description") };
   }
 
+  /** The text the draft already holds, as the base the seller's next request rewrites. */
+  adopt(text: ListingTextOut): void {
+    if (this.result.kind === "none") this.result = { kind: "written", text };
+  }
+
   /** Records the seller's own words for one language of one field; null hands it back. */
   editByHand(field: CopyField, language: Language, text: string | null): void {
     const own = { ...this.manual[field] };

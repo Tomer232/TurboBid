@@ -17,11 +17,17 @@ export function draftFileUrl(draftId: string, fileId: string): string {
   return `/api/listing/sell/drafts/${encodeURIComponent(draftId)}/files/${encodeURIComponent(fileId)}`;
 }
 
+/** The title the published listing will carry, with the trim it keeps as a separate fact. */
 function useCardTitle(card: DraftPreview): string {
   const locale = useLocale() as "he" | "en";
   const manual = card.manualTitle[locale];
   if (manual) return manual;
-  return [card.make?.[locale], card.model, card.trim, card.year].filter(Boolean).join(" ");
+  const listingTitle = card.title?.[locale];
+  if (!listingTitle) return [card.make?.[locale], card.model, card.trim, card.year].filter(Boolean).join(" ");
+  if (!card.trim || listingTitle.includes(card.trim)) return listingTitle;
+  // The automatic title ends in the year: the trim goes before it, as make/model/trim/year.
+  const year = card.year ? ` ${card.year}` : "";
+  return year && listingTitle.endsWith(year) ? `${listingTitle.slice(0, -year.length)} ${card.trim}${year}` : `${listingTitle} ${card.trim}`;
 }
 
 function Cover({ card, draftId }: { card: DraftPreview; draftId: string }) {

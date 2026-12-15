@@ -1,9 +1,10 @@
-import { lookUpPlate, sendSellTurn } from "@/lib/api/listing-browser";
+import { lookUpPlate, sendSellTurn, writeListingText } from "@/lib/api/listing-browser";
 import { problemOf } from "@/lib/api/request";
 import type {
   CarCard,
   DraftFileOut,
   ListingDestinationOut,
+  LocalizedText,
   PersonalImportCard,
   PlateLookupOut,
   Problem,
@@ -13,8 +14,12 @@ import type {
 } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
 import { amountIn, isBareAmount, mileageProblem, plateIn, startingPriceProblem, withoutPlate } from "@/lib/sell-intake";
+import { readCardEdit, type ClaimName, type UnsupportedClaim } from "@/components/draft-preview/card-edit";
+import type { HighlightTopic } from "@/components/draft-preview/highlights";
+import { ListingCopy } from "@/components/draft-preview/listing-copy";
+import { Publication, type PublicationState } from "@/components/draft-preview/publication";
 import { UploadQueue, type UploadSnapshot } from "@/components/sell-uploads/upload-queue";
-import { DraftWrites, TERM_FIELDS, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
+import { DraftWrites, TERM_FIELDS, type DraftChange, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
 import { readStoredIntake, storeIntake } from "./intake-storage";
 
 /** The question the conversation asked last; a bare number answers it. */
@@ -26,6 +31,8 @@ export type IntakeLine =
   | { kind: "ask"; topic: "plate" | "starting_price" | "photos" | "mileage" }
   | { kind: "car"; plate: string; car: CarCard | PersonalImportCard; lookup: PlateLookupOut }
   | { kind: "value"; field: TermField; value: number | string }
+  /** 065E: a claim the card leaves out, and why. */
+  | { kind: "unsupported"; claim: ClaimName; reason: UnsupportedClaim["reason"] }
   | { kind: "problem"; problem: Problem }
   | { kind: "destination"; destination: ListingDestinationOut }
   | { kind: "sign_in" }
@@ -61,13 +68,25 @@ export interface IntakeState {
   save: SaveState;
   /** A message is being read by the sell parser. */
   reading: boolean;
+  /** 065E: the draft's title as the listing will carry it; null before the first save. */
+  title: LocalizedText | null;
+  /** 065E: the languages the seller titled themselves. */
+  manualTitle: Partial<LocalizedText>;
+  /** 065E: topics the seller asked the card to put first. */
+  emphasis: HighlightTopic[];
+  /** 065E: where Publish is; it outlives a remount of the card. */
+  publishing: PublicationState;
 }
 
 const EMPTY: IntakeState = {
   entries: [], plate: null, car: null, lookingUp: false, intakeId: null, destination: null,
   terms: {}, readingSource: null, files: [], revision: null, uploads: null, asked: null, photosAsked: false, filesSettled: false,
-  mileageAsked: false, save: "none", reading: false,
+  mileageAsked: false, save: "none", reading: false, title: null, manualTitle: {}, emphasis: [],
+  publishing: { kind: "ready", listingId: null },
 };
+
+// Auction length is the parser's to read: "14 days" is no price.
+const DURATION_WORDS = /\d+\s*(?:days?|d|hours?|h)\b|ימים|יום|שעות|שבוע|weeks?/iu;
 
 /** Terms a new draft starts with when the seller says nothing about them: seven days, no reserve. */
 const DEFAULT_TERMS: IntakeTerms = { duration: "7d" };
@@ -77,6 +96,12 @@ const LISTABLE = new Set(["ok", "ok_personal_import"]);
 /** L-16: the km at the car's last test, a lower bound for any reading. */
 export function registryKm(car: CarCard | PersonalImportCard | null): number | null {
   return car && !isPersonalImport(car) ? (car.last_test_km ?? null) : null;
+}
+
+/** The languages whose title the seller wrote, as the draft holds them. */
+function manualTitleOf(draft: SellDraftOut): Partial<LocalizedText> {
+  const languages = (["he", "en"] as const).filter((language) => draft.title_source?.[language] === "manual");
+  return Object.fromEntries(languages.map((language) => [language, draft.title[language]]));
 }
 
 /** 065B: the seller conversation for one car at a time. It asks for the opening price as soon
@@ -93,6 +118,10 @@ export class SellerIntake {
   private generation = 0;
   private writes: DraftWrites | null = null;
   private uploads: UploadQueue | null = null;
+  /** 065E: the listing's bilingual copy for this car, written by listing-service. */
+  private copy: ListingCopy | null = null;
+  private described = false;
+  private publication: Publication | null = null;
   private nextId = 0;
   private listeners = new Set<() => void>();
 
@@ -166,6 +195,7 @@ export class SellerIntake {
     const hasNumber = /\d/u.test(rest);
     if (plate && plate !== this.state.plate) this.chooseCar(plate, !hasNumber);
     if (isBareAmount(rest) && this.fillAmount(rest)) return null;
+    if (!plate && this.cardEditable() && !DURATION_WORDS.test(rest) && this.editCard(rest)) return null;
     // Words with no number beside a plate add nothing a model call would find; without any car
     // yet, they can only be asked for the plate.
     if ((plate && !hasNumber) || !(this.state.plate || hasNumber)) {
@@ -212,6 +242,11 @@ export class SellerIntake {
     this.writes?.retry();
   }
 
+  /** 065E: the seller pressed Publish on the card showing the draft's current revision. */
+  publish(): void {
+    if (this.writes && this.publication) void this.publication.publish(this.writes.currentRevision);
+  }
+
   private chooseCar(plate: string, askPriceNow: boolean): void {
     this.leaveCar();
     this.update({ plate, lookingUp: true });
@@ -231,6 +266,9 @@ export class SellerIntake {
   private stopWrites(): void {
     this.writes?.stop();
     this.writes = null;
+    this.copy = null;
+    this.described = false;
+    this.publication = null;
     this.uploads?.stop();
     this.uploads = null;
   }
@@ -242,6 +280,7 @@ export class SellerIntake {
       if (!isCurrent()) return;
       if (!LISTABLE.has(lookup.outcome) || !lookup.car) return this.refuseCar({ status: 422, code: lookup.outcome, request_id: null });
       this.update({ car: lookup.car, lookingUp: false });
+      if (!isPersonalImport(lookup.car)) this.copy = new ListingCopy(writeListingText, () => this.state.title ?? { he: "", en: "" }, () => {});
       this.say({ kind: "car", plate, car: lookup.car, lookup });
       this.startWrites();
       this.askNext();
@@ -287,6 +326,7 @@ export class SellerIntake {
       case "saved":
         return this.adopt(outcome.draft);
       case "destination":
+        this.followListing(outcome.destination.id);
         this.update({ destination: outcome.destination, asked: null, save: "none" });
         this.say({ kind: "destination", destination: outcome.destination });
         return;
@@ -322,9 +362,12 @@ export class SellerIntake {
     const defaults = Object.fromEntries(Object.entries(DEFAULT_TERMS).filter(([field]) => terms[field as TermField] === undefined));
     this.update({
       terms: { ...terms, ...defaults }, intakeId: draft.id, files: draft.files ?? [], revision: writes.currentRevision,
-      save: writes.busy ? "saving" : "saved",
+      save: writes.busy ? "saving" : "saved", title: draft.title,
+      manualTitle: writes.isUnsaved("title_overrides") ? this.state.manualTitle : manualTitleOf(draft),
     });
     if (!this.uploads) this.startUploads(writes, draft);
+    this.publication ??= this.newPublication(draft.id);
+    this.describeOnce(draft);
     this.remember();
     if (Object.keys(defaults).length) writes.queue(defaults);
     this.askNext();
@@ -401,11 +444,100 @@ export class SellerIntake {
   }
 
   private setTerms(change: IntakeTerms): void {
+    this.showTerms(change);
+    this.saveDraft(change, null, change.mileage !== undefined);
+  }
+
+  private showTerms(change: IntakeTerms): void {
     this.update({ terms: { ...this.state.terms, ...change }, ...(this.writes && { save: "saving" as const }) });
     for (const [field, value] of Object.entries(change)) this.say({ kind: "value", field: field as TermField, value });
-    this.writes?.queue(change);
     // A visitor's terms wait in the tab for the save after sign-in, whenever they were typed.
     this.remember();
+  }
+
+  /** 065E: saves a change. When `rewrite`, the listing's description is written again first and
+   * goes with it in the same revision; a failed writer leaves the last saved text. */
+  private saveDraft(change: DraftChange, instruction: string | null, rewrite: boolean): void {
+    const { writes, copy } = this;
+    const { plate, intakeId } = this.state;
+    const km = change.mileage ?? this.state.terms.mileage;
+    if (!writes) return;
+    if (rewrite && copy && plate && intakeId && km != null) {
+      const isCurrent = this.claim();
+      void writes.together(async () => {
+        await copy.request(plate, km, instruction);
+        const text = isCurrent() && copy.result.kind === "written" ? copy.current() : null;
+        return text ? { description: text.description } : {};
+      });
+    }
+    if (Object.keys(change).length) writes.queue(change);
+  }
+
+  /** The first description, once the draft is saved with a reading; a saved one is the base. */
+  private describeOnce(draft: SellDraftOut): void {
+    if (this.described || !this.copy) return;
+    if (draft.description) {
+      this.described = true;
+      this.copy.adopt({ title: draft.title, description: draft.description });
+    } else if (this.state.terms.mileage !== undefined) {
+      this.described = true;
+      this.saveDraft({}, null, true);
+    }
+  }
+
+  /** 065E: the card is up (a saved car, its price and a photo) and the draft can still change. */
+  private cardEditable(): boolean {
+    const { intakeId, car, terms, destination, files } = this.state;
+    const shown = intakeId && car && terms.starting_price !== undefined && files.some((file) => file.purpose === "gallery");
+    return Boolean(shown && this.writes && !destination && !this.publication?.locked);
+  }
+
+  /** 065E: a change the seller asked for on the card, read without the parser. Its terms, title
+   * and rewritten description go in one revision. False when the words ask nothing of the card. */
+  private editCard(words: string): boolean {
+    const { car } = this.state;
+    const edit = readCardEdit(words, car && !isPersonalImport(car) ? car : null);
+    const asksSomething = Object.keys(edit.terms).length || edit.title || edit.copyInstruction || edit.emphasis.length || edit.unsupported.length;
+    if (!asksSomething) return false;
+    for (const claim of edit.unsupported) this.say({ kind: "unsupported", ...claim });
+    if (edit.emphasis.length) this.update({ emphasis: edit.emphasis });
+    if (edit.title) this.update({ manualTitle: { ...this.state.manualTitle, ...edit.title } });
+    const terms = this.allowedTerms(edit.terms);
+    if (terms.mileage !== undefined) this.update({ readingSource: "typed" });
+    this.showTerms(terms);
+    this.remember();
+    const change: DraftChange = { ...terms, ...(edit.title && { title_overrides: edit.title }) };
+    this.saveDraft(change, edit.copyInstruction, edit.copyInstruction !== null || terms.mileage !== undefined);
+    return true;
+  }
+
+  /** The terms of a card edit that pass the same checks as typed ones; each refusal is said. */
+  private allowedTerms(terms: IntakeTerms): IntakeTerms {
+    const allowed = { ...terms };
+    const refusals: [keyof IntakeTerms, string | null][] = [
+      ["starting_price", allowed.starting_price === undefined ? null : startingPriceProblem(allowed.starting_price)],
+      ["mileage", allowed.mileage === undefined ? null : mileageProblem(allowed.mileage, registryKm(this.state.car))],
+    ];
+    for (const [field, code] of refusals) {
+      if (!code) continue;
+      delete allowed[field];
+      this.say({ kind: "problem", problem: { status: 422, code, request_id: null } });
+    }
+    return allowed;
+  }
+
+  private newPublication(listingId: string): Publication {
+    const isCurrent = this.claim();
+    return new Publication(listingId, (publishing) => {
+      if (isCurrent()) this.update({ publishing });
+    });
+  }
+
+  /** The draft is a listing already (a reload, or a write after Publish): its status is read
+   * back, and nothing is sent. */
+  private followListing(listingId: string): void {
+    this.publication ??= this.newPublication(listingId);
+    if (this.state.publishing.kind === "ready") void this.publication.resume(listingId);
   }
 
   /** One sell-parser call for words that are more than a number. */

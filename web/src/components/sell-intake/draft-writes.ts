@@ -1,6 +1,6 @@
 import { changeSellDraft, getSellDraft, startSellDraft } from "@/lib/api/listing-browser";
 import { ApiError, problemOf } from "@/lib/api/request";
-import type { DraftFileOut, Duration, ListingDestinationOut, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
+import type { DraftFileOut, Duration, ListingDestinationOut, LocalizedText, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
 import { newOperationId, type DraftRevision, type Written } from "@/components/sell-uploads/draft-revision";
 
 /** The terms the seller conversation collects for one car. */
@@ -17,6 +17,14 @@ export type TermField = keyof IntakeTerms;
 export type TermChange = { [Field in TermField]?: IntakeTerms[Field] | null };
 
 export const TERM_FIELDS: TermField[] = ["starting_price", "mileage", "reserve_price", "duration"];
+
+/** 065E: terms with the listing's copy, saved as one revision. */
+export interface DraftChange extends TermChange {
+  title_overrides?: { he?: string | null; en?: string | null };
+  description?: LocalizedText;
+}
+
+const CHANGE_FIELDS: (keyof DraftChange)[] = [...TERM_FIELDS, "title_overrides", "description"];
 
 /** What became of a write, for the conversation to show. */
 export type WriteOutcome =
@@ -56,7 +64,9 @@ function isRetryable(problem: Problem): boolean {
 export class DraftWrites implements DraftRevision {
   intakeId: string | null = null;
   private revision = 0;
-  private unsaved: TermChange = {};
+  private unsaved: DraftChange = {};
+  /** 065E: copy being written to go with the queued terms; they wait for it. */
+  private held = 0;
   private inFlight: SellDraftPatchIn | null = null;
   private startOperation: string | null = null;
   private starting = false;
@@ -78,7 +88,7 @@ export class DraftWrites implements DraftRevision {
 
   /** True while a request is on its way or a term waits to be saved. */
   get busy(): boolean {
-    return this.starting || this.inFlight !== null || Object.keys(this.unsaved).length > 0;
+    return this.starting || this.held > 0 || this.inFlight !== null || Object.keys(this.unsaved).length > 0;
   }
 
   /** The draft's revision as the last write or read left it. */
@@ -87,7 +97,7 @@ export class DraftWrites implements DraftRevision {
   }
 
   /** True while `field` holds a value the server has not acknowledged. */
-  isUnsaved(field: TermField): boolean {
+  isUnsaved(field: keyof DraftChange): boolean {
     return field in this.unsaved;
   }
 
@@ -116,10 +126,23 @@ export class DraftWrites implements DraftRevision {
   }
 
   /** Terms to save; a later value for a field replaces one not sent yet. */
-  queue(change: TermChange): void {
+  queue(change: DraftChange): void {
     if (this.stopped) return;
     this.unsaved = { ...this.unsaved, ...change };
     void this.flush();
+  }
+
+  /** 065E: holds queued changes until `addition` answers, then sends them with what it adds,
+   * so a term and the copy written for it land in one revision. */
+  async together(addition: () => Promise<DraftChange>): Promise<void> {
+    this.held += 1;
+    try {
+      const added = await addition();
+      if (!this.stopped) this.unsaved = { ...this.unsaved, ...added };
+    } finally {
+      this.held -= 1;
+      void this.flush();
+    }
   }
 
   /** Sends the failed request again, with its operation ID. */
@@ -218,7 +241,7 @@ export class DraftWrites implements DraftRevision {
   }
 
   private async flush(): Promise<void> {
-    if (this.stopped || this.waitingForRetry || !this.intakeId || this.inFlight || this.patching || this.fileWriting) {
+    if (this.stopped || this.waitingForRetry || this.held > 0 || !this.intakeId || this.inFlight || this.patching || this.fileWriting) {
       return;
     }
     if (Object.keys(this.unsaved).length === 0) return;
@@ -245,7 +268,7 @@ export class DraftWrites implements DraftRevision {
   private acknowledge(change: SellDraftPatchIn, draft: SellDraftOut): void {
     this.revision = draft.revision;
     const unsaved = { ...this.unsaved };
-    for (const field of TERM_FIELDS) {
+    for (const field of CHANGE_FIELDS) {
       if (field in change && unsaved[field] === change[field]) delete unsaved[field];
     }
     this.unsaved = unsaved;

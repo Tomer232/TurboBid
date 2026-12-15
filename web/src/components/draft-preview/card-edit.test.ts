@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CarCard } from "@/lib/api/types";
 import type { SpecSheet } from "./highlights";
-import { MOST_INSTRUCTION_CHARACTERS, readCardEdit } from "./card-edit";
+import { MOST_INSTRUCTION_CHARACTERS, MOST_TITLE_CHARACTERS, readCardEdit } from "./card-edit";
 
 const CAR = { owner_count: 2 } as CarCard;
 
@@ -21,6 +21,7 @@ describe("065E card edits", () => {
       emphasis: [],
       unsupported: [],
       copyInstruction: null,
+      title: null,
     });
   });
 
@@ -58,6 +59,14 @@ describe("065E card edits", () => {
       { claim: "roof_window", reason: "contradicts_evidence" },
       { claim: "four_wheel_drive", reason: "contradicts_evidence" },
     ]);
+  });
+
+  it("reads the seller's own title in its language, with no term or claim taken from it", () => {
+    expect(readCardEdit("כותרת: מאזדה 3 2019 גג נפתח", CAR)).toEqual({
+      terms: {}, emphasis: [], unsupported: [], copyInstruction: null, title: { he: "מאזדה 3 2019 גג נפתח" },
+    });
+    expect(readCardEdit("change the title to Mazda 3, one careful owner", CAR).title).toEqual({ en: "Mazda 3, one careful owner" });
+    expect(readCardEdit(`title: ${"x".repeat(200)}`, CAR).title?.en).toHaveLength(MOST_TITLE_CHARACTERS);
   });
 
   it("bounds the instruction", () => {

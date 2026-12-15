@@ -971,7 +971,10 @@ export interface SellDraftOut {
   revision: number;
   car: CarCard | PersonalImportCard;
   title: LocalizedText;
+  title_source?: LocalizedTitleSource;
   terms: SellDraftTerms;
+  /** Null until a description is saved. */
+  description?: LocalizedText | null;
   files?: DraftFileOut[];
   missing: ("mileage" | "starting_price" | "duration" | "custom_ends_at")[];
   next_step: DraftStep | "review";
@@ -995,4 +998,7 @@ export interface SellDraftPatchIn {
   starting_price?: number | null;
   reserve_price?: number | null;
   duration?: Duration | null;
+  /** Per language; null restores that language's automatic title. */
+  title_overrides?: { he?: string | null; en?: string | null };
+  description?: LocalizedText;
 }
