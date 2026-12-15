@@ -4,6 +4,8 @@ How `docs/requirements.md` is cut into buildable specs, in what order, and the c
 
 ## Specs and order
 
+[065 · Final demo task queue](065/README.md) splits the approved journeys into eleven independently reviewable tasks.
+
 [063 · Vehicle knowledge](063/README.md) covers shared model evidence, listing Q&A, search and independent verification.
 
 [060 · Israeli model comparisons](060-registry-insights.md) is ready. Extends 014 and 016 across listing, agent and web.

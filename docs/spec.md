@@ -18,11 +18,11 @@
 | # | User | System |
 |---|---|---|
 | 1 | Seller signs up (email, display name, password) and types the plate, or photographs the plate or licence in the chat | Shows the car from its copy of the registry (model, year, owners, last test mileage). Off the road, scrapped, out-of-scope class or unknown: rejected with the reason |
-| 2 | Seller adds photos (required), mileage (prefilled from the registry), prices, optional reserve, duration and documents; edits the title and description the model wrote in Hebrew and English | Saves the listing, stores files in S3, emits `listing.created` |
+| 2 | Seller adds photos (required), current km (ask if no meter reading), opening ₪ price, optional documents and reserve, default 7 days; edits the title and description the model wrote in Hebrew and English | Autosaves privately. Seller approves the editable chat card. Submission emits `listing.created` |
 | 3 | | Status `checking`. The worker reads each document, cross-checks it with the registry and sets the badges, then `live`, or `check_failed` with a reason (a licence VIN that differs from the registry blocks). The seller sees missing dates and can correct conflicting uploads |
-| 4 | Buyer browses, or describes the car they need | Ranks by trust. The seven highest-ranked live cars rotate. Each feature opens the car and summarizes actual evidence. Chat filters results. The logo returns to live auctions with filters cleared. Back preserves the buyer's exploration. |
-| 5 | Buyer opens a listing and asks a question | Shows the auction panel, badges with reasons and chat. Ask opens a conversation pinned to that car. The chat control toggles views without losing input. Answers with quotes, or says "not provided" and forwards the question; the seller's reply is published as their statement |
-| 6 | Buyer bids | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
+| 4 | Buyer browses, or describes the car they need | Ranks by trust. The seven highest-ranked live cars rotate. Each feature opens the car and summarizes actual evidence. Buy resets home. First message opens chat beside ranked results. The logo returns to live auctions with filters cleared. Back preserves the buyer's exploration. |
+| 5 | Buyer asks about a visible or opened car | Shows the auction panel, badges with reasons and chat. Resolve visible references by ID and keep follow-up context. The chat control toggles views without losing input. Answers with quotes, or says "not provided" and forwards the question; the seller's reply is published as their statement |
+| 6 | Buyer confirms car and amount in chat or form | Saves the bid, emits `bid.placed`, emails the outbid bidder and the seller |
 | 7 | | At the end time, closes the auction: sold if the highest bid meets the reserve; emails the winner and the seller |
 
 **The two badges** (ADR 011, planned). Ask for claims history during current ownership, capped at three years. Verified vehicle events survive resale.

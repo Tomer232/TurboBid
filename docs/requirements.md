@@ -30,7 +30,7 @@ flowchart LR
 
 **In:** Hebrew and English throughout; Israeli private and light-commercial cars, found by licence plate; auction with an optional hidden reserve; any car document, read into one fixed catalogue of facts (ADR 008); two rule-based badges, Seller and Car; trust rank; an assistant that answers with quotes and finds cars from a description; a chat that takes a seller from a plate to a draft (ADR 006); price range; read-only MCP.
 
-**Out for this build:** payments, identity verification of people, forgery detection, annual-test defects (not published), history for cars first registered before 2017 (the registry has none), motorcycles, trucks, taxis and buses, the police stolen-vehicle check (a web form, not a dataset), an agent that bids for a buyer, an agent that talks for the seller, MCP tools that write.
+**Out for this build:** payments, identity verification of people, forgery detection, annual-test defects (not published), history for cars first registered before 2017 (the registry has none), motorcycles, trucks, taxis and buses, the police stolen-vehicle check (a web form, not a dataset), autonomous bidding without exact buyer confirmation, an agent that talks for the seller, MCP tools that write.
 
 **Not in this build, not ruled out:** fixed-price selling.
 
@@ -73,7 +73,7 @@ The copy of the Ministry of Transport open data that everything else reads. Data
 
 | ID | Requirement | P |
 |---|---|---|
-| L-1 | A seller creates a draft with: plate number, current mileage, title, description, starting price, optional reserve price, auction duration. Make, model, year and the other car details come from the registry (G-9) and are not typed. The mileage is prefilled from the registry when it holds one (L-16); the title and description are written by the model and the seller can edit them (L-15) (spec 021) | M |
+| L-1 | A seller creates a draft with: plate number, current mileage, title, description, starting price, optional reserve price, auction duration. Make, model, year and the other car details come from the registry (G-9) and are not typed. The legacy form can prefill registry mileage. Chat requires current km from the seller or meter (DJ-3); the title and description are written by the model and the seller can edit them (L-15) (spec 021) | M |
 | L-2 | The plate is validated on input: 7 or 8 digits after dashes and spaces are removed. A bad plate is rejected with `invalid_plate` before anything is saved | M |
 | L-3 | A draft can be created only when the lookup outcome is `ok` or `ok_personal_import`. Every other outcome is rejected with its code (G-8) and a message the seller can act on | M |
 | L-4 | Duration is picked from a fixed set (10 min, 1 h, 24 h, 7 days, 30 days) or is a custom end time between 10 minutes and 30 days ahead. For a fixed duration the clock starts when the listing goes live, not at submission (spec 021) | M |
@@ -195,7 +195,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 
 | ID | Requirement | P |
 |---|---|---|
-| Q-1 | A signed-in user asks a question on a live listing, in a chat input at the bottom of the listing page. Each question is answered on its own | M |
+| Q-1 | A signed-in user can ask from the listing or about a visible car. Resolve the subject first, then answer each question independently | M |
 | Q-2 | An answer uses only: the listing's facts (including scoped model equipment per ADR 016) and badge reasons, its document chunks (car documents only, ADR 010), published seller statements, per-model statistics and the price range. The model returns each factual sentence with a citation: a source id and a quote | M |
 | Q-3 | **Quote check, in code.** Each quote must appear word for word in its cited source after whitespace is normalised. A sentence whose quote fails is dropped. If no factual sentence is left, the answer is "not provided" | M |
 | Q-4 | On "not provided" the buyer sees "This listing doesn't say" and the question is forwarded to the seller. "Sent to the seller" shows only once listing-service has stored and forwarded it, never for a failed, declined, refused, pending or signed-out question. The document that would answer is kept as private guidance on the seller's own routes and never shown to a buyer or visitor, new or stored (059D BA-2 to BA-4). A question about the car's insurance is forwarded the same way and never answered from a document (ADR 010) | M |
@@ -213,7 +213,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | Q-14 | The assistant answers in the language of the question, Hebrew or English, whatever the page's locale (I-10) | M |
 | Q-15 | The question agent's tools: `get_facts`, `search_chunks`, `ask_seller`, and `get_price_range` once the price range is resumed. No others. `search_listings` is the MCP tool and the find route, not an agent tool | M |
 | Q-16 | **Sell in chat.** In the home chat bar a signed-in user says they want to sell a car and gives its plate. The same model call that fills the find filters (Q-11) also says whether the message is about finding a car or about the user's own car. The chat shows the registry car and collects mileage, starting price, optional reserve and duration over as many messages as it takes (spec 024) | S |
-| Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. The draft is created, or an existing draft changed, by the form's own routes and only when the seller presses the button on the summary. The model has no tool that writes | S |
+| Q-17 | In the sell chat the model only returns typed values: plate, mileage, prices, duration, and which of the seller's own cars is meant. Code validates each with the sell form's rules and decides what is still missing. Explicit sale intent permits private autosave via owner routes. Only the seller approves publication (ADR 017). The model has no tool that writes | S |
 | Q-18 | The plate can be given as a photo of the car's plate or of the vehicle licence (JPEG or PNG, up to 10 MB). One model call reads the plate or says it cannot; it never guesses a digit. The photo is not stored | S |
 | Q-19 | A car the seller already has open (L-19) is recognised in the chat by its plate or by words naming it. The chat then continues with that listing: a draft can be changed from the chat, a listing in `checking` or `live` is shown with its links and cannot be changed (L-8). No second listing is created | S |
 | Q-20 | Once the chat is about the seller's draft, the photos and documents are added and the listing is submitted in the chat, through the draft page's own routes. A file sent from the chat bar is then a document for that draft (spec 024) | S |
@@ -238,7 +238,7 @@ A LangGraph agent answers questions about a listing. Find me a car (Q-11, Q-12) 
 | B-11 | Anti-sniping: a bid in the last 2 minutes extends the auction by 2 minutes | C |
 | B-12 | Reserve price: optional, set by the seller at creation, at or above the starting price, never shown to buyers. The listing shows only "reserve met" or "reserve not met" | M |
 | B-13 | The maximum bid is ₪5,000,000. The bid route refuses a higher amount with `422 bid_too_high` and `maximum_bid` in the body; the web form refuses it with its own localized message before sending (Tomer, 10 Dec 2026, spec 044) | M |
-| B-14 | The web asks the user to confirm the exact amount in a dialog before a bid is sent: Confirm places it, Edit (or Escape) returns to the field with the amount kept and sends nothing (Tomer, 10 Dec 2026, spec 044) | M |
+| B-14 | The web asks the user to confirm the car and exact amount in a dialog or inline chat card before a bid is sent: Confirm places it, Edit (or Escape) returns to the field with the amount kept and sends nothing (Tomer, 10 Dec 2026, spec 044) | M |
 | B-15 | The bid field prefilled with the minimum selects its value on focus, so typing replaces the minimum instead of appending to it (spec 044) | M |
 
 ## 9. Notifications (N)
@@ -319,7 +319,23 @@ Not a separate service: listing-service mounts the endpoint on its own app (ADR 
 | W-10 | Every page exists in Hebrew and English with a language switch, and follows section 14 (I-1 to I-13) | M |
 | W-11 | Switching language on the sell form keeps the plate, the looked-up car and every typed field (spec 021) | M |
 | W-12 | A draft's page says it is a draft that buyers cannot see, and lists what is missing before it can be submitted (spec 021) | M |
-| W-13 | The home chat bar has an attach button and, on phones and tablets, a camera button, for the plate photo (Q-18). The sell chat replaces the browsing view the way search results do (spec 024) | S |
+| W-13 | The home chat bar has an attach button and, on phones and tablets, a camera button, for the plate photo (Q-18). Seller chat fills the workspace. Buyer chat opens beside results on the first message (065A) | S |
+
+### Demo journeys (DJ)
+
+[ADR 017](adr/017-demo-conversation.md) and [065](specs/065/README.md) govern the conversational path. M here means required for this demo.
+
+| ID | Behavior | Priority |
+|---|---|---|
+| DJ-1 | Sell opens full-screen. Buy returns to clean live home. First buyer send opens split view before the response | M |
+| DJ-2 | Explicit sale starts private intake. Ask opening price during lookup. Default to ILS, 7 days, no reserve | M |
+| DJ-3 | Route mixed photos and optional evidence privately. Ask current km unless already typed or read from an unambiguous meter | M |
+| DJ-4 | One editable evidence-based preview, one publication approval, real status through live | M |
+| DJ-5 | Return immediate ranked recommendations for lifestyle queries while preserving hard constraints | M |
+| DJ-6 | Resolve visible references from the view before submit, deduplicate listing IDs and clarify genuine ambiguity | M |
+| DJ-7 | Ask, compare and remember the resolved car without opening its page | M |
+| DJ-8 | Ask only for missing bid details. Require confirmation of exact car and amount before submission | M |
+| DJ-9 | Rehearse the uninterrupted Hebrew journey in 3–4 minutes and report local and live evidence separately | M |
 
 ## 14. Languages (I)
 
