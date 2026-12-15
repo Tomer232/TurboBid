@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from listing.find_criteria import Search, criteria_of, value_label
+from listing.find_criteria import CATALOG_PARTS, Search, catalog_criteria, criteria_of, value_label
 from listing.find_guidance import EXPLANATIONS
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import Fuel
@@ -107,9 +107,16 @@ def unsupported_keys(search: Search, wanted: FindFiltersResult) -> list[str]:
     keys += [
         name
         for name, value in search.constraints
-        if value is not None and name not in WATCHED_CONSTRAINTS
+        if value is not None and name not in WATCHED_CONSTRAINTS and name not in CATALOG_PARTS
     ]
-    keys += [f"prefer.{name}" for name, value in search.preferences if value is not None]
+    required, preferred = catalog_criteria(search, wanted.language)
+    keys += [criterion.key for criterion in required]
+    keys += [
+        f"prefer.{name}"
+        for name, value in search.preferences
+        if value is not None and name not in CATALOG_PARTS
+    ]
+    keys += [criterion.key for criterion in preferred]
     keys += [f"topic.{request.topic}" for request in wanted.unsupported]
     if wanted.query.strip():
         keys.append("query")

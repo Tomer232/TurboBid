@@ -8,22 +8,30 @@ is in the request's language, whatever the page's language is.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from babel.numbers import format_decimal
+from tb_common.find_catalog import SIGNALS, signal_conditions
+from tb_common.vehicle_catalog import vehicle_catalog
+from tb_common.vehicle_questions import display_value
 
 from listing import find_registry
 from listing.badge_rules import GREEN
+from listing.catalog_evidence import CatalogEvidence, EvidenceState, clean_text, normalized_name
 from listing.disclosure_text import description
 from listing.email_text import BABEL_LOCALES, format_price
+from listing.find_criteria import field_name
 from listing.listing_card import badge_name, reason_text, ui_label
 from listing.listing_filters import HYBRID_FUEL_BY_BASE
 from listing.models import HYBRID_DRIVE_TECHNOLOGIES, Badge
 from listing.registry_body_types import body_type_of
 from listing.registry_sources import drive_technology_of
-from listing.schemas import FindConstraints, FindFilters, ReasonOut
+from listing.schemas import FindConstraints, FindFilters, FindPreferences, ReasonOut
 from listing.sports_cars import SportsRequest, sporty_model
+
+if TYPE_CHECKING:
+    from listing.find_criteria import Search
 
 # The sporty model fact; the web UI catalogue has no entry for it.
 SPORTY_MODEL_FACT = {
@@ -56,6 +64,8 @@ class ListingFacts:
     seats: int | None
     badges: list[Badge]  # in the badge order of badge_rules.BADGES
     mileage: int | None = None  # the listed odometer reading, km
+    # 063C: the model's catalog evidence for the keys the search names, by key.
+    catalog: dict[str, CatalogEvidence] = field(default_factory=dict)
 
 
 def why_line(
@@ -64,15 +74,21 @@ def why_line(
     facts: ListingFacts,
     sports: SportsRequest | None = None,
     constraints: FindConstraints | None = None,
+    preferences: FindPreferences | None = None,
 ) -> str:
     """For a sports car or hot hatch request, the registry model that makes the car one;
     then the facts that satisfy each filter that was set, in F-1's order, and each further
-    constraint; then, with fewer than two facts, the reason the listing's first green badge
-    gives first."""
+    constraint; then the catalog facts behind each catalog condition and each preference or
+    signal the car meets (063C); then, with fewer than two facts, the reason the listing's
+    first green badge gives first."""
     parts = [] if sports is None else [sporty_model_fact(language, sports, facts.car)]
     parts += filter_facts(language, filters, facts)
     if constraints is not None:
         parts += constraint_facts(language, filters, constraints, facts)
+    if preferences is not None and "performance" in (preferences.signals or []):
+        parts += performance_facts(language, sports, facts.car)
+    parts += catalog_facts(language, constraints, preferences, facts.catalog)
+    parts = list(dict.fromkeys(parts))
     if len(parts) < MIN_FILTER_FACTS:
         reason = best_badge_reason(language, facts.badges)
         if reason is not None:
@@ -193,3 +209,84 @@ def best_badge_reason(language: str, badges: list[Badge]) -> str | None:
                         return description(language, ReasonOut(**reason))
                     return reason_text(language, reason["rule_id"], reason["params"])
     return None
+
+
+# ---------- spec 063C: catalog evidence behind conditions and preferences ----------
+
+
+def catalog_keys(search: Search) -> list[str]:
+    """Every dictionary key the search's catalog groups and signals name."""
+    groups = [g.model_dump()["any_of"] for g in search.constraints.catalog or []]
+    groups += [g.model_dump()["any_of"] for g in search.preferences.catalog or []]
+    groups += [signal_conditions(s) for s in search.signals]
+    return list(dict.fromkeys(condition["key"] for group in groups for condition in group))
+
+
+def meets(condition: dict[str, Any], evidence: CatalogEvidence | None) -> bool:
+    """The Python reading of one condition on known evidence; anything else never meets."""
+    if evidence is None or evidence.state is not EvidenceState.known:
+        return False
+    op, value, known = condition["op"], condition["value"], evidence.value
+    if isinstance(known, str) and vehicle_catalog().field(condition["key"]).type == "name":
+        names = value if isinstance(value, list) else [value]
+        value = [normalized_name(clean_text(name) or "") for name in names]
+    if op == "min":
+        return known >= value
+    if op == "max":
+        return known <= value
+    matched = known in value if isinstance(value, list) else known == value
+    return matched if op == "eq" else not matched
+
+
+def fact_text(language: str, evidence: CatalogEvidence) -> str:
+    """A met condition's own value: a present feature by its name, a missing one as absent,
+    and a number or a category with its label."""
+    catalog_field = vehicle_catalog().field(evidence.key)
+    name = catalog_field.label.text(language).split(" e.g.")[0]
+    if evidence.value is True:
+        return name
+    if evidence.value is False:
+        return ("ללא " if language == "he" else "No ") + field_name(catalog_field, language)
+    return f"{name}: {display_value(catalog_field, evidence.value, language)}"
+
+
+def catalog_facts(
+    language: str,
+    constraints: FindConstraints | None,
+    preferences: FindPreferences | None,
+    evidence: dict[str, CatalogEvidence],
+) -> list[str]:
+    """For each required group, the alternative the car meets; for each preference group
+    and signal, every alternative the car meets. Values only as the catalog states them."""
+    facts: list[str] = []
+    for group in (constraints.catalog if constraints else None) or []:
+        alternatives = group.model_dump()["any_of"]
+        met = next((a for a in alternatives if meets(a, evidence.get(a["key"]))), None)
+        if met is not None:
+            facts.append(fact_text(language, evidence[met["key"]]))
+    groups = [
+        g.model_dump()["any_of"] for g in (preferences.catalog if preferences else None) or []
+    ]
+    requested = set((preferences.signals if preferences else None) or [])
+    groups += [signal_conditions(s) for s in SIGNALS if s in requested]
+    for alternatives in groups:
+        facts += [
+            fact_text(language, evidence[a["key"]])
+            for a in alternatives
+            if meets(a, evidence.get(a["key"]))
+        ]
+    return list(dict.fromkeys(facts))
+
+
+def performance_facts(
+    language: str, sports: SportsRequest | None, car: dict[str, Any]
+) -> list[str]:
+    """The reviewed performance model, unless a sports request already named it, and the
+    known horsepower, which ranks equal cars and is only a proxy."""
+    facts = []
+    if sports is None and sporty_model(car, SportsRequest.sports) is not None:
+        facts.append(sporty_model_fact(language, SportsRequest.sports, car))
+    horsepower = (car.get("specs") or {}).get("horsepower")
+    if isinstance(horsepower, int) and not isinstance(horsepower, bool) and horsepower > 0:
+        facts.append(CONSTRAINT_FACTS[language]["horsepower"].format(count=horsepower))
+    return facts

@@ -9,6 +9,8 @@ a car whose record lacks the value fails both a requirement and an exclusion.
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import (
     ColumnElement,
     Integer,
@@ -22,8 +24,10 @@ from sqlalchemy import (
     or_,
     select,
 )
+from tb_common.find_catalog import SIGNALS, group_id, signal_conditions
 
 from listing.badge_rules import GREEN, RED
+from listing.catalog_evidence import CatalogSnapshot, catalog_predicate
 from listing.find_registry import COLOR_BY_PAINT, ORIGIN_BY_MAKE
 from listing.models import (
     HYBRID_DRIVE_TECHNOLOGIES,
@@ -291,6 +295,42 @@ def constraint_conditions(constraints: FindConstraints) -> list[ColumnElement[bo
     return conditions
 
 
+# ---------- spec 063C: catalog groups and signals ----------
+
+type Alternatives = list[dict[str, Any]]
+
+
+def any_of_condition(alternatives: Alternatives, snapshot: CatalogSnapshot) -> ColumnElement[bool]:
+    """True when the car's known catalog evidence meets one alternative. Unknown evidence is
+    SQL NULL, so it never meets a requirement, an exclusion or a preference."""
+    return or_(*(catalog_predicate(a["key"], a["op"], a["value"], snapshot) for a in alternatives))
+
+
+def catalog_conditions(
+    constraints: FindConstraints, snapshot: CatalogSnapshot | None
+) -> list[ColumnElement[bool]]:
+    """Each required group as one condition, applied with the others before any limit."""
+    groups = constraints.catalog or []
+    if groups and snapshot is None:
+        raise ValueError("catalog groups need a catalog snapshot")
+    return [any_of_condition(group.model_dump()["any_of"], snapshot) for group in groups]
+
+
+def scored_groups(preferences: FindPreferences) -> list[tuple[str, Alternatives]]:
+    """The preference groups and signals that earn a point each, as (name, alternatives):
+    explicit groups first, then signals in the dictionary's order. Identical evidence is
+    counted once. The performance signal is scored in Python by the sports model rules."""
+    groups = [(f"group:{g.id}", g.model_dump()["any_of"]) for g in preferences.catalog or []]
+    requested = set(preferences.signals or [])
+    for signal in SIGNALS:
+        if signal in requested and signal != "performance":
+            groups.append((f"signal:{signal}", signal_conditions(signal)))
+    counted: dict[str, tuple[str, Alternatives]] = {}
+    for name, alternatives in groups:
+        counted.setdefault(group_id(alternatives), (name, alternatives))
+    return list(counted.values())
+
+
 def preference_conditions(
     preferences: FindPreferences, published: bool = False
 ) -> list[ColumnElement[bool]]:
@@ -320,8 +360,17 @@ def preference_conditions(
     return conditions
 
 
-def preference_score(preferences: FindPreferences, published: bool = False) -> ColumnElement[int]:
+def preference_score(
+    preferences: FindPreferences,
+    published: bool = False,
+    snapshot: CatalogSnapshot | None = None,
+) -> ColumnElement[int]:
     conditions = preference_conditions(preferences, published)
+    if snapshot is not None:
+        conditions += [
+            any_of_condition(alternatives, snapshot)
+            for _name, alternatives in scored_groups(preferences)
+        ]
     if not conditions:
         return literal(0)
     return sum((case((condition, 1), else_=0) for condition in conditions), literal(0))
