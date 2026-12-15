@@ -535,7 +535,9 @@ for (const locale of LOCALES) {
 
       test("the chat notice close takes the notice away from its edge", async ({ page }) => {
         await find(page, locale, "limit");
-        const close = page.locator("main").getByRole("button", { name: copy.chat.close, exact: true });
+        // 065A: the first search opens the conversation, so the bar and its notice sit in the
+        // chat column on a desktop; the notice is always beside the bar.
+        const close = page.locator("#chat-bar").locator("xpath=..").getByRole("button", { name: copy.chat.close, exact: true });
         await expectStandaloneTarget(page, close);
         await clickEdge(page, close);
         await expect(close).toHaveCount(0);
