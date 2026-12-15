@@ -80,6 +80,13 @@ CLAUSE_BREAK = re.compile(
     r"[,;:.!?]|\s(?:but|though|although|while|yet|however)\s|\s(?:אבל|אך|אולם|ואילו)\s",
     re.IGNORECASE,
 )
+# "and" or "or" that opens a fresh subject ends the reach of the wording before it, so in
+# "The registry does not confirm the trim and the roof is panoramic" the roof is asserted
+# panoramic, while "does not say whether it is panoramic and opens" stays limited. In Hebrew
+# a fresh subject is ו before a definite word: "אינו מאשר את הגימור והגג פנורמי".
+FRESH_SUBJECT = re.compile(
+    r"\s(?:and|or)\s+(?=(?:the|this|its|it|there|a|an)\b)|\sו(?=ה[א-ת])", re.IGNORECASE
+)
 _APOSTROPHES = str.maketrans(dict.fromkeys("\u2018\u2019\u02bc\u05f3`", "'"))
 
 type Assertion = tuple[str, bool]
@@ -96,10 +103,19 @@ def asserted_details(
             continue
         for name, pattern in limits.details.items():
             for match in pattern.finditer(clause):
-                before = clause[: match.start()]
+                before = _wording_before(clause, match.start())
                 if not UNTOLD.search(before):
                     found.add((name, not NEGATION.search(before)))
     return found
+
+
+def _wording_before(clause: str, position: int) -> str:
+    """The words before `position` that can limit or negate it: back to the start of the
+    clause or the last fresh subject before it."""
+    start = 0
+    for boundary in FRESH_SUBJECT.finditer(clause, 0, position):
+        start = boundary.end()
+    return clause[start:position]
 
 
 def overstates_catalog(sentence: str, cited: list[tuple[Source, str]]) -> bool:

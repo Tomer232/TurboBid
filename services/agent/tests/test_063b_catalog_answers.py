@@ -590,6 +590,17 @@ def assistant_answer(client, bedrock, question: str, fact, *sentences, **overrid
             ROOF_EN,
         ),
         ("הגג פנורמי ונפתח?", "הגג פנורמי והמרשם אינו מציין אם הוא נפתח.", ROOF_HE),
+        (
+            "Is the roof panoramic and does it open?",
+            "The registry does not confirm the trim and the roof is panoramic.",
+            ROOF_EN,
+        ),
+        ("הגג פנורמי ונפתח?", "המרשם אינו מאשר את רמת הגימור והגג פנורמי.", ROOF_HE),
+        (
+            "Does the sunroof open?",
+            "It is not known which trim this is, and it opens.",
+            ROOF_EN,
+        ),
         ("Does the sunroof open?", "Yes, the sunroof can be opened.", ROOF_EN),
         ("הגג פנורמי ונפתח?", "הגג פנורמי והוא נפתח.", ROOF_HE),
         ("הגג פנורמי ונפתח?", "יש ברכב חלון בגג פנורמי.", ROOF_HE),
@@ -666,6 +677,18 @@ def test_b2_the_supported_part_stays_and_the_answer_becomes_partial(client, bedr
             "הגג פנורמי ונפתח?",
             ROOF,
             "לפי מרשם הרכב יש חלון בגג, אך המרשם אינו מציין אם הגג פנורמי או נפתח.",
+            ROOF_HE,
+        ),
+        (
+            "Is the roof panoramic and does it open?",
+            ROOF,
+            "The registry does not say whether it is panoramic and opens.",
+            ROOF_EN,
+        ),
+        (
+            "הגג פנורמי ונפתח?",
+            ROOF,
+            "המרשם אינו מציין אם הגג פנורמי ונפתח.",
             ROOF_HE,
         ),
         (
@@ -805,6 +828,25 @@ def test_b2_a_reply_about_another_detail_the_opposite_or_another_part_backs_noth
     result = cite_reply_and_flag(client, bedrock, question, key, reply, claim)
 
     assert result["sentences"] == []
+
+
+@pytest.mark.parametrize(
+    ("question", "reply", "claim"),
+    [
+        (
+            ROOF_QUESTION["en"],
+            "The sunroof opens.",
+            "The seller says the roof does not leak and it opens.",
+        ),
+        (ROOF_QUESTION["he"], "הגג נפתח.", "לדברי המוכר הגג לא דולף והגג נפתח."),
+    ],
+)
+def test_b2_a_negation_before_a_fresh_subject_does_not_reach_the_detail(
+    client, bedrock, question, reply, claim
+):
+    result = cite_reply_and_flag(client, bedrock, question, ROOF, reply, claim)
+
+    assert [s["text"] for s in result["sentences"]] == [claim]
 
 
 @pytest.mark.parametrize(
