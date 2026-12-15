@@ -19,3 +19,14 @@ export function textProblem(text: string, { min, max }: TextLimits): string | nu
   if (length > max) return "string_too_long";
   return null;
 }
+
+const POINTING_EN = /^(?:(?:does|do|has|is)\s+)?(?:it|this|this car|the car)\s+(?:actually\s+|really\s+)?(?:have|has|got|come with)\s+(?:one|it|that|them|those)\s*\??$/i;
+const POINTING_HE = /^(?:האם\s+)?יש\s+(?:לו|לה|לרכב|ברכב)(?:\s+(?:באמת\s+)?(?:את\s+)?(?:זה|כזה|כזאת|כזו|אחד|אחת))?\s*\??$/;
+
+/** Spec 063B: "Does it have one?" names no feature, and every question is read on its own, so
+ * it is not sent: the buyer is asked which feature they mean. The assistant declines such a
+ * question too, without guessing. */
+export function pointsWithoutNaming(text: string): boolean {
+  const question = text.trim().replace(/\s+/g, " ");
+  return POINTING_EN.test(question) || POINTING_HE.test(question);
+}

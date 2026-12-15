@@ -1,4 +1,4 @@
-import { apiExchange, apiRequest, jsonBody } from "./request";
+import { ApiError, apiExchange, apiRequest, jsonBody } from "./request";
 import type {
   AuctionAnswer,
   AwaitingReplyList,
@@ -26,6 +26,7 @@ import type {
   PlatePhotoOut,
   QuestionLanguage,
   QuestionOut,
+  QuestionPage,
   ReturnIntentCreatedOut,
   ReturnIntentIn,
   ReturnIntentOut,
@@ -241,8 +242,38 @@ export function markAllMyNotificationsRead(): Promise<UnreadCountOut> {
 
 // ---------- questions (Q-1, Q-4) ----------
 
-export function askQuestion(listingId: string, text: string): Promise<QuestionOut | AuctionAnswer> {
-  return apiRequest(`${listingPath(listingId)}/questions`, { method: "POST", ...jsonBody({ text, accept_auction: true }) });
+/** Spec 063B: how long the bar waits for an answer. The listing gives the assistant 25 s; the
+ * rest is for the round trips. Past it the outcome is unknown, never "sent". */
+export const ASK_TIMEOUT_MS = 40_000;
+
+/** The problem of a question whose reply never came back, or came back unreadable: it may have
+ * been stored, so the bar checks the published list before the buyer asks again. */
+export const ANSWER_UNCONFIRMED = { status: 0, code: "answer_unconfirmed", request_id: null } as const;
+
+export async function askQuestion(listingId: string, text: string): Promise<QuestionOut | AuctionAnswer> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new ApiError({ ...ANSWER_UNCONFIRMED }));
+    }, ASK_TIMEOUT_MS);
+  });
+  try {
+    const asked = apiRequest<QuestionOut | AuctionAnswer>(`${listingPath(listingId)}/questions`, {
+      method: "POST",
+      ...jsonBody({ text, accept_auction: true }),
+      signal: controller.signal,
+    });
+    return await Promise.race([asked, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The newest published questions of a listing (QA-9). */
+export function listQuestions(listingId: string): Promise<QuestionPage> {
+  return apiRequest(`${listingPath(listingId)}/questions`, { cache: "no-store" });
 }
 
 export function replyToQuestion(questionId: string, text: string): Promise<QuestionOut> {
