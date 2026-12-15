@@ -368,7 +368,12 @@
       "short_no_basics": "מוכר —",
       "short_conflict": "מוכר: סתירה",
       "groups_done": "הושלמו: {groups}.",
-      "groups_none": "עוד לא הושלם אף רכיב."
+      "groups_none": "עוד לא הושלם אף רכיב.",
+      "simulated_level": "גילוי המוכר מדומה {level} מתוך 3 (מודעת הדמיה)",
+      "simulated_none": "גילוי המוכר מדומה — (מודעת הדמיה)",
+      "short_simulated_level": "מוכר {level} · הדמיה",
+      "short_simulated_none": "מוכר — · הדמיה",
+      "groups_simulated": "מדומה לצורך ההדגמה, לא נבדק: {groups}."
     },
     "groups": {
       "basics": "רישיון רכב ותמונת מד מרחק",
@@ -377,7 +382,8 @@
     },
     "group_state": {
       "earned": "הושלם",
-      "missing": "עוד לא"
+      "missing": "עוד לא",
+      "simulated": "מדומה, לא נבדק"
     },
     "car_headlines": {
       "no_history": "אין מספיק מידע להערכה",
@@ -420,7 +426,8 @@
       "earlier_note": "אומת לפני שהמוכר הנוכחי היה בעל הרכב.",
       "earlier_event": "{date}: <event></event>",
       "inspection": "הבדיקות האלה אינן מחליפות בדיקה עצמאית של הרכב לפני הקנייה.",
-      "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח."
+      "not_checked": "לא נבדקו: אותנטיות המסמכים, ליקויים בטסט השנתי ותאונות שתוקנו ללא תביעת ביטוח.",
+      "simulated": "מודעת הדגמה: רמת המוכר מדומה לצורך ההצגה. לא נבדקו מסמכים."
     },
     "findings": {
       "seller": {
@@ -432,7 +439,8 @@
         "service_earned": "תועד טיפול בבעלות הנוכחית ב־24 החודשים האחרונים",
         "service_not_earned": "לא אומת טיפול אחרון בבעלות הנוכחית",
         "claims_earned": "תיעוד התביעות עומד בסף הכיסוי",
-        "claims_not_earned": "כיסוי התביעות אינו מספיק"
+        "claims_not_earned": "כיסוי התביעות אינו מספיק",
+        "simulated_disclosure": "רמה מדומה למודעת הדגמה; לא נבדקו מסמכים"
       },
       "car": {
         "mileage_rollback": "קריאת מד המרחק המאוחרת נמוכה יותר",
@@ -494,7 +502,8 @@
         "service_recall_open": "קריאת שירות פתוחה",
         "inspection_expired": "אין בדיקה עדכנית",
         "station_not_licensed": "מכון לא אומת"
-      }
+      },
+      "simulated": "רמה מדומה {level}"
     }
   },
   "document_types": {

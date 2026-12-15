@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { useFormats } from "@/i18n/format";
 import type { BadgeName, BadgeOut, ListingFactOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { hasDisclosureLevel, useBadgeHeadlines } from "./badge-headline";
+import { hasDisclosureLevel, isSimulated, useBadgeHeadlines } from "./badge-headline";
 import { BadgeReasons } from "./BadgeReasons";
 import { CarMark } from "./CarMark";
 import { NoticeMark } from "./NoticeMark";
@@ -69,7 +69,9 @@ function SellerFace({ badge }: { badge: BadgeOut }) {
         {headlines.sellerSpoken(badge)}.{" "}
         {groups &&
           (groups.length > 0
-            ? t("disclosure.groups_done", { groups: formats.list(headlines.groups(groups)) })
+            ? t(isSimulated(badge) ? "disclosure.groups_simulated" : "disclosure.groups_done", {
+                groups: formats.list(headlines.groups(groups)),
+              })
             : t("disclosure.groups_none"))}
       </span>
     </>
