@@ -106,7 +106,7 @@ def read_sell_fields(body: SellFieldsIn, request: Request) -> SellFieldsOut:
         max_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
     )
-    reply = _ask_model(bedrock, call, trace, "read sell fields")
+    reply = ask_model(bedrock, call, trace, "read sell fields")
 
     result = sell_fields_of_reply(reply.output, {car.ref for car in body.my_cars})
     if result is None:
@@ -176,7 +176,7 @@ def read_plate(image: bytes, media_type: str, state: State) -> PlatePhotoOut:
         max_tokens=MAX_OUTPUT_TOKENS,
         effort=EFFORT,
     )
-    reply = _ask_model(bedrock, call, trace, "read plate photo")
+    reply = ask_model(bedrock, call, trace, "read plate photo")
 
     result = plate_photo_of_reply(reply.output)
     error = "sell_model_invalid" if reply.output is None else None
@@ -184,7 +184,7 @@ def read_plate(image: bytes, media_type: str, state: State) -> PlatePhotoOut:
     return result
 
 
-def _ask_model(bedrock: BedrockClient, call: ModelCall, trace: Any, name: str) -> ModelReply:
+def ask_model(bedrock: BedrockClient, call: ModelCall, trace: Any, name: str) -> ModelReply:
     try:
         return bedrock.ask_json(call, trace, name)
     except (ModelUnavailable, ClientError, BotoCoreError) as exc:

@@ -19,6 +19,7 @@ from agent import (
     document_reading,
     document_text,
     documents,
+    file_inspection,
     find_filters,
     health,
     listing_cards,
@@ -59,11 +60,11 @@ ANSWER_BODY_LIMIT = PathBodyLimit(
     "payload_too_large",
 )
 
-# Spec 024 SA-5: a plate photo arrives as the image itself.
-MAX_PLATE_PHOTO_BYTES = 10 * 1024 * 1024
-PLATE_PHOTO_BODY_LIMIT = PathBodyLimit(
-    re.compile(re.escape(INTERNAL_PREFIX) + r"/sell/plate-photo"),
-    MAX_PLATE_PHOTO_BYTES,
+# Spec 024 SA-5 and 065C: a plate photo or a file to inspect arrives as the image itself.
+MAX_SELL_IMAGE_BYTES = 10 * 1024 * 1024
+SELL_IMAGE_BODY_LIMIT = PathBodyLimit(
+    re.compile(re.escape(INTERNAL_PREFIX) + r"/sell/(plate-photo|inspect-file)"),
+    MAX_SELL_IMAGE_BYTES,
     "payload_too_large",
 )
 
@@ -85,8 +86,8 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
             "reading uploaded documents (spec 037a); answering questions on a listing "
             "(spec 008b); turning a visitor's words into search filters (spec 015a); "
             "writing a listing's title and description (spec 021a); reading a seller's chat "
-            "message and plate photo (spec 024a); transcribing read documents behind the buyer "
-            "guard (spec 043)."
+            "message and plate photo (spec 024a); saying what a seller's image is (065C); "
+            "transcribing read documents behind the buyer guard (spec 043)."
         ),
     )
     app.state.settings = settings
@@ -122,7 +123,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=MAX_BODY_BYTES,
-        path_limits=[ANSWER_BODY_LIMIT, PLATE_PHOTO_BODY_LIMIT],
+        path_limits=[ANSWER_BODY_LIMIT, SELL_IMAGE_BODY_LIMIT],
     )
     app.add_middleware(RequestIdMiddleware)  # added last, so it runs first
 
@@ -139,6 +140,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(find_filters.router, prefix=INTERNAL_PREFIX)
     app.include_router(listing_text.router, prefix=INTERNAL_PREFIX)
     app.include_router(sell.router, prefix=INTERNAL_PREFIX)
+    app.include_router(file_inspection.router, prefix=INTERNAL_PREFIX)
     app.include_router(photo_review.router, prefix=INTERNAL_PREFIX)
     app.include_router(translation.router, prefix=INTERNAL_PREFIX)
 
