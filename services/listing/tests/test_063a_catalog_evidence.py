@@ -270,6 +270,57 @@ def test_a2_each_key_part_is_required_with_no_fallback(engine, registry_files, t
     assert matched == []
 
 
+@pytest.mark.parametrize(
+    "card",
+    [
+        pytest.param({"model_type": None}, id="type-absent"),
+        pytest.param({"model_type": ""}, id="type-empty"),
+        pytest.param({"model_type": " "}, id="type-blank"),
+        pytest.param({"model_type": "p"}, id="type-lowercase"),
+        pytest.param({"model_type": "X"}, id="type-unknown"),
+        pytest.param({"model_type": 5}, id="type-number"),
+        pytest.param({"model_type": ["P"]}, id="type-list"),
+        pytest.param({"model_type": {"P": 1}}, id="type-object"),
+        pytest.param({"make_code": ""}, id="make-empty"),
+        pytest.param({"model_code": "  "}, id="model-blank"),
+        pytest.param({"make_code": 598}, id="make-number"),
+    ],
+)
+def test_a2_an_incomplete_key_never_matches_an_incomplete_row(
+    engine, registry_files, template, db, card
+):
+    """A catalog row with a blank vehicle type (stored as "") beside its P and M rows: a card
+    with a missing, blank or malformed key part reads nothing, and no condition matches it."""
+    rows = [
+        complete_row(_model(1), sug_degem="", halon_bagg_ind="1"),
+        complete_row(_model(1), sug_degem="P", halon_bagg_ind="1"),
+        complete_row(_model(1), sug_degem="M", halon_bagg_ind="0"),
+    ]
+    assert _load(engine, registry_files, rows) == "ok"
+    assert db.get(ModelSpec, (MAKE, _model(1), YEAR, "")) is not None
+    base = car_card(_model(1))
+    base.pop("model_type")
+    changed = {k: v for k, v in {**base, **card}.items() if v is not None}
+    listing_id = copy_listing(engine, template, changed)
+    snapshot = _snapshot(db)
+    single = listing_catalog_evidence(db, _listing(db, listing_id), snapshot)
+    many = catalog_evidence_for_listings(db, [listing_id], snapshot)[listing_id]
+    assert single == many
+    for evidence in single.values():
+        assert (evidence.state, evidence.value, evidence.scope) == ("missing", None, None)
+    for op, value in (("eq", True), ("eq", False)):
+        predicate = catalog_predicate(ROOF, op, value, snapshot)
+        for condition in (predicate, ~predicate):
+            assert (
+                db.scalars(select(Listing.id).where(Listing.id == listing_id, condition)).all()
+                == []
+            ), (op, value)
+    assert (
+        db.scalar(select(catalog_value_subquery(ROOF, snapshot)).where(Listing.id == listing_id))
+        is None
+    )
+
+
 def test_a2_old_card_without_specs_resolves_and_sees_a_refresh_without_republishing(
     engine, registry_files, template, db
 ):

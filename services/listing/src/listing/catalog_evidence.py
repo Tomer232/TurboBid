@@ -145,15 +145,28 @@ def catalog_snapshot(db: Session, stale_days: int, today: date | None = None) ->
 # ---------- one listing, normalized in Python ----------
 
 
+def _vehicle_types() -> tuple[str, ...]:
+    """The vehicle types a model key can hold: P and M, the raw spellings of `sug_degem`."""
+    return tuple(vehicle_catalog().by_source("sug_degem").domain.table or {})
+
+
+def _is_code(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip(_TRIM))
+
+
 def model_scope(car: Mapping[str, Any], car_year: int | None) -> ModelScope | None:
-    """The listing's model key, or None when a part is missing or the card and the listing
-    disagree about the year."""
+    """The listing's model key, or None when a part is missing, blank or of the wrong shape,
+    or the card and the listing disagree about the year. A blank vehicle type is no key: two
+    incomplete rows must never match each other."""
     make_code, model_code, year = car.get("make_code"), car.get("model_code"), car.get("year")
-    if not isinstance(make_code, str) or not isinstance(model_code, str):
+    model_type = car.get("model_type")
+    if not _is_code(make_code) or not _is_code(model_code):
         return None
     if not isinstance(year, int) or isinstance(year, bool) or year != car_year:
         return None
-    return ModelScope(make_code, model_code, year, car.get("model_type") or "")
+    if not isinstance(model_type, str) or model_type not in _vehicle_types():
+        return None
+    return ModelScope(make_code, model_code, year, model_type)
 
 
 def clean_text(raw: Any) -> str | None:
@@ -363,16 +376,23 @@ def catalog_evidence_for_listings(
 
 def catalog_join_condition(spec: Any) -> ColumnElement[bool]:
     """The exact four-part key between a listing's card and a model_specs row (or alias).
-    As in `model_scope`, the card's codes must be text and its year a number."""
+    As in `model_scope`: nonblank text codes, a numeric year equal to the listing's and a
+    vehicle type of P or M."""
+    make_code, model_code = Listing.car["make_code"], Listing.car["model_code"]
+    model_type = Listing.car["model_type"]
     return and_(
-        func.jsonb_typeof(Listing.car["make_code"]) == "string",
-        func.jsonb_typeof(Listing.car["model_code"]) == "string",
+        func.jsonb_typeof(make_code) == "string",
+        func.jsonb_typeof(model_code) == "string",
         func.jsonb_typeof(Listing.car["year"]) == "number",
-        spec.make_code == Listing.car["make_code"].astext,
-        spec.model_code == Listing.car["model_code"].astext,
+        func.jsonb_typeof(model_type) == "string",
+        func.btrim(make_code.astext, _TRIM) != "",
+        func.btrim(model_code.astext, _TRIM) != "",
+        model_type.astext.in_(_vehicle_types()),
+        spec.make_code == make_code.astext,
+        spec.model_code == model_code.astext,
         spec.year == Listing.car_year,
         Listing.car["year"].astext == cast(Listing.car_year, Text),
-        spec.model_type == func.coalesce(Listing.car["model_type"].astext, ""),
+        spec.model_type == model_type.astext,
     )
 
 
