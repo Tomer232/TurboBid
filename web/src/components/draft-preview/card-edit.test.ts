@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import type { CarCard } from "@/lib/api/types";
+import { MOST_INSTRUCTION_CHARACTERS, readCardEdit } from "./card-edit";
+
+const CAR = { owner_count: 2 } as CarCard;
+
+describe("065E card edits", () => {
+  it("E1: a new opening price and a safety emphasis in one Hebrew sentence", () => {
+    const edit = readCardEdit("תוריד ל־42,000 ותדגיש את מערכות הבטיחות", CAR);
+    expect(edit.terms).toEqual({ starting_price: 42000 });
+    expect(edit.emphasis).toEqual(["safety"]);
+    expect(edit.unsupported).toEqual([]);
+    expect(edit.copyInstruction).not.toBeNull();
+    expect(edit.copyInstruction).not.toMatch(/\d/u);
+  });
+
+  it("a price alone leaves the description as it is", () => {
+    expect(readCardEdit("lower it to 42k", CAR)).toEqual({
+      terms: { starting_price: 42000 },
+      emphasis: [],
+      unsupported: [],
+      copyInstruction: null,
+    });
+  });
+
+  it("reads kilometres and a reserve as their own terms", () => {
+    expect(readCardEdit("בעצם 81,500 ק״מ", CAR).terms).toEqual({ mileage: 81500 });
+    expect(readCardEdit("מחיר מינימום 50 אלף", CAR).terms).toEqual({ reserve_price: 50000 });
+  });
+
+  it("explains claims the card cannot back and keeps them out of the instruction", () => {
+    const edit = readCardEdit("תכתוב שיש גג נפתח ו-4x4 ושהיא ללא תאונות, והורד ל-40 אלף", CAR);
+    expect(edit.unsupported).toEqual([
+      { claim: "roof_window", reason: "no_evidence" },
+      { claim: "four_wheel_drive", reason: "no_evidence" },
+      { claim: "accident_free", reason: "not_checkable" },
+    ]);
+    expect(edit.terms).toEqual({ starting_price: 40000 });
+    expect(edit.copyInstruction ?? "").not.toMatch(/גג|4x4|תאונ/u);
+  });
+
+  it("checks a first-owner claim against the registry's owner count", () => {
+    expect(readCardEdit("mention it is first hand", CAR).unsupported).toEqual([
+      { claim: "first_owner", reason: "contradicts_registry" },
+    ]);
+    expect(readCardEdit("mention it is first hand", { owner_count: 1 } as CarCard).unsupported).toEqual([]);
+  });
+
+  it("bounds the instruction", () => {
+    const edit = readCardEdit(`highlight the parking ${"very ".repeat(200)}clearly`, CAR);
+    expect(edit.emphasis).toEqual(["parking"]);
+    expect(edit.copyInstruction?.length).toBe(MOST_INSTRUCTION_CHARACTERS);
+  });
+});
