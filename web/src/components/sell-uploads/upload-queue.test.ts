@@ -8,6 +8,7 @@ import {
   saveGalleryOrder,
   uploadDraftFile,
   type DraftFilePurpose,
+  type DraftFileUploadOut,
   type FileInspectionOut,
   type StoredDraftFile,
 } from "./draft-files-api";
@@ -57,6 +58,10 @@ class FakeDraft {
   mostInspecting = 0;
   inspections = new Map<string, FileInspectionOut | Promise<FileInspectionOut>>();
   failNextUpload: ApiError | null = null;
+  /** The next upload is stored, but its answer never reaches the browser. */
+  loseNextAnswer = false;
+  /** Answers already given, by operation ID, for the server to replay. */
+  answered = new Map<string, { revision: number; answer: DraftFileUploadOut }>();
   /** The gallery review's answer for each stored photo, by file name. */
   reviews = new Map<string, Pick<DraftFileOut, "status" | "role">>();
   reads = 0;
@@ -85,12 +90,21 @@ class FakeDraft {
         this.failNextUpload = null;
         throw failure;
       }
+      // As listing-service: an operation already answered is replayed before the revision is checked.
+      const earlier = this.answered.get(operationId);
+      if (earlier?.revision === revision) return earlier.answer;
       if (revision !== this.revision) throw problem(409, "draft_changed");
       this.revision += 1;
       const position = this.stored.filter((stored) => stored.purpose === purpose).length + 1;
       const file_ = { id: `id-${file.name}`, purpose, position, original_filename: file.name, role: "none" as const };
       this.stored.push(file_);
-      return { file: file_, revision: this.revision };
+      const answer = { file: file_, revision: this.revision };
+      this.answered.set(operationId, { revision, answer });
+      if (this.loseNextAnswer) {
+        this.loseNextAnswer = false;
+        throw problem(0, "network_error");
+      }
+      return answer;
     });
     vi.mocked(deleteDraftFile).mockImplementation(async (_draft, fileId, revision) => {
       if (revision !== this.revision) throw problem(409, "draft_changed");
@@ -269,12 +283,42 @@ describe("065D D2: out of order, removed, failed and switched files", () => {
     queue.retry(byName(queue, "a.jpg").key);
     await settle();
 
-    const attempts = vi.mocked(uploadDraftFile).mock.calls.filter(([, file]) => file.name === "a.jpg");
-    expect(attempts).toHaveLength(2);
+    // The failed attempt is offered once more as it was; its stale revision proves it never landed.
+    const attempts = vi.mocked(uploadDraftFile).mock.calls
+      .filter(([, file]) => file.name === "a.jpg")
+      .map(([, , , revision, operationId]) => ({ revision, operationId }));
+    const [failed, offered, fresh] = attempts;
+    expect(offered).toEqual(failed);
+    expect(fresh.operationId).not.toBe(failed.operationId);
     expect(byName(queue, "a.jpg").stage).toBe("stored");
     expect(settled).toEqual([null]);
     // a.jpg arrived last, so the selection order is saved with it first.
     expect(saveGalleryOrder).toHaveBeenCalledWith(DRAFT, ["id-a.jpg", "id-b.jpg", "id-c.jpg"], expect.any(Number), expect.any(String));
+  });
+
+  it("replays a stored photo whose answer was lost, instead of storing it twice", async () => {
+    for (const name of ["first.jpg", "second.jpg"]) server.inspections.set(name, PHOTO);
+    server.loseNextAnswer = true;
+    const queue = queueFor();
+
+    queue.add([image("first.jpg"), image("second.jpg")]);
+    await settle();
+    expect(byName(queue, "first.jpg").stage).toBe("failed");
+    expect(byName(queue, "second.jpg").stage).toBe("stored");
+
+    queue.retry(byName(queue, "first.jpg").key);
+    await settle();
+
+    const [lost, retried] = server.uploads.filter(({ name }) => name === "first.jpg");
+    expect(retried).toEqual(lost);
+    expect(server.stored.map((file) => file.id)).toEqual(["id-first.jpg", "id-second.jpg"]);
+    expect(byName(queue, "first.jpg")).toMatchObject({ stage: "stored", fileId: "id-first.jpg" });
+    // The replay leaves the draft's revision where the second upload put it, so the next write lands.
+    queue.remove(byName(queue, "first.jpg").key);
+    await settle();
+    expect(deleteDraftFile).toHaveBeenCalledTimes(1);
+    expect(deleteDraftFile).toHaveBeenCalledWith(DRAFT, "id-first.jpg", 3, expect.any(String));
+    expect(server.stored.map((file) => file.id)).toEqual(["id-second.jpg"]);
   });
 
   it("lets a failed optional file be skipped so the rest settle", async () => {

@@ -61,6 +61,8 @@ export class DraftWrites implements DraftRevision {
   private startOperation: string | null = null;
   private starting = false;
   private conflicts = 0;
+  /** Recovering from conflicts gave up: unsaved terms wait for the seller's retry. */
+  private waitingForRetry = false;
   private stopped = false;
   /** A term change, with any reload it needs, is on its way. */
   private patching = false;
@@ -123,6 +125,8 @@ export class DraftWrites implements DraftRevision {
   /** Sends the failed request again, with its operation ID. */
   retry(): void {
     if (this.stopped) return;
+    this.waitingForRetry = false;
+    this.conflicts = 0;
     // A file being written goes first; the failed change follows it at the new revision.
     if (this.fileWriting) void this.fileWrites.then(() => this.retry());
     else if (!this.intakeId) void this.start();
@@ -157,6 +161,8 @@ export class DraftWrites implements DraftRevision {
 
   private async fileTurn<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {
     if (this.patching) await new Promise<void>((resume) => (this.waitingFile = resume));
+    // Another car, or the seller left, while this write waited: the old draft stays as it is.
+    if (this.stopped) throw new ApiError({ status: 0, code: "draft_writes_stopped", request_id: null });
     this.fileWriting = true;
     try {
       return await this.sendFile(send, 0);
@@ -212,7 +218,9 @@ export class DraftWrites implements DraftRevision {
   }
 
   private async flush(): Promise<void> {
-    if (this.stopped || !this.intakeId || this.inFlight || this.patching || this.fileWriting) return;
+    if (this.stopped || this.waitingForRetry || !this.intakeId || this.inFlight || this.patching || this.fileWriting) {
+      return;
+    }
     if (Object.keys(this.unsaved).length === 0) return;
     const change = { ...this.unsaved, expected_revision: this.revision, operation_id: newOperationId() };
     this.inFlight = change;
@@ -271,7 +279,7 @@ export class DraftWrites implements DraftRevision {
   private async reloadAfterConflict(problem: Problem): Promise<void> {
     this.inFlight = null;
     this.conflicts += 1;
-    if (this.conflicts > MOST_CONFLICTS) return this.report({ kind: "failed", problem });
+    if (this.conflicts > MOST_CONFLICTS) return this.giveUp(problem);
     try {
       const found = await getSellDraft(this.intakeId!);
       if (this.stopped) return;
@@ -279,7 +287,12 @@ export class DraftWrites implements DraftRevision {
       this.revision = found.revision;
       this.report({ kind: "saved", draft: found });
     } catch (error) {
-      if (!this.stopped) this.report({ kind: "failed", problem: problemOf(error) });
+      if (!this.stopped) this.giveUp(problemOf(error));
     }
+  }
+
+  private giveUp(problem: Problem): void {
+    this.waitingForRetry = true;
+    this.report({ kind: "failed", problem });
   }
 }

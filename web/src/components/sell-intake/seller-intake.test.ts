@@ -240,6 +240,25 @@ describe("065B B1: the price question comes before the registry answers", () => 
     expect(intake.state.save).toBe("saved");
   });
 
+  it("stops sending after the draft keeps changing elsewhere, until the seller retries", async () => {
+    serverDraft({ duration: "7d" });
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    api.changeSellDraft.mockRejectedValue(new ApiError({ status: 409, code: "draft_changed", request_id: null }));
+    await intake.submit("45000");
+    await settle();
+    await settle();
+    // The first change and one more after each of the two reloads.
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(3);
+    expect(intake.state.save).toBe("failed");
+
+    intake.retrySave();
+    await settle();
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(6);
+    expect(intake.state.save).toBe("failed");
+  });
+
   it("keeps the conversation going when saving drafts is switched off", async () => {
     api.startSellDraft.mockRejectedValue(new ApiError({ status: 409, code: "draft_writes_disabled", request_id: null }));
     const intake = signedIn();
@@ -533,6 +552,26 @@ describe("065D: km from a meter photo, and file writes beside the conversation's
       expect.objectContaining({ starting_price: 52_000, expected_revision: afterSave + 1 }),
     );
     expect(intake.server.terms().starting_price).toBe(52_000);
+  });
+
+  it("sends no file write that waited behind a save once the seller leaves", async () => {
+    const intake = await pricedCar();
+    const gate = deferred<void>();
+    const save = api.changeSellDraft.getMockImplementation()!;
+    api.changeSellDraft.mockImplementationOnce(async (id: string, change: SellDraftPatchIn) => {
+      await gate.promise;
+      return save(id, change);
+    });
+    await intake.submit("50,000 ₪");
+    const send = vi.fn(async (expected: number) => ({ revision: expected + 1, value: "file" }));
+    const written = intake.draftRevision()!.write(send);
+    await settle();
+
+    intake.leave();
+    gate.resolve();
+
+    await expect(written).rejects.toThrow("draft_writes_stopped");
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

@@ -316,14 +316,15 @@ export class UploadQueue {
     this.update(item, { stage: "uploading", progress: 0, problem: null });
     try {
       const stored = await this.options.revision.write(async (expectedRevision) => {
-        const operationId = this.operationFor(item, expectedRevision);
+        const attempt = this.attemptFor(item, expectedRevision);
         const onProgress = (progress: number) => {
           if (this.isCurrent(item) && !item.removeRequested) this.update(item, { progress });
         };
-        const answer = await uploadDraftFile(
-          this.options.draftId, item.file!, destination, expectedRevision, operationId, onProgress,
+        const answer = await this.settleAttempt(item, () =>
+          uploadDraftFile(this.options.draftId, item.file!, destination, attempt.revision, attempt.id, onProgress),
         );
-        return { revision: answer.revision, value: answer.file };
+        // A replayed answer carries the revision of its first attempt; the draft has moved on since.
+        return { revision: Math.max(answer.revision, expectedRevision), value: answer.file };
       });
       item.operation = null;
       if (!this.stopped) this.stored(item, stored);
@@ -353,10 +354,13 @@ export class UploadQueue {
     this.update(item, { stage: "removing", problem: null });
     try {
       await this.options.revision.write(async (expectedRevision) => {
-        const operationId = this.operationFor(item, expectedRevision);
+        const attempt = this.attemptFor(item, expectedRevision);
         try {
-          await deleteDraftFile(this.options.draftId, item.entry.fileId!, expectedRevision, operationId);
-          return { revision: expectedRevision + 1, value: undefined };
+          await this.settleAttempt(item, () =>
+            deleteDraftFile(this.options.draftId, item.entry.fileId!, attempt.revision, attempt.id),
+          );
+          // A replayed removal was counted when the draft was reloaded after it.
+          return { revision: attempt.revision === expectedRevision ? expectedRevision + 1 : expectedRevision, value: undefined };
         } catch (error) {
           // Already gone, as after a removal elsewhere: nothing changed on the server.
           if (problemOf(error).code === "draft_file_not_found") return { revision: expectedRevision, value: undefined };
@@ -370,9 +374,23 @@ export class UploadQueue {
     }
   }
 
-  private operationFor(item: QueuedFile, revision: number): string {
-    if (item.operation?.revision !== revision) item.operation = { id: newOperationId(), revision };
-    return item.operation.id;
+  /** A write whose answer was lost may have been stored: until the server says otherwise, a retry
+   * sends the same operation at the same revision, so the server answers it again instead of
+   * storing the file twice. */
+  private attemptFor(item: QueuedFile, revision: number): { id: string; revision: number } {
+    item.operation ??= { id: newOperationId(), revision };
+    return item.operation;
+  }
+
+  /** The server replays a stored operation before it checks the revision, so a stale revision
+   * means the attempt never took effect: the next one starts afresh at the reloaded revision. */
+  private async settleAttempt<T>(item: QueuedFile, request: () => Promise<T>): Promise<T> {
+    try {
+      return await request();
+    } catch (error) {
+      if (problemOf(error).code === "draft_changed") item.operation = null;
+      throw error;
+    }
   }
 
   private changed(): void {
