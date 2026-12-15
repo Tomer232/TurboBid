@@ -468,24 +468,44 @@ def with_paired_systems(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def contradicts(groups: list[dict[str, Any]]) -> bool:
     """Two required single-condition groups no car can meet together: a flag both true and
-    false, a value both required and excluded, or bounds that cross."""
+    false, categories whose allowed values leave none, or numeric bounds that cross."""
     by_key: dict[str, list[dict[str, Any]]] = {}
     for group in groups:
         if len(group["any_of"]) == 1:
             condition = group["any_of"][0]
             by_key.setdefault(condition["key"], []).append(condition)
-    for conditions in by_key.values():
+    return any(_conditions_conflict(conditions) for conditions in by_key.values())
+
+
+def _conditions_conflict(conditions: list[dict[str, Any]]) -> bool:
+    values = [c["value"] for c in conditions]
+    if all(isinstance(v, bool) for v in values):
+        return len(set(values)) > 1
+    if all(isinstance(v, int) and not isinstance(v, bool) for v in values):
+        equal = {c["value"] for c in conditions if c["op"] == "eq"}
         low = max((c["value"] for c in conditions if c["op"] in ("min", "eq")), default=None)
         high = min((c["value"] for c in conditions if c["op"] in ("max", "eq")), default=None)
-        flags = {c["value"] for c in conditions if isinstance(c["value"], bool)}
-        if len(flags) > 1 or (low is not None and high is not None and low > high):
-            return True
-        equal = {str(c["value"]) for c in conditions if c["op"] == "eq"}
-        if len(equal) > 1 and not flags:
-            return True
-        if equal & {str(c["value"]) for c in conditions if c["op"] == "ne"}:
-            return True
-    return False
+        return len(equal) > 1 or (low is not None and high is not None and low > high)
+    return _categories_conflict(conditions)
+
+
+def _categories_conflict(conditions: list[dict[str, Any]]) -> bool:
+    """Category conditions as sets: every `eq` narrows the allowed values, every `ne`
+    removes some; a conflict leaves no value allowed."""
+    allowed: set[str] | None = None
+    excluded: set[str] = set()
+    for condition in conditions:
+        values = _category_values(condition["value"])
+        if condition["op"] == "eq":
+            allowed = values if allowed is None else allowed & values
+        elif condition["op"] == "ne":
+            excluded |= values
+    return allowed is not None and not (allowed - excluded)
+
+
+def _category_values(value: Any) -> set[str]:
+    items = value if isinstance(value, list) else [value]
+    return {" ".join(str(item).split()).upper() for item in items}
 
 
 def signals_of(raw: Any, dropped: list[DroppedFilter]) -> list[str]:

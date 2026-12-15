@@ -2,14 +2,16 @@
 
 The model reads the whole request once. Here the newest line of the request (the turn the
 visitor just typed; earlier lines were checked when they were sent) is read again with the
-dictionary's own labels and aliases, clause by clause. A keyword never becomes a condition
-by itself: it only flags a reading that disagrees about whether equipment is required.
-On such a disagreement the visitor is asked once which they meant.
+dictionary's own labels and aliases, one phrase at a time, so "with a camera and no
+sunroof" gives the camera and the roof their own polarity. A keyword never becomes a
+condition by itself: it only flags a reading that disagrees with the words about whether
+equipment is required, excluded or only preferred. On such a disagreement the visitor is
+asked once which they meant:
 
-- a plain mention ("with a reverse camera") that the reading dropped altogether;
-- a negated mention ("no sunroof") the reading requires;
-- a mention the reading excludes, though the words ask for it;
-- a wish, an alternative or a question the reading turned into a single requirement, either way.
+- a plain mention ("with a reverse camera") the reading did not require;
+- a negated mention ("no sunroof") the reading did not exclude as a requirement;
+- a wish ("preferably a sunroof") the reading made a requirement, or turned around;
+- an alternative or a question the reading turned into a single requirement.
 """
 
 from __future__ import annotations
@@ -32,7 +34,13 @@ from agent.schemas import (
 )
 
 ROOF = "catalog.halon_bagg_ind"
-_CLAUSE = re.compile(r"[,;.!\n]|\s(?:but|and also|אבל)\s")
+_CLAUSE = re.compile(r"[,;.!\n]")
+# A new phrase starts at a connective, so each one keeps its own negation. "Or" does not
+# start one: its two sides are one alternative.
+_PHRASE = re.compile(
+    r"\s(?=(?:and|with|but|plus|also|while)\b)|\s(?=(?:עם|אבל|וגם|ועם|ובלי|וללא|ולא|ו(?=[א-ת]{2})))",
+    re.I,
+)
 _NEGATION = re.compile(
     r"(?<![\w])(?:no|not|without|don'?t|doesn'?t|never|except|ו?בלי|ו?ללא|ו?לא|אין)(?![\w])",
     re.I,
@@ -50,43 +58,49 @@ _QUESTION = re.compile(r"\?|^\s*(?:does|do|is|are|has|have|can|האם)\b", re.I)
 class _Reading:
     required: bool | None  # the value a required single-condition group demands
     in_required_group: bool  # named by any required group
-    preferred: bool  # named by a preference group
+    preferred: bool | None  # the value a single-condition preference group asks for
+    in_preferred_group: bool  # named by any preference group
 
 
 def _reading(key: str, constraints: FindConstraints, preferences: FindPreferences) -> _Reading:
     def named(groups: list[CatalogGroup] | None) -> list[CatalogGroup]:
         return [g for g in groups or [] if any(c.key == key for c in g.any_of)]
 
-    required = named(constraints.catalog)
-    single = [g.any_of[0].value for g in required if len(g.any_of) == 1]
-    value = single[0] if single and isinstance(single[0], bool) else None
-    return _Reading(value, bool(required), bool(named(preferences.catalog)))
+    def single_flag(groups: list[CatalogGroup]) -> bool | None:
+        values = [g.any_of[0].value for g in groups if len(g.any_of) == 1]
+        return values[0] if values and isinstance(values[0], bool) else None
+
+    required, preferred = named(constraints.catalog), named(preferences.catalog)
+    return _Reading(single_flag(required), bool(required), single_flag(preferred), bool(preferred))
 
 
-def _clauses(text: str) -> list[str]:
+def _phrases(text: str) -> list[str]:
     lines = [line for line in text.splitlines() if line.strip()]
-    return [part for part in _CLAUSE.split(lines[-1] if lines else "") if part.strip()]
+    clauses = _CLAUSE.split(lines[-1] if lines else "")
+    return [phrase for clause in clauses for phrase in _PHRASE.split(clause) if phrase.strip()]
 
 
-def _disagrees(clause: str, reading: _Reading) -> bool:
-    if _NEGATION.search(clause):
-        return reading.required is True
-    if _SOFT.search(clause) or _ALTERNATIVE.search(clause) or _QUESTION.search(clause):
+def _disagrees(phrase: str, reading: _Reading) -> bool:
+    negated = bool(_NEGATION.search(phrase))
+    if _ALTERNATIVE.search(phrase) or _QUESTION.search(phrase):
         return reading.required is not None
-    if reading.required is False:
-        return True
-    return not reading.in_required_group and not reading.preferred
+    if _SOFT.search(phrase):
+        # A wish is never a requirement, and a kept wish keeps its direction.
+        turned = reading.preferred is not None and reading.preferred is negated
+        return reading.required is not None or turned
+    # A plain mention is a requirement: dropped, softened or turned around, it is asked.
+    return reading.required is not (not negated)
 
 
 def equipment_disagreement(
     text: str, constraints: FindConstraints, preferences: FindPreferences
 ) -> Ambiguity | None:
     """The first equipment flag the newest line names whose reading disagrees with it."""
-    for clause in _clauses(text):
-        for field in mentioned_fields(clause).fields:
+    for phrase in _phrases(text):
+        for field in mentioned_fields(phrase).fields:
             if field.policy != "B" or field.key not in find_keys():
                 continue
-            if _disagrees(clause, _reading(field.key, constraints, preferences)):
+            if _disagrees(phrase, _reading(field.key, constraints, preferences)):
                 return Ambiguity(kind=AmbiguityKind.equipment, key=field.key)
     return None
 
@@ -109,7 +123,12 @@ def roof_checks(
         required = not _SOFT.search(newest)
         added.append(UnsupportedRequest(topic=UnsupportedTopic.roof_detail, required=required))
     roof = _reading(ROOF, constraints, preferences)
-    convertible = "convertible" in (filters.body_type or [])
-    if mentions.ambiguous and not (roof.in_required_group or roof.preferred or convertible):
+    if _SOFT.search(newest):
+        # A wish is settled by a preferred roof, never by a requirement.
+        settled = roof.in_preferred_group and not roof.in_required_group
+    else:
+        # A requirement is settled only by a required roof or a convertible body.
+        settled = roof.in_required_group or "convertible" in (filters.body_type or [])
+    if mentions.ambiguous and not settled:
         return Ambiguity(kind=AmbiguityKind.roof_kind), added
     return None, added

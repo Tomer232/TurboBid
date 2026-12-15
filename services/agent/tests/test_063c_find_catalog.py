@@ -185,6 +185,29 @@ def test_contradictory_requirements_ask(client, bedrock, groups):
     assert {"topic": "contradiction", "required": True} in body["unsupported"]
 
 
+DRIVE = "catalog.hanaa_nm"
+
+
+@pytest.mark.parametrize(
+    ("values", "contradiction"),
+    [
+        # Categories are sets: a scalar and a list that share a value leave that value.
+        ([("eq", "4X4"), ("eq", ["4X2", "4X4"])], False),
+        ([("eq", ["4X4"]), ("eq", "4x4")], False),
+        ([("eq", "4X4"), ("eq", "4X2")], True),
+        ([("eq", ["4X2", "4X4"]), ("ne", ["4X2", "4X4"])], True),
+        ([("eq", ["4X2", "4X4"]), ("ne", "4X2")], False),
+    ],
+)
+def test_category_requirements_compare_as_sets(client, bedrock, values, contradiction):
+    """A category list beside a single category never reaches a numeric comparison."""
+    groups = [group(alternative(DRIVE, op, value)) for op, value in values]
+    body = find(client, bedrock, "4x4 drive", reply(catalog=groups))
+    assert ({"topic": "contradiction", "required": True} in body.get("unsupported", [])) is (
+        contradiction
+    )
+
+
 def test_an_installation_source_brings_its_paired_system(client, bedrock):
     """V11: factory lane warning requires #61 and #62 = manufacturer; never #88."""
     source = "catalog.bakarat_stiya_menativ_makor_hatkana"
@@ -288,6 +311,74 @@ def test_the_prompt_carries_the_vocabulary_and_the_cache_its_revision():
             {"catalog": [group(alternative(CAMERA, "eq", True))]},
             True,
         ),
+        # A negation the reading left out, or kept only as a wish.
+        ("No sunroof", {}, True),
+        ("בלי גג שמש", {}, True),
+        ("No sunroof", {"prefer": {"catalog": [group(alternative(ROOF, "eq", False))]}}, True),
+        # A requirement the reading made a wish, or turned around.
+        (
+            "I need a reverse camera",
+            {"prefer": {"catalog": [group(alternative(CAMERA, "eq", True))]}},
+            True,
+        ),
+        ("I need a reverse camera", {"catalog": [group(alternative(CAMERA, "eq", False))]}, True),
+        # A wish kept in the wrong direction.
+        (
+            "Preferably no sunroof",
+            {"prefer": {"catalog": [group(alternative(ROOF, "eq", False))]}},
+            False,
+        ),
+        (
+            "Preferably no sunroof",
+            {"prefer": {"catalog": [group(alternative(ROOF, "eq", True))]}},
+            True,
+        ),
+        # Mixed polarity: each feature keeps its own.
+        (
+            "With a reverse camera and no sunroof",
+            {
+                "catalog": [
+                    group(alternative(CAMERA, "eq", True)),
+                    group(alternative(ROOF, "eq", False)),
+                ]
+            },
+            False,
+        ),
+        (
+            "With a reverse camera and no sunroof",
+            {"catalog": [group(alternative(CAMERA, "eq", True))]},
+            True,
+        ),
+        (
+            "With a reverse camera and no sunroof",
+            {
+                "catalog": [
+                    group(alternative(CAMERA, "eq", False)),
+                    group(alternative(ROOF, "eq", False)),
+                ]
+            },
+            True,
+        ),
+        (
+            "עם מצלמת רוורס ובלי גג שמש",
+            {
+                "catalog": [
+                    group(alternative(CAMERA, "eq", True)),
+                    group(alternative(ROOF, "eq", False)),
+                ]
+            },
+            False,
+        ),
+        (
+            "עם מצלמת רוורס ובלי גג שמש",
+            {
+                "catalog": [
+                    group(alternative(CAMERA, "eq", True)),
+                    group(alternative(ROOF, "eq", True)),
+                ]
+            },
+            True,
+        ),
         # Only the newest line is checked: an earlier turn's roof was made optional.
         (
             "Also a sunroof\nNow make the roof optional",
@@ -322,6 +413,23 @@ def test_an_opening_roof_asks_which_roof_and_a_panoramic_one_is_explained(client
     assert "ambiguity" not in resolved
     panoramic = find(client, bedrock, "I want a panoramic roof", reply())
     assert {"topic": "roof_detail", "required": True} in panoramic["unsupported"]
+
+
+def test_an_opening_roof_is_never_settled_by_a_weaker_reading(client, bedrock):
+    """A required opening roof read only as a preferred sunroof is asked, not relaxed; a
+    wished-for one read as a preference is settled."""
+    preferred = {"prefer": {"catalog": [group(alternative(ROOF, "eq", True))]}}
+    hard = find(client, bedrock, "It must have an opening roof", reply(**preferred))
+    assert hard["ambiguity"]["kind"] == "roof_kind"
+    soft = find(client, bedrock, "An opening roof would be nice", reply(**preferred))
+    assert "ambiguity" not in soft
+    hardened = find(
+        client,
+        bedrock,
+        "Ideally an opening roof",  # other words, so the parse is not the cached one
+        reply(catalog=[group(alternative(ROOF, "eq", True))]),
+    )
+    assert hardened["ambiguity"]["kind"] in ("roof_kind", "equipment")
 
 
 def test_a_sell_request_is_never_cross_checked(client, bedrock):
