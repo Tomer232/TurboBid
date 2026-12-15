@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import type { MouseEvent } from "react";
 import { UnderstoodChips } from "@/components/find/FilterChips";
+import { MatchSummary } from "@/components/find/MatchSummary";
 import { AgentAnswer, SearchGuidance } from "@/components/find/SearchGuidance";
 import { AuctionReply } from "@/components/questions/AuctionReply";
 import { NotProvided } from "@/components/questions/NotProvided";
@@ -21,7 +22,7 @@ function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: 
   const t = useTranslations();
   if (turn.status === "pending") return <p className="text-ink-muted">{t("find.finding")}</p>;
   if (turn.status === "failed") return <p>{t("conversation.search_failed")}</p>;
-  // G-12: the lilac answer, with what it understood and how many cars it found; G-13: a
+  // G-12: the lilac answer, with how many cars it found and what it understood; G-13: a
   // question back sits in the same block, with its choices.
   return (
     <div className="flex flex-col gap-1">
@@ -30,10 +31,10 @@ function SearchReply({ turn, onRestore }: { turn: SearchTurn; onRestore: (turn: 
           answer={turn}
           onChoose={(choice) => onRestore({ ...choice, previousMatch: turn.count && !turn.clarification ? turn.searchText : turn.previousMatch })}
         />
-        <UnderstoodChips filters={turn.filters} criteria={turn.criteria} />
-        {!turn.clarification && (
+        {!turn.clarification && (turn.summary ? <MatchSummary summary={turn.summary} /> : (
           <p className="text-agent-ink">{turn.count === null ? t("conversation.updated") : t("conversation.found", { count: turn.count })}</p>
-        )}
+        ))}
+        <UnderstoodChips filters={turn.filters} criteria={turn.criteria} family={turn.summary?.family} />
       </AgentAnswer>
       <p className={REPLY_ACTIONS}>
         <Button type="button" variant="quiet" size="inline" className="min-h-11" onClick={() => onRestore(turn)}>

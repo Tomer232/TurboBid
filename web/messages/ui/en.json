@@ -223,7 +223,17 @@
     "comparison_heading": "From each car's public listing",
     "comparison_private": "Only you can see this comparison.",
     "comparison_needs_two": "Open two cars first, then ask to compare them.",
-    "not_stated": "Not stated"
+    "not_stated": "Not stated",
+    "found_exact": "{count, plural, =0 {No live car matches.} one {Found one matching live car.} other {Found # matching live cars.}}",
+    "found_exact_family": "{count, plural, =0 {No live family car matches.} one {Found one matching family car.} other {Found # matching family cars.}}",
+    "found_returned": "{count, plural, one {Here is one matching live car.} other {Your search returned # matching live cars.}}",
+    "found_returned_family": "{count, plural, one {Here is one matching family car.} other {Your search returned # matching family cars.}}",
+    "best_visible": "Here are the {count} best matches.",
+    "sorted": "Sorted {order}.",
+    "lead_price": {
+      "price_asc": "Lowest current price: <ltr>{price}</ltr>.",
+      "price_desc": "Highest current price: <ltr>{price}</ltr>."
+    }
   },
   "find": {
     "label": "Describe the car you need",
@@ -234,11 +244,10 @@
     "searched_for": "What we searched for",
     "remove_filter": "Remove filter",
     "back": "Back to all auctions",
-    "results_heading": "{count, plural, one {# live car matches, best first} other {# live cars match, best first}}",
+    "results_heading": "{matches}, {order}",
     "narrowed_heading": "{count, plural, one {# live car} other {# live cars}}",
     "no_results": "No live car matches this right now.",
     "show_more": "{count, plural, one {Show # more match} other {Show # more matches}}",
-    "top_match": "Top match",
     "rate_limited_wait": "You have searched many times in the last hour. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "chips": {
       "max_price": "Up to <ltr>{price}</ltr>",
@@ -248,7 +257,9 @@
       "make": "Make: <foreign>{make}</foreign>",
       "no_red": "No red checks",
       "green": "Green: {badges}",
-      "min_seller_level": "Seller disclosure {level} or higher"
+      "min_seller_level": "Seller disclosure {level} or higher",
+      "hybrid": "Hybrid",
+      "family_seats": "Family car, at least {count} seats"
     },
     "why": {
       "separator": " · ",
@@ -257,7 +268,29 @@
       "owners": "{count} owners",
       "no_red": "no red checks",
       "green": "{badge}: green"
-    }
+    },
+    "results_count": "{exact, select, yes {{count, plural, one {# live car matches} other {# live cars match}}} other {{count, plural, one {# matching live car returned} other {# matching live cars returned}}}}",
+    "order": {
+      "relevance": "best first",
+      "price_asc": "cheapest first",
+      "price_desc": "most expensive first",
+      "year_desc": "newest first",
+      "year_asc": "oldest first",
+      "mileage_asc": "lowest mileage first",
+      "mileage_desc": "highest mileage first",
+      "documentation_desc": "best documented first"
+    },
+    "first_card": {
+      "relevance": "Top match",
+      "price_asc": "Cheapest",
+      "price_desc": "Most expensive",
+      "year_desc": "Newest",
+      "year_asc": "Oldest",
+      "mileage_asc": "Lowest mileage",
+      "mileage_desc": "Highest mileage",
+      "documentation_desc": "Best documented"
+    },
+    "family_words": "family car"
   },
   "card": {
     "opening": "Opening…",

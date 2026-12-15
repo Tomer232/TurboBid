@@ -223,7 +223,17 @@
     "comparison_heading": "לפי המודעה הפומבית של כל רכב",
     "comparison_private": "ההשוואה הזו גלויה רק לך.",
     "comparison_needs_two": "פתחו קודם שני רכבים, ואז בקשו להשוות ביניהם.",
-    "not_stated": "לא צוין"
+    "not_stated": "לא צוין",
+    "found_exact": "{count, plural, =0 {אין רכב פעיל שמתאים.} one {מצאתי רכב פעיל אחד שמתאים.} other {מצאתי # רכבים פעילים שמתאימים.}}",
+    "found_exact_family": "{count, plural, =0 {אין רכב משפחה פעיל שמתאים.} one {מצאתי רכב משפחה אחד שמתאים.} other {מצאתי # רכבי משפחה שמתאימים.}}",
+    "found_returned": "{count, plural, one {הנה רכב פעיל אחד שמתאים.} other {הנה # רכבים פעילים שמתאימים.}}",
+    "found_returned_family": "{count, plural, one {הנה רכב משפחה אחד שמתאים.} other {הנה # רכבי משפחה שמתאימים.}}",
+    "best_visible": "הנה {count} המומלצים ביותר.",
+    "sorted": "מסודרים: {order}.",
+    "lead_price": {
+      "price_asc": "המחיר הנוכחי הנמוך ביותר: <ltr>{price}</ltr>.",
+      "price_desc": "המחיר הנוכחי הגבוה ביותר: <ltr>{price}</ltr>."
+    }
   },
   "find": {
     "label": "תיאור הרכב שמחפשים",
@@ -234,11 +244,10 @@
     "searched_for": "לפי מה חיפשנו",
     "remove_filter": "הסרת הסינון",
     "back": "חזרה לכל המכירות",
-    "results_heading": "{count, plural, one {רכב אחד במכירה מתאים, הטוב ביותר ראשון} other {# רכבים במכירה מתאימים, הטובים ביותר ראשונים}}",
+    "results_heading": "{matches}, {order}",
     "narrowed_heading": "{count, plural, one {רכב אחד במכירה} other {# רכבים במכירה}}",
     "no_results": "כרגע אין רכב במכירה שמתאים לזה.",
     "show_more": "{count, plural, one {הצגת רכב מתאים נוסף} other {הצגת # רכבים מתאימים נוספים}}",
-    "top_match": "ההתאמה הטובה ביותר",
     "rate_limited_wait": "היו הרבה חיפושים בשעה האחרונה. אפשר לחפש שוב בעוד {minutes, plural, one {דקה} other {# דקות}}.",
     "chips": {
       "max_price": "עד <ltr>{price}</ltr>",
@@ -248,7 +257,9 @@
       "make": "יצרן: <foreign>{make}</foreign>",
       "no_red": "בלי בדיקה אדומה",
       "green": "ירוק: {badges}",
-      "min_seller_level": "גילוי המוכר ברמה {level} ומעלה"
+      "min_seller_level": "גילוי המוכר ברמה {level} ומעלה",
+      "hybrid": "היברידי",
+      "family_seats": "רכב משפחתי, לפחות {count} מושבים"
     },
     "why": {
       "separator": " · ",
@@ -257,7 +268,29 @@
       "owners": "יד {count}",
       "no_red": "בלי בדיקה אדומה",
       "green": "{badge}: ירוק"
-    }
+    },
+    "results_count": "{exact, select, yes {{count, plural, one {רכב אחד במכירה מתאים} other {# רכבים במכירה מתאימים}}} other {{count, plural, one {החיפוש החזיר רכב מתאים אחד במכירה} other {החיפוש החזיר # רכבים מתאימים במכירה}}}}",
+    "order": {
+      "relevance": "הטובים ביותר ראשונים",
+      "price_asc": "הזולים ראשונים",
+      "price_desc": "היקרים ראשונים",
+      "year_desc": "החדשים ראשונים",
+      "year_asc": "הוותיקים ראשונים",
+      "mileage_asc": "הכי פחות ק״מ ראשונים",
+      "mileage_desc": "הכי הרבה ק״מ ראשונים",
+      "documentation_desc": "המתועדים ביותר ראשונים"
+    },
+    "first_card": {
+      "relevance": "ההתאמה הטובה ביותר",
+      "price_asc": "הזול ביותר",
+      "price_desc": "היקר ביותר",
+      "year_desc": "החדש ביותר",
+      "year_asc": "הוותיק ביותר",
+      "mileage_asc": "הכי פחות ק״מ",
+      "mileage_desc": "הכי הרבה ק״מ",
+      "documentation_desc": "המתועד ביותר"
+    },
+    "family_words": "רכב משפחתי"
   },
   "card": {
     "opening": "נפתח…",

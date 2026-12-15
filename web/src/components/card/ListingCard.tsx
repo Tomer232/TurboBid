@@ -1,6 +1,5 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { useBuyerListingTitle } from "@/components/listing/BuyerListingName";
 import { Card } from "@/components/ui/card";
@@ -24,16 +23,16 @@ interface ListingCardProps {
   listing: ListingOut;
   /** CD-5: a search result, framed, with its "why" line at the bottom. */
   why?: MatchReason;
-  /** Spec 058 SA-9: the best of several search results, in a gold frame with a label. */
-  topMatch?: boolean;
+  /** Spec 058 SA-9, 065S S3: the first of several search results, in a gold frame with this
+   * label: the top match, or what the applied order puts first, such as the cheapest. */
+  firstLabel?: string;
   /** 065G: where the card shows; a card with a "why" line is a search result. */
   section?: "row" | "list";
 }
 
 /** CD-1 to CD-5: one listing in a row, a list or the search results. The whole card is the
  * link to the car page. 056 Demo G: its price, outcome and time left follow the live feed. */
-export function ListingCard({ listing: snapshot, why, topMatch = false, section = "list" }: ListingCardProps) {
-  const tFind = useTranslations("find");
+export function ListingCard({ listing: snapshot, why, firstLabel, section = "list" }: ListingCardProps) {
   const { listing, pulse, announcedPrice, announces } = useLiveCard(snapshot);
   const name = useBuyerListingTitle(listing);
   const root = useRef<HTMLElement>(null);
@@ -49,9 +48,9 @@ export function ListingCard({ listing: snapshot, why, topMatch = false, section 
           fallbackClassName="type-body-sm"
         />
         {/* On the photo, so the label adds no height to the card or its grid row. */}
-        {topMatch && (
+        {firstLabel && (
           <span className="type-label absolute start-2 top-2 rounded-sm border border-top-pick bg-surface-0 px-1.5 py-0.5 text-ink uppercase">
-            {tFind("top_match")}
+            {firstLabel}
           </span>
         )}
       </div>
@@ -69,7 +68,7 @@ export function ListingCard({ listing: snapshot, why, topMatch = false, section 
   // CD-5: a search result is framed, with its "why" line under a hairline.
   return (
     <article ref={root} className="group relative flex min-w-0">
-      <Card className={`min-w-0 flex-1 gap-2 p-2.5 ${topMatch ? "border-top-pick shadow-top-pick" : "border-ink"}`}>
+      <Card className={`min-w-0 flex-1 gap-2 p-2.5 ${firstLabel ? "border-top-pick shadow-top-pick" : "border-ink"}`}>
         {content}
         <p
           lang={why.language}

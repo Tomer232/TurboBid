@@ -1,5 +1,6 @@
 import type { AuctionAnswer, FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
 import { isPersonalImport } from "./car";
+import type { FindSummary } from "./find-summary";
 
 /** Spec 049 §1: questions on a car page open the conversation from the second turn. */
 const TURNS_BEFORE_CONVERSATION = 2;
@@ -47,6 +48,8 @@ export interface SearchTurn extends FindGuidance {
   filters: FindFilters | null;
   /** How many cars "find me a car" answered with; null when the results came from the filters. */
   count: number | null;
+  /** 065S: the total, order and family the reply states; absent from turns saved before it. */
+  summary?: FindSummary;
 }
 
 /** A question about one car. Every part of it stays bound to `listingId` (§6). */

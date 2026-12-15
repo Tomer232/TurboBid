@@ -43,6 +43,7 @@ import {
   type SearchTurn,
 } from "@/lib/conversation";
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
+import { summaryOf } from "@/lib/find-summary";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
 import { SearchResults } from "./SearchResults";
 import { SearchSuggestions } from "./SearchSuggestions";
@@ -390,6 +391,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
       if (submitted) {
         conversation.updateTurn(turn.id, () => ({
           ...turn, status: "found", filters, criteria, clarification, notices, alternatives, count: answer.results.length,
+          summary: summaryOf(answer),
         }));
       }
       // Back to all auctions leaves the turn in history but ends this search.
@@ -491,9 +493,11 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     delete filters[filter as keyof FindFilters];
     const criteria = search.kind === "found" ? search.answer.criteria ?? [] : [];
     const remaining = criteria.filter(({ key }) => key !== filter);
-    const words = filterText(filters, remaining.map(({ label }) => label));
+    // 065S: a family car stays one, and an order (a criterion) stays applied, by searching again.
+    const family = search.kind === "found" && search.answer.family === true && filter !== "min_seats" && filter !== "family";
+    const words = filterText(filters, remaining.map(({ label }) => label), family);
     if (!words) setSearch(null);
-    else if (remaining.length) void find(words, "remove", null);
+    else if (remaining.length || family) void find(words, "remove", null);
     else setSearch({ kind: "narrowed", filters, matchingText: words });
   }
 
