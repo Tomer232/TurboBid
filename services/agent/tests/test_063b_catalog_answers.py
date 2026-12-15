@@ -7,6 +7,7 @@ real for the document passages a direct answer must defer to.
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -292,6 +293,54 @@ def test_b2_a_quote_not_in_the_rendered_registry_text_is_rejected(client, bedroc
     assert result["sentences"] == []
 
 
+# The namespace the listing service derives catalog fact ids in (listing.catalog_facts).
+CATALOG_FACT_NAMESPACE = uuid.UUID("8f3d2a5e-0630-4b0b-9c63-063b0a5c0001")
+
+
+def foreign_catalog_fact_id(listing_id: uuid.UUID, catalog_date: str) -> str:
+    """A roof fact id derived as the listing service derives one, for another listing or load."""
+    revision = vehicle_catalog().revision
+    parts = [str(listing_id), "0413", "0172", 2021, "P", catalog_date]
+    parts += ["halon_bagg_ind", "known", True, revision, True]
+    return f"fact:{uuid.uuid5(CATALOG_FACT_NAMESPACE, json.dumps(parts))}"
+
+
+@pytest.mark.parametrize(
+    "foreign",
+    [
+        foreign_catalog_fact_id(uuid.uuid4(), "2026-12-14"),
+        foreign_catalog_fact_id(uuid.uuid4(), "2026-11-01"),
+    ],
+    ids=["another listing", "another snapshot"],
+)
+def test_b2_a_catalog_fact_not_sent_with_this_question_cannot_be_cited(client, bedrock, foreign):
+    roof = catalog_fact(ROOF, True)
+    bedrock.replies = [
+        call("get_facts"),
+        answer(
+            sentence(ROOF_EN, (f"fact:{roof['id']}", ROOF_EN)),
+            sentence(f"Registry again: {ROOF_EN}", (foreign, ROOF_EN)),
+        ),
+    ]
+
+    result = ask(client, body("Is the roof panoramic and does it open?", roof))
+
+    cited = [c["source_id"] for s in result["sentences"] for c in s["citations"]]
+    assert cited == [f"fact:{roof['id']}"]
+    assert [s["text"] for s in result["sentences"]] == [ROOF_EN]
+
+
+def test_b2_an_answer_citing_only_a_foreign_catalog_fact_stores_nothing(client, bedrock):
+    roof = catalog_fact(ROOF, True)
+    foreign = foreign_catalog_fact_id(uuid.uuid4(), "2026-12-14")
+    bedrock.replies = [call("get_facts"), answer(sentence(ROOF_EN, (foreign, ROOF_EN)))]
+
+    result = ask(client, body("Is the roof panoramic and does it open?", roof))
+
+    assert result["outcome"] == "not_provided"
+    assert result["sentences"] == []
+
+
 def test_b2_a_battery_range_claim_from_a_voltage_fact_is_dropped(client, bedrock):
     voltage = catalog_fact("catalog.dg_metach_solela", "400")
     quote = "The registry reports Reported battery voltage as 400 V for this model and year."
@@ -356,6 +405,10 @@ def _sample(field) -> Any:
 
 
 BUYER_FIELDS = [field for field in vehicle_catalog().fields if field.policy != "I"]
+
+
+def test_b4_the_catalog_has_85_buyer_facing_keys():
+    assert len(BUYER_FIELDS) == 85
 
 
 @pytest.mark.parametrize("field", BUYER_FIELDS, ids=lambda field: field.source)
