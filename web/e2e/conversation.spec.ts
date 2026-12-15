@@ -229,16 +229,29 @@ for (const locale of LOCALES) {
       await expect(main).toContainText(he ? "מה הכוונה ב־80?" : "What does 80 mean?");
       await main.getByRole("button", { name: he ? "תקציב" : "Budget" }).click();
       await expect(chatInput(page)).toHaveValue("");
-      await expect(main).toContainText(he ? "אין מידע על הטווח" : "Range is unknown");
+      const notice = he ? "אין מידע על הטווח" : "Range is unknown";
+      const visibleNotice = page.getByText(notice, { exact: true }).filter({ visible: true });
+      const chatNotice = conversation(page).getByText(notice, { exact: true });
+      const resultsNotice = main.getByText(notice, { exact: true });
+      async function expectNoticePlacement() {
+        // Desktop shows both panes. On mobile the results must stand on their own.
+        await expect(width === 360 ? resultsNotice : chatNotice).toBeVisible();
+        await expect(visibleNotice).toHaveCount(1);
+        if (width === 1280) await expect(resultsNotice).toHaveCount(0);
+      }
+      await expectNoticePlacement();
       expect(finds[1].body).toEqual({ text: he ? "רכב ספורט עד 80 אלף" : "sports car up to 80k" });
       await page.locator(`header a[hreflang="${other}"]`).click();
       await expect(page.locator("html")).toHaveAttribute("lang", other);
       await expect(page.locator("html")).toHaveAttribute("dir", he ? "ltr" : "rtl");
       await expect(main.locator('[data-filter="category"]')).toHaveText(sports);
+      await expectNoticePlacement();
       await expectNoSidewaysScroll(page);
       expect(finds).toHaveLength(2);
       if (width === 360) await page.getByRole("button", { name: words(other).pane_chat, exact: true }).click();
       await expect(conversation(page).locator("[data-turn]")).toHaveCount(2);
+      await expect(chatNotice).toBeVisible();
+      await expect(visibleNotice).toHaveCount(1);
       await conversation(page).getByRole("button", { name: he ? "ללא הגבלת מחיר" : "Remove price cap" }).click();
       await expect(main.locator("article").first()).toBeVisible();
       expect(finds[2].body).toEqual({ text: sports });
