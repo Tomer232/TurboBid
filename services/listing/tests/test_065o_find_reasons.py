@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from listing.find import Candidate, by_preference, with_affordability
+from listing.find import Candidate, by_relevance, with_affordability
 from listing.find_why import ListingFacts, why_line
 from listing.models import Badge
 from listing.schemas import FindFilters
@@ -93,16 +93,16 @@ def test_r2_a_cheaper_car_with_a_notice_still_ranks_first(language: str) -> None
             Candidate(
                 id=uuid.uuid4(),
                 ends_at=None,
-                car=item.car,
                 preference=0,
                 price=item.price,
-                red=any(b.colour == "red" for b in item.badges),
+                badges=sum(b.colour == "green" for b in item.badges),
             )
             for item in (dearer, cheaper)
         ]
     )
     first, second = candidates
-    assert by_preference([first.id, second.id], candidates) == [second.id, first.id]
+    assert first.badges == second.badges
+    assert by_relevance([first.id, second.id], candidates) == [second.id, first.id]
     why = why_line(language, FindFilters(), replace(cheaper, lower_priced=second.lower_priced))
     assert {"en": "lower half", "he": "בחצי הזול"}[language] in why
     assert CAR_FACT[language] in why
