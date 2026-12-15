@@ -1,0 +1,4760 @@
+{
+ "revision": "063A.1",
+ "source_dataset": "142afde2-6228-49f9-8a29-9b6c3a0cbe40",
+ "unknown_tokens": [
+  "לא ידוע",
+  "לא ידוע קוד 0"
+ ],
+ "fields": [
+  {
+   "number": 1,
+   "source": "_id",
+   "key": "catalog._id",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "not_imported",
+    "name": null
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Source row ID",
+    "he": "מזהה שורה"
+   },
+   "explanation": {
+    "en": "The data.gov.il row number of the catalog record. It is not imported and has no meaning for buyers.",
+    "he": "מספר השורה של הרשומה באתר data.gov.il. הוא לא נשמר ואין לו משמעות לקונים."
+   },
+   "aliases": {
+    "en": [
+     "catalog row id"
+    ],
+    "he": [
+     "מזהה שורה בקטלוג"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 2,
+   "source": "sug_degem",
+   "key": "catalog.sug_degem",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "P": "private",
+     "M": "commercial"
+    },
+    "values": [
+     "private",
+     "commercial"
+    ],
+    "value_labels": {
+     "private": {
+      "en": "private vehicle (P)",
+      "he": "פרטי (P)"
+     },
+     "commercial": {
+      "en": "commercial vehicle (M)",
+      "he": "מסחרי (M)"
+     }
+    }
+   },
+   "binding": {
+    "store": "key",
+    "name": "model_type"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Vehicle type",
+    "he": "סוג דגם"
+   },
+   "explanation": {
+    "en": "The catalog's vehicle classification: P for private and M for commercial. It is part of the model key and says nothing about who owns the car.",
+    "he": "סיווג הרכב בקטלוג: P לפרטי ו-M למסחרי. הוא חלק ממפתח הדגם ואינו מעיד מי הבעלים של הרכב."
+   },
+   "aliases": {
+    "en": [
+     "vehicle classification",
+     "private or commercial"
+    ],
+    "he": [
+     "סיווג רכב",
+     "פרטי או מסחרי"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 3,
+   "source": "tozeret_cd",
+   "key": "catalog.tozeret_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "key",
+    "name": "make_code"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Make code",
+    "he": "קוד תוצר"
+   },
+   "explanation": {
+    "en": "The registry code for the manufacturer and origin combination. Used only to match the catalog row.",
+    "he": "קוד המרשם לשילוב של יצרן וארץ מוצא. משמש רק להתאמת שורת הקטלוג."
+   },
+   "aliases": {
+    "en": [
+     "manufacturer code"
+    ],
+    "he": [
+     "קוד יצרן"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 4,
+   "source": "tozeret_nm",
+   "key": "catalog.tozeret_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "tozeret_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": "make_he",
+   "scope": "model_variant",
+   "label": {
+    "en": "Manufacturer label",
+    "he": "שם תוצר"
+   },
+   "explanation": {
+    "en": "The registry's Hebrew manufacturer label, which often includes the country, for example טויוטה יפן.",
+    "he": "שם היצרן במרשם, שלעתים כולל את הארץ, למשל טויוטה יפן."
+   },
+   "aliases": {
+    "en": [
+     "manufacturer name"
+    ],
+    "he": [
+     "שם יצרן"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 5,
+   "source": "tozeret_eretz_nm",
+   "key": "catalog.tozeret_eretz_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "tozeret_eretz_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Country of manufacture",
+    "he": "ארץ ייצור"
+   },
+   "explanation": {
+    "en": "Where this model was manufactured. It can differ from the brand's home country.",
+    "he": "המדינה שבה יוצר הדגם. היא יכולה להיות שונה מארץ המוצא של המותג."
+   },
+   "aliases": {
+    "en": [
+     "made in",
+     "manufacturing country",
+     "country of origin of manufacture"
+    ],
+    "he": [
+     "ארץ יצור",
+     "מדינת ייצור",
+     "יוצר ב"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 6,
+   "source": "tozar",
+   "key": "catalog.tozar",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "tozar"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Brand",
+    "he": "מותג"
+   },
+   "explanation": {
+    "en": "The brand name as the catalog records it.",
+    "he": "שם המותג כפי שהוא רשום בקטלוג."
+   },
+   "aliases": {
+    "en": [
+     "brand name"
+    ],
+    "he": [
+     "שם מותג"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 7,
+   "source": "degem_cd",
+   "key": "catalog.degem_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "key",
+    "name": "model_code"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Model code",
+    "he": "קוד דגם"
+   },
+   "explanation": {
+    "en": "The registry's model code. Used only to match the catalog row.",
+    "he": "קוד הדגם במרשם. משמש רק להתאמת שורת הקטלוג."
+   },
+   "aliases": {
+    "en": [
+     "registry model code"
+    ],
+    "he": [
+     "קוד דגם במרשם"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 8,
+   "source": "degem_nm",
+   "key": "catalog.degem_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "degem_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": "model_he",
+   "scope": "model_variant",
+   "label": {
+    "en": "Model designation",
+    "he": "דגם טכני"
+   },
+   "explanation": {
+    "en": "The manufacturer's technical model designation, such as ZRE211L. Buyers usually know the car by its commercial name instead.",
+    "he": "הכינוי הטכני של היצרן לדגם, למשל ZRE211L. קונים מכירים בדרך כלל את הרכב לפי הכינוי המסחרי."
+   },
+   "aliases": {
+    "en": [
+     "technical model name",
+     "model designation code"
+    ],
+    "he": [
+     "שם דגם טכני",
+     "כינוי טכני"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 9,
+   "source": "shnat_yitzur",
+   "key": "year",
+   "policy": "N",
+   "type": "integer",
+   "unit": "year",
+   "domain": {
+    "kind": "integer",
+    "min": 1900,
+    "max": 2100
+   },
+   "binding": {
+    "store": "key",
+    "name": "year"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Manufacture year",
+    "he": "שנת ייצור"
+   },
+   "explanation": {
+    "en": "The manufacture year of the model variant, part of the model key. It is not the month the car was first registered.",
+    "he": "שנת הייצור של גרסת הדגם, חלק ממפתח הדגם. היא אינה חודש העלייה לכביש."
+   },
+   "aliases": {
+    "en": [
+     "year of manufacture",
+     "model year",
+     "production year"
+    ],
+    "he": [
+     "שנת יצור",
+     "שנתון"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 10,
+   "source": "kvuzat_agra_cd",
+   "key": "catalog.kvuzat_agra_cd",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kvuzat_agra_cd"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Fee group",
+    "he": "קבוצת אגרה"
+   },
+   "explanation": {
+    "en": "The licence fee group the model belongs to. It is a group, not an amount, and the fee for a given year is not listed here.",
+    "he": "קבוצת אגרת הרישוי שאליה שייך הדגם. זו קבוצה ולא סכום, והאגרה לשנה מסוימת אינה מופיעה כאן."
+   },
+   "aliases": {
+    "en": [
+     "licence fee group",
+     "registration fee group"
+    ],
+    "he": [
+     "קבוצת אגרת רישוי",
+     "קבוצת אגרה שנתית"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 11,
+   "source": "nefah_manoa",
+   "key": "engine_cc",
+   "policy": "N",
+   "type": "integer",
+   "unit": "cc",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10000
+   },
+   "binding": {
+    "store": "column",
+    "name": "engine_cc"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Engine displacement",
+    "he": "נפח מנוע"
+   },
+   "explanation": {
+    "en": "Engine size in cubic centimetres. Zero is unknown and does not mean the car is electric.",
+    "he": "נפח המנוע בסמ\"ק. אפס פירושו לא ידוע, ואינו מעיד שהרכב חשמלי."
+   },
+   "aliases": {
+    "en": [
+     "engine size",
+     "engine capacity",
+     "cc"
+    ],
+    "he": [
+     "נפח",
+     "סמ\"ק",
+     "גודל מנוע"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 12,
+   "source": "mishkal_kolel",
+   "key": "weight_kg",
+   "policy": "N",
+   "type": "integer",
+   "unit": "kg",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 100000
+   },
+   "binding": {
+    "store": "column",
+    "name": "weight_kg"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Maximum gross weight",
+    "he": "משקל כולל מותר"
+   },
+   "explanation": {
+    "en": "The maximum permitted total weight in kg, loaded. It is not the car's empty weight.",
+    "he": "המשקל הכולל המותר בק\"ג, כשהרכב טעון. זה אינו משקל הרכב הריק."
+   },
+   "aliases": {
+    "en": [
+     "gross weight",
+     "gross vehicle weight",
+     "maximum weight"
+    ],
+    "he": [
+     "משקל כולל",
+     "משקל מותר"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 13,
+   "source": "gova",
+   "key": "catalog.gova",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "gova"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported height",
+    "he": "גובה"
+   },
+   "explanation": {
+    "en": "A height value the catalog reports. Its unit is not verified and it is usually blank for private cars.",
+    "he": "ערך גובה שהקטלוג מדווח. היחידה שלו לא אומתה, ולרוב הוא ריק ברכבים פרטיים."
+   },
+   "aliases": {
+    "en": [
+     "vehicle height",
+     "height"
+    ],
+    "he": [
+     "גובה הרכב"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 14,
+   "source": "hanaa_cd",
+   "key": "catalog.hanaa_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "hanaa_cd"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Drive configuration code",
+    "he": "קוד הנעה"
+   },
+   "explanation": {
+    "en": "The registry code behind the drive configuration. Read the drive configuration itself instead.",
+    "he": "קוד המרשם של תצורת ההנעה. יש לקרוא את תצורת ההנעה עצמה."
+   },
+   "aliases": {
+    "en": [
+     "drive code"
+    ],
+    "he": [
+     "קוד תצורת הנעה"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 15,
+   "source": "hanaa_nm",
+   "key": "catalog.hanaa_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "hanaa_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Drive configuration e.g. 4x4",
+    "he": "תצורת הנעה"
+   },
+   "explanation": {
+    "en": "The drive configuration the catalog reports, such as 4X4. A 4X2 value does not say whether the front or rear wheels drive.",
+    "he": "תצורת ההנעה שהקטלוג מדווח, למשל 4X4. ערך 4X2 אינו מציין אם ההנעה קדמית או אחורית."
+   },
+   "aliases": {
+    "en": [
+     "drive configuration",
+     "4x4",
+     "four wheel drive",
+     "4wd",
+     "awd",
+     "all wheel drive"
+    ],
+    "he": [
+     "הנעה כפולה",
+     "4 על 4",
+     "ארבע על ארבע",
+     "הנעה 4X4",
+     "הנעה לכל הגלגלים"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 16,
+   "source": "mazgan_ind",
+   "key": "catalog.mazgan_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "mazgan_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Air conditioning",
+    "he": "מזגן"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists air conditioning as standard for this model and year.",
+    "he": "האם הקטלוג מציין מזגן כאבזור סטנדרטי לדגם ולשנה האלה."
+   },
+   "aliases": {
+    "en": [
+     "ac",
+     "a/c",
+     "aircon",
+     "air con"
+    ],
+    "he": [
+     "מיזוג",
+     "מיזוג אוויר",
+     "מזגן אוויר"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 17,
+   "source": "abs_ind",
+   "key": "safety.abs",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "abs"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "ABS",
+    "he": "מערכת למניעת נעילת גלגלים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists ABS, which stops the wheels locking under hard braking.",
+    "he": "האם הקטלוג מציין ABS, מערכת שמונעת נעילת גלגלים בבלימה חזקה."
+   },
+   "aliases": {
+    "en": [
+     "anti-lock brakes",
+     "anti lock braking"
+    ],
+    "he": [
+     "ABS",
+     "בלמי ABS",
+     "מניעת נעילת גלגלים"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 18,
+   "source": "kariot_avir_source",
+   "key": "catalog.kariot_avir_source",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kariot_avir_source"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": "mispar_kariot_avir",
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Original airbag entry",
+    "he": "רישום מקורי של כריות אוויר"
+   },
+   "explanation": {
+    "en": "The original airbag entry, which can contain letter codes. The airbag count is the value to use.",
+    "he": "הרישום המקורי של כריות האוויר, שיכול לכלול קודי אותיות. יש להשתמש במספר כריות האוויר."
+   },
+   "aliases": {
+    "en": [
+     "airbag source entry"
+    ],
+    "he": [
+     "רישום כריות אוויר"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 19,
+   "source": "mispar_kariot_avir",
+   "key": "airbags",
+   "policy": "N",
+   "type": "integer",
+   "unit": "count",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 20
+   },
+   "binding": {
+    "store": "column",
+    "name": "airbags"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Airbag count",
+    "he": "מספר כריות אוויר"
+   },
+   "explanation": {
+    "en": "How many airbags the catalog lists for this model. Zero is unknown. The count says nothing about crash protection.",
+    "he": "מספר כריות האוויר שהקטלוג מציין לדגם. אפס פירושו לא ידוע. המספר אינו מעיד על הגנה בתאונה."
+   },
+   "aliases": {
+    "en": [
+     "airbags",
+     "number of airbags"
+    ],
+    "he": [
+     "כריות אוויר",
+     "כמה כריות אוויר"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 20,
+   "source": "hege_koah_ind",
+   "key": "catalog.hege_koah_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "hege_koah_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Power steering",
+    "he": "הגה כוח"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists power steering as standard.",
+    "he": "האם הקטלוג מציין הגה כוח כאבזור סטנדרטי."
+   },
+   "aliases": {
+    "en": [
+     "power assisted steering"
+    ],
+    "he": [
+     "הגה הידראולי",
+     "הגה חשמלי"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 21,
+   "source": "automatic_ind",
+   "key": "gearbox",
+   "policy": "B",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "gearbox",
+    "values": [
+     "automatic",
+     "manual"
+    ],
+    "value_labels": {
+     "automatic": {
+      "en": "automatic",
+      "he": "אוטומטי"
+     },
+     "manual": {
+      "en": "manual",
+      "he": "ידני"
+     }
+    }
+   },
+   "binding": {
+    "store": "column",
+    "name": "gearbox"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Automatic gearbox",
+    "he": "גיר אוטומטי"
+   },
+   "explanation": {
+    "en": "Whether the model has an automatic gearbox. The catalog flag 1 reads as automatic and 0 as manual.",
+    "he": "האם לדגם גיר אוטומטי. הסימון 1 בקטלוג נקרא כאוטומטי ו-0 כידני."
+   },
+   "aliases": {
+    "en": [
+     "automatic",
+     "automatic transmission",
+     "gearbox",
+     "transmission"
+    ],
+    "he": [
+     "אוטומט",
+     "תיבת הילוכים",
+     "גיר",
+     "תיבה אוטומטית"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 22,
+   "source": "halonot_hashmal_source",
+   "key": "catalog.halonot_hashmal_source",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "halonot_hashmal_source"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": "mispar_halonot_hashmal",
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Original power window entry",
+    "he": "רישום מקורי של חלונות חשמל"
+   },
+   "explanation": {
+    "en": "The original power window entry, which can contain letter codes. The power window count is the value to use.",
+    "he": "הרישום המקורי של חלונות החשמל, שיכול לכלול קודי אותיות. יש להשתמש במספר חלונות החשמל."
+   },
+   "aliases": {
+    "en": [
+     "power window source entry"
+    ],
+    "he": [
+     "רישום חלונות חשמל"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 23,
+   "source": "mispar_halonot_hashmal",
+   "key": "catalog.mispar_halonot_hashmal",
+   "policy": "N",
+   "type": "integer",
+   "unit": "count",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10
+   },
+   "binding": {
+    "store": "extra",
+    "name": "mispar_halonot_hashmal"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Power window count",
+    "he": "מספר חלונות חשמל"
+   },
+   "explanation": {
+    "en": "How many electric windows the catalog lists. Zero is unknown.",
+    "he": "מספר החלונות החשמליים שהקטלוג מציין. אפס פירושו לא ידוע."
+   },
+   "aliases": {
+    "en": [
+     "power windows",
+     "electric windows"
+    ],
+    "he": [
+     "חלונות חשמל",
+     "חלונות חשמליים"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 24,
+   "source": "halon_bagg_ind",
+   "key": "catalog.halon_bagg_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "halon_bagg_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Sunroof (roof window)",
+    "he": "חלון בגג"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a roof window (sunroof) for this model and year. It does not say whether the roof opens, how large the glass is or whether it is panoramic.",
+    "he": "האם הקטלוג מציין חלון בגג (סאנרוף) לדגם ולשנה האלה. הוא אינו מציין אם הגג נפתח, מה גודל הזכוכית או אם הוא פנורמי."
+   },
+   "aliases": {
+    "en": [
+     "sunroof",
+     "sun roof",
+     "roof window",
+     "moonroof",
+     "moon roof"
+    ],
+    "he": [
+     "גג שמש",
+     "חלון גג",
+     "סאנרוף",
+     "סאן רוף"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 25,
+   "source": "galgaley_sagsoget_kala_ind",
+   "key": "catalog.galgaley_sagsoget_kala_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "galgaley_sagsoget_kala_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Alloy wheels",
+    "he": "חישוקי סגסוגת קלה"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists alloy wheels as standard.",
+    "he": "האם הקטלוג מציין חישוקי סגסוגת קלה כאבזור סטנדרטי."
+   },
+   "aliases": {
+    "en": [
+     "alloys",
+     "alloy rims",
+     "mag wheels"
+    ],
+    "he": [
+     "חישוקי מגנזיום",
+     "ג'אנטים",
+     "חישוקי סגסוגת",
+     "גלגלי סגסוגת"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 26,
+   "source": "argaz_ind",
+   "key": "catalog.argaz_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "argaz_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Cargo box",
+    "he": "ארגז מטען"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a cargo box, as on a pickup. It is not boot space.",
+    "he": "האם הקטלוג מציין ארגז מטען, כמו בטנדר. זה אינו נפח תא המטען."
+   },
+   "aliases": {
+    "en": [
+     "cargo bed",
+     "load bed",
+     "pickup bed"
+    ],
+    "he": [
+     "ארגז",
+     "ארגז טנדר"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 27,
+   "source": "merkav",
+   "key": "body_type",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "body_type",
+    "values": [
+     "sedan",
+     "hatchback",
+     "station",
+     "suv",
+     "mpv",
+     "coupe",
+     "convertible",
+     "pickup",
+     "van",
+     "other"
+    ],
+    "value_labels": {
+     "sedan": {
+      "en": "sedan",
+      "he": "סדאן"
+     },
+     "hatchback": {
+      "en": "hatchback",
+      "he": "האצ'בק"
+     },
+     "station": {
+      "en": "station wagon",
+      "he": "סטיישן"
+     },
+     "suv": {
+      "en": "SUV",
+      "he": "רכב פנאי-שטח"
+     },
+     "mpv": {
+      "en": "MPV",
+      "he": "רכב רב-תכליתי"
+     },
+     "coupe": {
+      "en": "coupé",
+      "he": "קופה"
+     },
+     "convertible": {
+      "en": "convertible",
+      "he": "קבריולט"
+     },
+     "pickup": {
+      "en": "pickup",
+      "he": "טנדר"
+     },
+     "van": {
+      "en": "van",
+      "he": "ואן"
+     },
+     "other": {
+      "en": "other body style",
+      "he": "מרכב אחר"
+     }
+    }
+   },
+   "binding": {
+    "store": "column",
+    "name": "body_type_he"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Body style",
+    "he": "מרכב"
+   },
+   "explanation": {
+    "en": "The body style the catalog records, such as sedan, hatchback or SUV. It says nothing about interior or boot space.",
+    "he": "סוג המרכב שהקטלוג רושם, למשל סדאן, האצ'בק או פנאי-שטח. הוא אינו מעיד על מרחב פנימי או על נפח תא המטען."
+   },
+   "aliases": {
+    "en": [
+     "body type",
+     "body shape"
+    ],
+    "he": [
+     "סוג מרכב",
+     "צורת מרכב"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 28,
+   "source": "ramat_gimur",
+   "key": "catalog.ramat_gimur",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "ramat_gimur"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": "trim",
+   "scope": "model_variant",
+   "label": {
+    "en": "Trim",
+    "he": "רמת גימור"
+   },
+   "explanation": {
+    "en": "The trim or version name in the catalog, such as GTI.",
+    "he": "שם רמת הגימור או הגרסה בקטלוג, למשל GTI."
+   },
+   "aliases": {
+    "en": [
+     "trim level",
+     "version",
+     "equipment level"
+    ],
+    "he": [
+     "גימור",
+     "גרסה",
+     "רמת אבזור"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 29,
+   "source": "delek_cd",
+   "key": "catalog.delek_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "delek_cd"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Fuel code",
+    "he": "קוד דלק"
+   },
+   "explanation": {
+    "en": "The registry code behind the fuel name. Read the fuel name instead.",
+    "he": "קוד המרשם של סוג הדלק. יש לקרוא את סוג הדלק עצמו."
+   },
+   "aliases": {
+    "en": [
+     "fuel type code"
+    ],
+    "he": [
+     "קוד סוג דלק"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 30,
+   "source": "delek_nm",
+   "key": "catalog.delek_nm",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "fuel",
+    "values": [
+     "petrol",
+     "diesel",
+     "electric",
+     "hybrid_petrol",
+     "hybrid_diesel",
+     "lpg"
+    ],
+    "value_labels": {
+     "petrol": {
+      "en": "petrol",
+      "he": "בנזין"
+     },
+     "diesel": {
+      "en": "diesel",
+      "he": "דיזל"
+     },
+     "electric": {
+      "en": "electric",
+      "he": "חשמל"
+     },
+     "hybrid_petrol": {
+      "en": "petrol hybrid",
+      "he": "חשמל/בנזין"
+     },
+     "hybrid_diesel": {
+      "en": "diesel hybrid",
+      "he": "חשמל/דיזל"
+     },
+     "lpg": {
+      "en": "LPG",
+      "he": "גפ\"מ"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "delek_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": "fuel",
+   "scope": "model_variant",
+   "label": {
+    "en": "Fuel name",
+    "he": "סוג דלק"
+   },
+   "explanation": {
+    "en": "The fuel the catalog lists for the model. The listing's own registry fuel comes first; a disagreement is reported as a conflict.",
+    "he": "סוג הדלק שהקטלוג מציין לדגם. סוג הדלק של הרכב עצמו במרשם קובע; אי-התאמה מדווחת כסתירה."
+   },
+   "aliases": {
+    "en": [
+     "catalog fuel",
+     "fuel name"
+    ],
+    "he": [
+     "דלק בקטלוג",
+     "שם הדלק"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 31,
+   "source": "mispar_dlatot",
+   "key": "catalog.mispar_dlatot",
+   "policy": "N",
+   "type": "integer",
+   "unit": "count",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 9
+   },
+   "binding": {
+    "store": "extra",
+    "name": "mispar_dlatot"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Door count",
+    "he": "מספר דלתות"
+   },
+   "explanation": {
+    "en": "How many doors the catalog lists for this model. Zero is unknown.",
+    "he": "מספר הדלתות שהקטלוג מציין לדגם. אפס פירושו לא ידוע."
+   },
+   "aliases": {
+    "en": [
+     "doors",
+     "number of doors",
+     "door count"
+    ],
+    "he": [
+     "דלתות",
+     "כמה דלתות"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 32,
+   "source": "koah_sus",
+   "key": "horsepower",
+   "policy": "N",
+   "type": "integer",
+   "unit": "hp",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 2000
+   },
+   "binding": {
+    "store": "column",
+    "name": "horsepower"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Horsepower",
+    "he": "כוח סוס"
+   },
+   "explanation": {
+    "en": "Engine power in horsepower as the catalog lists it. It is not acceleration or top speed.",
+    "he": "הספק המנוע בכוחות סוס כפי שהקטלוג מציין. זה אינו נתון תאוצה או מהירות מרבית."
+   },
+   "aliases": {
+    "en": [
+     "hp",
+     "power",
+     "engine power",
+     "bhp"
+    ],
+    "he": [
+     "כ\"ס",
+     "כוחות סוס",
+     "הספק",
+     "כח סוס"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 33,
+   "source": "mispar_moshavim",
+   "key": "seats",
+   "policy": "N",
+   "type": "integer",
+   "unit": "count",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 99
+   },
+   "binding": {
+    "store": "extra",
+    "name": "mispar_moshavim"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Seat count",
+    "he": "מספר מושבים"
+   },
+   "explanation": {
+    "en": "How many seats the catalog lists, driver included. Zero is unknown. It says nothing about child seat fit or boot space.",
+    "he": "מספר המושבים שהקטלוג מציין, כולל הנהג. אפס פירושו לא ידוע. הוא אינו מעיד על התאמה למושבי בטיחות או על נפח תא המטען."
+   },
+   "aliases": {
+    "en": [
+     "seats",
+     "number of seats",
+     "seating capacity",
+     "seater"
+    ],
+    "he": [
+     "מושבים",
+     "מקומות ישיבה",
+     "כמה מקומות"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 34,
+   "source": "bakarat_yatzivut_ind",
+   "key": "safety.stability_control",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "stability_control"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Stability control",
+    "he": "בקרת יציבות"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists electronic stability control (ESP or ESC).",
+    "he": "האם הקטלוג מציין בקרת יציבות אלקטרונית (ESP או ESC)."
+   },
+   "aliases": {
+    "en": [
+     "esp",
+     "esc",
+     "electronic stability control"
+    ],
+    "he": [
+     "ESP",
+     "מערכת יציבות",
+     "בקרת יציבות אלקטרונית"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 35,
+   "source": "kosher_grira_im_blamim",
+   "key": "catalog.kosher_grira_im_blamim",
+   "policy": "N",
+   "type": "integer",
+   "unit": "kg",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10000
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kosher_grira_im_blamim"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Braked towing capacity",
+    "he": "כושר גרירה עם בלמים"
+   },
+   "explanation": {
+    "en": "The heaviest trailer with its own brakes the model may tow, in kg. Zero is unknown.",
+    "he": "המשקל המרבי של נגרר עם בלמים שהדגם רשאי לגרור, בק\"ג. אפס פירושו לא ידוע."
+   },
+   "aliases": {
+    "en": [
+     "braked towing",
+     "towing capacity with brakes",
+     "braked trailer"
+    ],
+    "he": [
+     "גרירה עם בלמים",
+     "כושר גרירה עם בלם",
+     "נגרר עם בלמים"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 36,
+   "source": "kosher_grira_bli_blamim",
+   "key": "catalog.kosher_grira_bli_blamim",
+   "policy": "N",
+   "type": "integer",
+   "unit": "kg",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10000
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kosher_grira_bli_blamim"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Unbraked towing capacity",
+    "he": "כושר גרירה ללא בלמים"
+   },
+   "explanation": {
+    "en": "The heaviest trailer without brakes the model may tow, in kg. Zero is unknown.",
+    "he": "המשקל המרבי של נגרר ללא בלמים שהדגם רשאי לגרור, בק\"ג. אפס פירושו לא ידוע."
+   },
+   "aliases": {
+    "en": [
+     "unbraked towing",
+     "towing capacity without brakes",
+     "unbraked trailer"
+    ],
+    "he": [
+     "גרירה ללא בלמים",
+     "כושר גרירה בלי בלמים",
+     "נגרר ללא בלמים"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 37,
+   "source": "sug_tkina_cd",
+   "key": "catalog.sug_tkina_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "sug_tkina_cd"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Approval standard code",
+    "he": "קוד תקינה"
+   },
+   "explanation": {
+    "en": "The registry code behind the approval standard. Read the approval standard instead.",
+    "he": "קוד המרשם של סוג התקינה. יש לקרוא את סוג התקינה עצמו."
+   },
+   "aliases": {
+    "en": [
+     "type approval code"
+    ],
+    "he": [
+     "קוד סוג תקינה"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 38,
+   "source": "sug_tkina_nm",
+   "key": "catalog.sug_tkina_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "sug_tkina_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Approval standard",
+    "he": "סוג תקינה"
+   },
+   "explanation": {
+    "en": "The type approval standard the model was registered under, for example European.",
+    "he": "תקן האישור שלפיו נרשם הדגם, למשל אירופאי."
+   },
+   "aliases": {
+    "en": [
+     "type approval",
+     "homologation standard"
+    ],
+    "he": [
+     "תקינה",
+     "תקן אישור"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 39,
+   "source": "sug_mamir_cd",
+   "key": "catalog.sug_mamir_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "sug_mamir_cd"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Converter code",
+    "he": "קוד ממיר"
+   },
+   "explanation": {
+    "en": "The registry code behind the converter type. Read the converter type instead.",
+    "he": "קוד המרשם של סוג הממיר. יש לקרוא את סוג הממיר עצמו."
+   },
+   "aliases": {
+    "en": [
+     "catalytic converter code"
+    ],
+    "he": [
+     "קוד סוג ממיר"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 40,
+   "source": "sug_mamir_nm",
+   "key": "catalog.sug_mamir_nm",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "sug_mamir_nm"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Converter type",
+    "he": "סוג ממיר"
+   },
+   "explanation": {
+    "en": "The exhaust catalytic converter type the catalog lists.",
+    "he": "סוג הממיר הקטליטי במערכת הפליטה שהקטלוג מציין."
+   },
+   "aliases": {
+    "en": [
+     "catalytic converter"
+    ],
+    "he": [
+     "ממיר קטליטי",
+     "ממיר"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 41,
+   "source": "technologiat_hanaa_cd",
+   "key": "catalog.technologiat_hanaa_cd",
+   "policy": "I",
+   "type": "code",
+   "unit": null,
+   "domain": {
+    "kind": "code"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "technologiat_hanaa_cd"
+   },
+   "operations": [
+    "explain"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "internal",
+   "label": {
+    "en": "Propulsion code",
+    "he": "קוד טכנולוגיית הנעה"
+   },
+   "explanation": {
+    "en": "The registry code behind the propulsion technology. Read the propulsion technology instead.",
+    "he": "קוד המרשם של טכנולוגיית ההנעה. יש לקרוא את טכנולוגיית ההנעה עצמה."
+   },
+   "aliases": {
+    "en": [
+     "propulsion technology code"
+    ],
+    "he": [
+     "קוד הנעה חשמלית"
+    ]
+   },
+   "caveat": {
+    "en": "Internal registry code. Used to match the catalog row only and never shown as a value.",
+    "he": "קוד פנימי של המרשם. משמש רק להתאמת שורת הקטלוג ואינו מוצג כערך."
+   }
+  },
+  {
+   "number": 42,
+   "source": "technologiat_hanaa_nm",
+   "key": "drive_technology",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "drive_technology",
+    "values": [
+     "conventional",
+     "hybrid",
+     "plug_in_hybrid",
+     "electric"
+    ],
+    "value_labels": {
+     "conventional": {
+      "en": "conventional engine",
+      "he": "הנעה רגילה"
+     },
+     "hybrid": {
+      "en": "hybrid",
+      "he": "היברידי"
+     },
+     "plug_in_hybrid": {
+      "en": "plug-in hybrid",
+      "he": "היברידי נטען (פלאג-אין)"
+     },
+     "electric": {
+      "en": "electric",
+      "he": "רכב חשמלי"
+     }
+    }
+   },
+   "binding": {
+    "store": "column",
+    "name": "drive_technology_he"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Propulsion technology",
+    "he": "טכנולוגיית הנעה"
+   },
+   "explanation": {
+    "en": "Conventional, hybrid, plug-in hybrid or electric, as the catalog lists it. Read it with the fuel under the existing fuel rules.",
+    "he": "הנעה רגילה, היברידית, פלאג-אין או חשמלית, כפי שהקטלוג מציין. יש לקרוא אותה יחד עם סוג הדלק לפי כללי הדלק הקיימים."
+   },
+   "aliases": {
+    "en": [
+     "drive technology",
+     "powertrain",
+     "hybrid system"
+    ],
+    "he": [
+     "סוג הנעה",
+     "מערכת הנעה",
+     "הנעה היברידית"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 43,
+   "source": "kamut_CO2",
+   "key": "catalog.kamut_CO2",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co2"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO2 emissions",
+    "he": "פליטת CO2"
+   },
+   "explanation": {
+    "en": "Reported CO2 emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO2 כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "co2",
+     "carbon dioxide"
+    ],
+    "he": [
+     "פחמן דו חמצני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 44,
+   "source": "kamut_NOX",
+   "key": "catalog.kamut_NOX",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_nox"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported NOx emissions",
+    "he": "פליטת NOx"
+   },
+   "explanation": {
+    "en": "Reported NOx emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת NOx כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "nox",
+     "nitrogen oxides"
+    ],
+    "he": [
+     "תחמוצות חנקן"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 45,
+   "source": "kamut_PM10",
+   "key": "catalog.kamut_PM10",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_pm10"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported PM10 emissions",
+    "he": "פליטת PM10"
+   },
+   "explanation": {
+    "en": "Reported PM10 emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת PM10 כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "pm10",
+     "particulates"
+    ],
+    "he": [
+     "חלקיקים"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 46,
+   "source": "kamut_HC",
+   "key": "catalog.kamut_HC",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_hc"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported HC emissions",
+    "he": "פליטת HC"
+   },
+   "explanation": {
+    "en": "Reported HC emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת HC כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "hc",
+     "hydrocarbons"
+    ],
+    "he": [
+     "פחמימנים"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 47,
+   "source": "kamut_HC_NOX",
+   "key": "catalog.kamut_HC_NOX",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_hc_nox"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported HC + NOx emissions",
+    "he": "פליטת HC + NOx"
+   },
+   "explanation": {
+    "en": "Reported HC + NOx emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת HC + NOx כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "hc+nox"
+    ],
+    "he": [
+     "פחמימנים ותחמוצות חנקן"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 48,
+   "source": "kamut_CO",
+   "key": "catalog.kamut_CO",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO emissions",
+    "he": "פליטת CO"
+   },
+   "explanation": {
+    "en": "Reported CO emissions as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "carbon monoxide"
+    ],
+    "he": [
+     "פחמן חד חמצני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 49,
+   "source": "kamut_CO2_city",
+   "key": "catalog.kamut_CO2_city",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co2_city"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO2 emissions city",
+    "he": "פליטת CO2 בעיר"
+   },
+   "explanation": {
+    "en": "Reported CO2 emissions city as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO2 בעיר כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "co2 city",
+     "city co2"
+    ],
+    "he": [
+     "CO2 עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 50,
+   "source": "kamut_NOX_city",
+   "key": "catalog.kamut_NOX_city",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_nox_city"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported NOx emissions city",
+    "he": "פליטת NOx בעיר"
+   },
+   "explanation": {
+    "en": "Reported NOx emissions city as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת NOx בעיר כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "nox city",
+     "city nox"
+    ],
+    "he": [
+     "NOx עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 51,
+   "source": "kamut_PM10_city",
+   "key": "catalog.kamut_PM10_city",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_pm10_city"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported PM10 emissions city",
+    "he": "פליטת PM10 בעיר"
+   },
+   "explanation": {
+    "en": "Reported PM10 emissions city as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת PM10 בעיר כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "pm10 city",
+     "city pm10"
+    ],
+    "he": [
+     "PM10 עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 52,
+   "source": "kamut_HC_city",
+   "key": "catalog.kamut_HC_city",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_hc_city"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported HC emissions city",
+    "he": "פליטת HC בעיר"
+   },
+   "explanation": {
+    "en": "Reported HC emissions city as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת HC בעיר כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "hc city",
+     "city hc"
+    ],
+    "he": [
+     "HC עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 53,
+   "source": "kamut_CO_city",
+   "key": "catalog.kamut_CO_city",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co_city"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO emissions city",
+    "he": "פליטת CO בעיר"
+   },
+   "explanation": {
+    "en": "Reported CO emissions city as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO בעיר כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "co city",
+     "city co"
+    ],
+    "he": [
+     "CO עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 54,
+   "source": "kamut_CO2_hway",
+   "key": "catalog.kamut_CO2_hway",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co2_hway"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO2 emissions highway",
+    "he": "פליטת CO2 בכביש בין עירוני"
+   },
+   "explanation": {
+    "en": "Reported CO2 emissions highway as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO2 בכביש בין עירוני כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "co2 highway",
+     "highway co2"
+    ],
+    "he": [
+     "CO2 בין עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 55,
+   "source": "kamut_NOX_hway",
+   "key": "catalog.kamut_NOX_hway",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_nox_hway"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported NOx emissions highway",
+    "he": "פליטת NOx בכביש בין עירוני"
+   },
+   "explanation": {
+    "en": "Reported NOx emissions highway as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת NOx בכביש בין עירוני כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "nox highway",
+     "highway nox"
+    ],
+    "he": [
+     "NOx בין עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 56,
+   "source": "kamut_PM10_hway",
+   "key": "catalog.kamut_PM10_hway",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_pm10_hway"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported PM10 emissions highway",
+    "he": "פליטת PM10 בכביש בין עירוני"
+   },
+   "explanation": {
+    "en": "Reported PM10 emissions highway as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת PM10 בכביש בין עירוני כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "pm10 highway",
+     "highway pm10"
+    ],
+    "he": [
+     "PM10 בין עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 57,
+   "source": "kamut_HC_hway",
+   "key": "catalog.kamut_HC_hway",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_hc_hway"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported HC emissions highway",
+    "he": "פליטת HC בכביש בין עירוני"
+   },
+   "explanation": {
+    "en": "Reported HC emissions highway as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת HC בכביש בין עירוני כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "hc highway",
+     "highway hc"
+    ],
+    "he": [
+     "HC בין עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 58,
+   "source": "kamut_CO_hway",
+   "key": "catalog.kamut_CO_hway",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kamut_co_hway"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported CO emissions highway",
+    "he": "פליטת CO בכביש בין עירוני"
+   },
+   "explanation": {
+    "en": "Reported CO emissions highway as the catalog reports it, under the test regime of its standard. The value is quoted with its original precision and never converted to fuel use or cost.",
+    "he": "פליטת CO בכביש בין עירוני כפי שהקטלוג מדווח, לפי שיטת הבדיקה של התקן שלו. הערך מצוטט בדיוק המקורי ולעולם אינו מומר לצריכת דלק או לעלות."
+   },
+   "aliases": {
+    "en": [
+     "co highway",
+     "highway co"
+    ],
+    "he": [
+     "CO בין עירוני"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 59,
+   "source": "madad_yarok",
+   "key": "catalog.madad_yarok",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "madad_yarok"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Green index",
+    "he": "מדד ירוק"
+   },
+   "explanation": {
+    "en": "The environmental index the catalog reports for the model. It is not fuel use or a running cost.",
+    "he": "המדד הסביבתי שהקטלוג מדווח לדגם. הוא אינו צריכת דלק או עלות שוטפת."
+   },
+   "aliases": {
+    "en": [
+     "green score",
+     "environmental index"
+    ],
+    "he": [
+     "ציון ירוק",
+     "מדד סביבתי"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 60,
+   "source": "kvutzat_zihum",
+   "key": "catalog.kvutzat_zihum",
+   "policy": "N",
+   "type": "integer",
+   "unit": "ordinal",
+   "domain": {
+    "kind": "integer",
+    "min": 1,
+    "max": 15
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kvutzat_zihum"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Pollution group",
+    "he": "קבוצת זיהום"
+   },
+   "explanation": {
+    "en": "The pollution group from 1 to 15 the model belongs to. It is an environmental grade, not fuel use or cost.",
+    "he": "קבוצת הזיהום מ-1 עד 15 שאליה שייך הדגם. זה דירוג סביבתי, לא צריכת דלק או עלות."
+   },
+   "aliases": {
+    "en": [
+     "pollution level",
+     "emissions group",
+     "pollution grade"
+    ],
+    "he": [
+     "דרגת זיהום",
+     "רמת זיהום"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 61,
+   "source": "bakarat_stiya_menativ_ind",
+   "key": "safety.lane_departure_warning",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "lane_departure_warning"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Lane departure warning",
+    "he": "התרעה על סטייה מנתיב"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a warning when the car drifts out of its lane. A warning does not steer the car back.",
+    "he": "האם הקטלוג מציין התרעה כשהרכב סוטה מהנתיב. התרעה אינה מחזירה את הרכב לנתיב."
+   },
+   "aliases": {
+    "en": [
+     "lane departure",
+     "ldw",
+     "lane warning"
+    ],
+    "he": [
+     "סטייה מנתיב",
+     "התרעת סטייה מנתיב"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 62,
+   "source": "bakarat_stiya_menativ_makor_hatkana",
+   "key": "catalog.bakarat_stiya_menativ_makor_hatkana",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "יצרן": "manufacturer",
+     "מקומי": "local"
+    },
+    "values": [
+     "manufacturer",
+     "local"
+    ],
+    "value_labels": {
+     "manufacturer": {
+      "en": "installed by the manufacturer",
+      "he": "התקנת יצרן"
+     },
+     "local": {
+      "en": "installed locally",
+      "he": "התקנה מקומית"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "bakarat_stiya_menativ_makor_hatkana"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": "bakarat_stiya_menativ_ind",
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Lane warning installation source",
+    "he": "מקור התקנת התרעת סטייה"
+   },
+   "explanation": {
+    "en": "Lane warning installation source: whether the manufacturer or a local installer fitted the system. It applies only when the catalog lists the system itself.",
+    "he": "מקור התקנת התרעת סטייה: האם היצרן או מתקין מקומי התקין את המערכת. חל רק כאשר הקטלוג מציין את המערכת עצמה."
+   },
+   "aliases": {
+    "en": [
+     "lane warning installer"
+    ],
+    "he": [
+     "מי התקין התרעת סטייה"
+    ]
+   },
+   "caveat": {
+    "en": "Says who installed the system only when the catalog also lists the system itself.",
+    "he": "מציין מי התקין את המערכת רק כאשר הקטלוג מציין גם את המערכת עצמה."
+   }
+  },
+  {
+   "number": 63,
+   "source": "nitur_merhak_milfanim_ind",
+   "key": "safety.forward_distance_monitoring",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "forward_distance_monitoring"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Following distance monitor",
+    "he": "ניטור מרחק מלפנים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a monitor for the distance to the car ahead.",
+    "he": "האם הקטלוג מציין ניטור של המרחק מהרכב שלפנים."
+   },
+   "aliases": {
+    "en": [
+     "distance monitor",
+     "following distance warning",
+     "headway monitoring"
+    ],
+    "he": [
+     "שמירת מרחק",
+     "ניטור מרחק"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 64,
+   "source": "nitur_merhak_milfanim_makor_hatkana",
+   "key": "catalog.nitur_merhak_milfanim_makor_hatkana",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "יצרן": "manufacturer",
+     "מקומי": "local"
+    },
+    "values": [
+     "manufacturer",
+     "local"
+    ],
+    "value_labels": {
+     "manufacturer": {
+      "en": "installed by the manufacturer",
+      "he": "התקנת יצרן"
+     },
+     "local": {
+      "en": "installed locally",
+      "he": "התקנה מקומית"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "nitur_merhak_milfanim_makor_hatkana"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": "nitur_merhak_milfanim_ind",
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Distance monitor installation source",
+    "he": "מקור התקנת ניטור מרחק"
+   },
+   "explanation": {
+    "en": "Distance monitor installation source: whether the manufacturer or a local installer fitted the system. It applies only when the catalog lists the system itself.",
+    "he": "מקור התקנת ניטור מרחק: האם היצרן או מתקין מקומי התקין את המערכת. חל רק כאשר הקטלוג מציין את המערכת עצמה."
+   },
+   "aliases": {
+    "en": [
+     "distance monitor installer"
+    ],
+    "he": [
+     "מי התקין ניטור מרחק"
+    ]
+   },
+   "caveat": {
+    "en": "Says who installed the system only when the catalog also lists the system itself.",
+    "he": "מציין מי התקין את המערכת רק כאשר הקטלוג מציין גם את המערכת עצמה."
+   }
+  },
+  {
+   "number": 65,
+   "source": "zihuy_beshetah_nistar_ind",
+   "key": "safety.blind_spot_detection",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "blind_spot_detection"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Blind spot detection",
+    "he": "זיהוי שטח מת"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists detection of vehicles in the blind spot. Detection warns only and does not intervene.",
+    "he": "האם הקטלוג מציין זיהוי רכבים בשטח המת. הזיהוי מתריע בלבד ואינו מתערב."
+   },
+   "aliases": {
+    "en": [
+     "blind spot monitor",
+     "blind spot warning",
+     "bsm"
+    ],
+    "he": [
+     "שטח מת",
+     "ניטור שטחים מתים",
+     "התרעת שטח מת"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 66,
+   "source": "bakarat_shyut_adaptivit_ind",
+   "key": "safety.adaptive_cruise_control",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "adaptive_cruise_control"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Adaptive cruise control",
+    "he": "בקרת שיוט אדפטיבית"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists cruise control that keeps a set distance to the car ahead.",
+    "he": "האם הקטלוג מציין בקרת שיוט ששומרת מרחק קבוע מהרכב שלפנים."
+   },
+   "aliases": {
+    "en": [
+     "adaptive cruise",
+     "acc",
+     "radar cruise control"
+    ],
+    "he": [
+     "שיוט אדפטיבי",
+     "בקרת שיוט חכמה",
+     "קרוז אדפטיבי"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 67,
+   "source": "zihuy_holchey_regel_ind",
+   "key": "safety.pedestrian_detection",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "pedestrian_detection"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Pedestrian detection",
+    "he": "זיהוי הולכי רגל"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists detection of pedestrians ahead. Detection alone does not brake.",
+    "he": "האם הקטלוג מציין זיהוי הולכי רגל מלפנים. זיהוי לבדו אינו בולם."
+   },
+   "aliases": {
+    "en": [
+     "pedestrian warning"
+    ],
+    "he": [
+     "התרעת הולכי רגל"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 68,
+   "source": "zihuy_holchey_regel_makor_hatkana",
+   "key": "catalog.zihuy_holchey_regel_makor_hatkana",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "יצרן": "manufacturer",
+     "מקומי": "local"
+    },
+    "values": [
+     "manufacturer",
+     "local"
+    ],
+    "value_labels": {
+     "manufacturer": {
+      "en": "installed by the manufacturer",
+      "he": "התקנת יצרן"
+     },
+     "local": {
+      "en": "installed locally",
+      "he": "התקנה מקומית"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "zihuy_holchey_regel_makor_hatkana"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": "zihuy_holchey_regel_ind",
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Pedestrian detection installation source",
+    "he": "מקור התקנת זיהוי הולכי רגל"
+   },
+   "explanation": {
+    "en": "Pedestrian detection installation source: whether the manufacturer or a local installer fitted the system. It applies only when the catalog lists the system itself.",
+    "he": "מקור התקנת זיהוי הולכי רגל: האם היצרן או מתקין מקומי התקין את המערכת. חל רק כאשר הקטלוג מציין את המערכת עצמה."
+   },
+   "aliases": {
+    "en": [
+     "pedestrian detection installer"
+    ],
+    "he": [
+     "מי התקין זיהוי הולכי רגל"
+    ]
+   },
+   "caveat": {
+    "en": "Says who installed the system only when the catalog also lists the system itself.",
+    "he": "מציין מי התקין את המערכת רק כאשר הקטלוג מציין גם את המערכת עצמה."
+   }
+  },
+  {
+   "number": 69,
+   "source": "maarechet_ezer_labalam_ind",
+   "key": "safety.brake_assist",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "brake_assist"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Brake assist",
+    "he": "סיוע בבלימה"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists brake assist, which adds braking force when the driver brakes hard. It is not automatic emergency braking.",
+    "he": "האם הקטלוג מציין סיוע בבלימה, שמגביר את כוח הבלימה כשהנהג בולם חזק. זו אינה בלימת חירום אוטומטית."
+   },
+   "aliases": {
+    "en": [
+     "brake assistance",
+     "bas"
+    ],
+    "he": [
+     "מערכת עזר לבלם",
+     "עזר בלימה"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 70,
+   "source": "matzlemat_reverse_ind",
+   "key": "safety.reverse_camera",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "reverse_camera"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reverse camera",
+    "he": "מצלמת רוורס"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a reversing camera. A camera does not brake the car.",
+    "he": "האם הקטלוג מציין מצלמת רוורס. מצלמה אינה בולמת את הרכב."
+   },
+   "aliases": {
+    "en": [
+     "reversing camera",
+     "backup camera",
+     "rear camera",
+     "rear view camera",
+     "rearview camera",
+     "parking camera"
+    ],
+    "he": [
+     "מצלמה אחורית",
+     "מצלמת נסיעה לאחור",
+     "מצלמת חניה",
+     "מצלמת רברס"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 71,
+   "source": "hayshaney_lahatz_avir_batzmigim_ind",
+   "key": "safety.tyre_pressure_sensors",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "tyre_pressure_sensors"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Tyre pressure monitoring",
+    "he": "ניטור לחץ אוויר בצמיגים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists tyre pressure sensors.",
+    "he": "האם הקטלוג מציין חיישני לחץ אוויר בצמיגים."
+   },
+   "aliases": {
+    "en": [
+     "tpms",
+     "tire pressure monitoring",
+     "tyre pressure sensors"
+    ],
+    "he": [
+     "חיישני לחץ אוויר",
+     "לחץ אוויר בצמיגים"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 72,
+   "source": "hayshaney_hagorot_ind",
+   "key": "safety.seat_belt_sensors",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "seat_belt_sensors"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Seat belt sensors",
+    "he": "חיישני חגורות"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists seat belt sensors that warn when a belt is unfastened.",
+    "he": "האם הקטלוג מציין חיישני חגורות שמתריעים כשחגורה אינה רכוסה."
+   },
+   "aliases": {
+    "en": [
+     "seatbelt reminder",
+     "seat belt warning"
+    ],
+    "he": [
+     "תזכורת חגורה",
+     "חיישן חגורה"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 73,
+   "source": "nikud_betihut",
+   "key": "catalog.nikud_betihut",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "nikud_betihut"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Safety points",
+    "he": "ניקוד בטיחות"
+   },
+   "explanation": {
+    "en": "An equipment rating score the catalog reports. It counts listed safety equipment and is not a crash test result.",
+    "he": "ציון דירוג אבזור שהקטלוג מדווח. הוא סופר אבזור בטיחות רשום ואינו תוצאת מבחן ריסוק."
+   },
+   "aliases": {
+    "en": [
+     "safety score",
+     "safety rating points"
+    ],
+    "he": [
+     "ציון בטיחות",
+     "נקודות בטיחות"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 74,
+   "source": "ramat_eivzur_betihuty",
+   "key": "catalog.ramat_eivzur_betihuty",
+   "policy": "N",
+   "type": "integer",
+   "unit": "ordinal",
+   "domain": {
+    "kind": "integer",
+    "min": 0,
+    "max": 8
+   },
+   "binding": {
+    "store": "extra",
+    "name": "ramat_eivzur_betihuty"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "min",
+    "max"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Safety equipment level",
+    "he": "רמת אבזור בטיחותי"
+   },
+   "explanation": {
+    "en": "The safety equipment level from 0 to 8, an equipment rating only. It is not a crash test result.",
+    "he": "רמת האבזור הבטיחותי מ-0 עד 8, דירוג אבזור בלבד. היא אינה תוצאת מבחן ריסוק."
+   },
+   "aliases": {
+    "en": [
+     "safety equipment rating",
+     "safety level"
+    ],
+    "he": [
+     "רמת בטיחות",
+     "דירוג אבזור בטיחותי"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  },
+  {
+   "number": 75,
+   "source": "teura_automatit_benesiya_kadima_ind",
+   "key": "safety.automatic_headlights",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "automatic_headlights"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Automatic forward lighting",
+    "he": "תאורה אוטומטית בנסיעה קדימה"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists headlights that switch on automatically. It is not automatic high beams.",
+    "he": "האם הקטלוג מציין פנסים שנדלקים אוטומטית. זה אינו שליטה אוטומטית באורות גבוהים."
+   },
+   "aliases": {
+    "en": [
+     "automatic headlights",
+     "auto lights",
+     "auto headlights"
+    ],
+    "he": [
+     "פנסים אוטומטיים",
+     "אורות אוטומטיים",
+     "תאורה אוטומטית"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 76,
+   "source": "shlita_automatit_beorot_gvohim_ind",
+   "key": "safety.automatic_high_beams",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "automatic_high_beams"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Automatic high beams",
+    "he": "אורות גבוהים אוטומטיים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists high beams that dip automatically for oncoming traffic.",
+    "he": "האם הקטלוג מציין אורות גבוהים שמונמכים אוטומטית מול תנועה נגדית."
+   },
+   "aliases": {
+    "en": [
+     "auto high beam",
+     "automatic high beam assist",
+     "high beam assist"
+    ],
+    "he": [
+     "אור גבוה אוטומטי",
+     "שליטה אוטומטית באורות גבוהים",
+     "בקרת אורות גבוהים"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 77,
+   "source": "shlita_automatit_beorot_gvohim_makor_hatkana",
+   "key": "catalog.shlita_automatit_beorot_gvohim_makor_hatkana",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "יצרן": "manufacturer",
+     "מקומי": "local"
+    },
+    "values": [
+     "manufacturer",
+     "local"
+    ],
+    "value_labels": {
+     "manufacturer": {
+      "en": "installed by the manufacturer",
+      "he": "התקנת יצרן"
+     },
+     "local": {
+      "en": "installed locally",
+      "he": "התקנה מקומית"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "shlita_automatit_beorot_gvohim_makor_hatkana"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": "shlita_automatit_beorot_gvohim_ind",
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "High beam installation source",
+    "he": "מקור התקנת בקרת אורות גבוהים"
+   },
+   "explanation": {
+    "en": "High beam installation source: whether the manufacturer or a local installer fitted the system. It applies only when the catalog lists the system itself.",
+    "he": "מקור התקנת בקרת אורות גבוהים: האם היצרן או מתקין מקומי התקין את המערכת. חל רק כאשר הקטלוג מציין את המערכת עצמה."
+   },
+   "aliases": {
+    "en": [
+     "high beam control installer"
+    ],
+    "he": [
+     "מי התקין בקרת אורות גבוהים"
+    ]
+   },
+   "caveat": {
+    "en": "Says who installed the system only when the catalog also lists the system itself.",
+    "he": "מציין מי התקין את המערכת רק כאשר הקטלוג מציין גם את המערכת עצמה."
+   }
+  },
+  {
+   "number": 78,
+   "source": "zihuy_matzav_hitkarvut_mesukenet_ind",
+   "key": "catalog.zihuy_matzav_hitkarvut_mesukenet_ind",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "zihuy_matzav_hitkarvut_mesukenet_ind"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Forward collision warning",
+    "he": "התרעה על סכנת התנגשות מלפנים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists a warning of a collision ahead. A warning does not brake the car.",
+    "he": "האם הקטלוג מציין התרעה על סכנת התנגשות מלפנים. התרעה אינה בולמת את הרכב."
+   },
+   "aliases": {
+    "en": [
+     "collision warning",
+     "fcw",
+     "forward collision alert"
+    ],
+    "he": [
+     "התרעת התנגשות",
+     "התרעה מפני התנגשות"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 79,
+   "source": "zihuy_tamrurey_tnua_ind",
+   "key": "safety.traffic_sign_recognition",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "traffic_sign_recognition"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Traffic sign recognition",
+    "he": "זיהוי תמרורים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists recognition of traffic signs such as speed limits.",
+    "he": "האם הקטלוג מציין זיהוי תמרורים, למשל מגבלות מהירות."
+   },
+   "aliases": {
+    "en": [
+     "sign recognition",
+     "tsr",
+     "speed sign recognition"
+    ],
+    "he": [
+     "זיהוי תמרורי תנועה",
+     "קריאת תמרורים"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 80,
+   "source": "zihuy_rechev_do_galgali",
+   "key": "safety.motorcycle_detection",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "motorcycle_detection"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Two wheeler detection",
+    "he": "זיהוי רכב דו גלגלי"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists detection of motorcycles and other two wheelers.",
+    "he": "האם הקטלוג מציין זיהוי אופנועים ורכבים דו-גלגליים אחרים."
+   },
+   "aliases": {
+    "en": [
+     "motorcycle detection",
+     "cyclist detection"
+    ],
+    "he": [
+     "זיהוי אופנועים",
+     "זיהוי דו גלגלי"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 81,
+   "source": "zihuy_tamrurey_tnua_makor_hatkana",
+   "key": "catalog.zihuy_tamrurey_tnua_makor_hatkana",
+   "policy": "T",
+   "type": "enum",
+   "unit": null,
+   "domain": {
+    "kind": "enum",
+    "normalizer": "table",
+    "table": {
+     "יצרן": "manufacturer",
+     "מקומי": "local"
+    },
+    "values": [
+     "manufacturer",
+     "local"
+    ],
+    "value_labels": {
+     "manufacturer": {
+      "en": "installed by the manufacturer",
+      "he": "התקנת יצרן"
+     },
+     "local": {
+      "en": "installed locally",
+      "he": "התקנה מקומית"
+     }
+    }
+   },
+   "binding": {
+    "store": "extra",
+    "name": "zihuy_tamrurey_tnua_makor_hatkana"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": "zihuy_tamrurey_tnua_ind",
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Sign recognition installation source",
+    "he": "מקור התקנת זיהוי תמרורים"
+   },
+   "explanation": {
+    "en": "Sign recognition installation source: whether the manufacturer or a local installer fitted the system. It applies only when the catalog lists the system itself.",
+    "he": "מקור התקנת זיהוי תמרורים: האם היצרן או מתקין מקומי התקין את המערכת. חל רק כאשר הקטלוג מציין את המערכת עצמה."
+   },
+   "aliases": {
+    "en": [
+     "sign recognition installer"
+    ],
+    "he": [
+     "מי התקין זיהוי תמרורים"
+    ]
+   },
+   "caveat": {
+    "en": "Says who installed the system only when the catalog also lists the system itself.",
+    "he": "מציין מי התקין את המערכת רק כאשר הקטלוג מציין גם את המערכת עצמה."
+   }
+  },
+  {
+   "number": 82,
+   "source": "CO2_WLTP",
+   "key": "catalog.CO2_WLTP",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "co2_wltp"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP CO2",
+    "he": "פליטת CO2 לפי WLTP"
+   },
+   "explanation": {
+    "en": "WLTP CO2 as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת CO2 לפי WLTP כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "wltp co2"
+    ],
+    "he": [
+     "CO2 WLTP"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 83,
+   "source": "HC_WLTP",
+   "key": "catalog.HC_WLTP",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "hc_wltp"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP HC",
+    "he": "פליטת HC לפי WLTP"
+   },
+   "explanation": {
+    "en": "WLTP HC as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת HC לפי WLTP כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "wltp hc"
+    ],
+    "he": [
+     "HC WLTP"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 84,
+   "source": "PM_WLTP",
+   "key": "catalog.PM_WLTP",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "pm_wltp"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP PM",
+    "he": "פליטת PM לפי WLTP"
+   },
+   "explanation": {
+    "en": "WLTP PM as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת PM לפי WLTP כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "wltp pm"
+    ],
+    "he": [
+     "PM WLTP"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 85,
+   "source": "NOX_WLTP",
+   "key": "catalog.NOX_WLTP",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "nox_wltp"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP NOx",
+    "he": "פליטת NOx לפי WLTP"
+   },
+   "explanation": {
+    "en": "WLTP NOx as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת NOx לפי WLTP כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "wltp nox"
+    ],
+    "he": [
+     "NOx WLTP"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 86,
+   "source": "CO_WLTP",
+   "key": "catalog.CO_WLTP",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "co_wltp"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP CO",
+    "he": "פליטת CO לפי WLTP"
+   },
+   "explanation": {
+    "en": "WLTP CO as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת CO לפי WLTP כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "wltp co"
+    ],
+    "he": [
+     "CO WLTP"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 87,
+   "source": "CO2_WLTP_NEDC",
+   "key": "catalog.CO2_WLTP_NEDC",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "unknown",
+   "domain": {
+    "kind": "decimal"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "co2_wltp_nedc"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "WLTP CO2 converted to NEDC",
+    "he": "פליטת CO2 בהמרה לתקן NEDC"
+   },
+   "explanation": {
+    "en": "WLTP CO2 converted to NEDC as the catalog reports it. WLTP and NEDC figures come from different test cycles and are never compared with each other or converted.",
+    "he": "פליטת CO2 בהמרה לתקן NEDC כפי שהקטלוג מדווח. נתוני WLTP ו-NEDC מגיעים ממחזורי בדיקה שונים ולעולם אינם מושווים זה לזה או מומרים."
+   },
+   "aliases": {
+    "en": [
+     "nedc co2",
+     "co2 nedc equivalent"
+    ],
+    "he": [
+     "CO2 NEDC"
+    ]
+   },
+   "caveat": {
+    "en": "Reported catalog value, quoted as given. The unit and test regime are not verified, so it cannot be compared, ranked or converted.",
+    "he": "ערך מדווח בקטלוג, מצוטט כפי שהוא. היחידה ושיטת הבדיקה לא אומתו, ולכן אין להשוות, לדרג או להמיר אותו."
+   }
+  },
+  {
+   "number": 88,
+   "source": "bakarat_stiya_activ_s",
+   "key": "safety.lane_keeping",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "lane_keeping"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Active lane keeping",
+    "he": "שמירה אקטיבית על נתיב"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists active lane keeping, which steers the car back into its lane.",
+    "he": "האם הקטלוג מציין שמירה אקטיבית על נתיב, שמחזירה את הרכב לנתיב בהיגוי."
+   },
+   "aliases": {
+    "en": [
+     "lane keeping assist",
+     "lane keep assist",
+     "lka",
+     "lane assist"
+    ],
+    "he": [
+     "שמירה על נתיב",
+     "סייען נתיב",
+     "שמירת נתיב"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 89,
+   "source": "blima_otomatit_nesia_leahor",
+   "key": "safety.reverse_auto_braking",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "reverse_auto_braking"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Automatic reverse braking",
+    "he": "בלימה אוטומטית בנסיעה לאחור"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists automatic braking when reversing towards an obstacle.",
+    "he": "האם הקטלוג מציין בלימה אוטומטית בנסיעה לאחור לעבר מכשול."
+   },
+   "aliases": {
+    "en": [
+     "rear automatic braking",
+     "reverse auto brake",
+     "rear auto braking",
+     "automatic rear braking"
+    ],
+    "he": [
+     "בלימה אוטומטית לאחור",
+     "בלימה ברוורס"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 90,
+   "source": "bakarat_mehirut_isa",
+   "key": "catalog.bakarat_mehirut_isa",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "bakarat_mehirut_isa"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Intelligent speed assistance",
+    "he": "בקרת מהירות חכמה"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists intelligent speed assistance, which warns about or limits speed above the limit.",
+    "he": "האם הקטלוג מציין בקרת מהירות חכמה, שמתריעה או מגבילה מהירות מעל המותר."
+   },
+   "aliases": {
+    "en": [
+     "isa",
+     "speed assist",
+     "speed limit assist"
+    ],
+    "he": [
+     "סייען מהירות",
+     "בקרת מהירות"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 91,
+   "source": "blimat_hirum_lifnei_holhei_regel_ofanaim",
+   "key": "safety.pedestrian_cyclist_emergency_braking",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "safety",
+    "name": "pedestrian_cyclist_emergency_braking"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Pedestrian and cyclist emergency braking",
+    "he": "בלימת חירום להולכי רגל ורוכבי אופניים"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists automatic emergency braking for pedestrians and cyclists.",
+    "he": "האם הקטלוג מציין בלימת חירום אוטומטית מול הולכי רגל ורוכבי אופניים."
+   },
+   "aliases": {
+    "en": [
+     "automatic emergency braking",
+     "aeb",
+     "emergency braking"
+    ],
+    "he": [
+     "בלימת חירום",
+     "בלימה אוטומטית",
+     "בלימת חירום אוטונומית"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 92,
+   "source": "hitnagshut_cad_shetah_met",
+   "key": "catalog.hitnagshut_cad_shetah_met",
+   "policy": "B",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "hitnagshut_cad_shetah_met"
+   },
+   "operations": [
+    "explain",
+    "eq"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Blind spot collision intervention",
+    "he": "מניעת התנגשות צד בשטח מת"
+   },
+   "explanation": {
+    "en": "Whether the catalog lists intervention that prevents a side collision with a car in the blind spot. It is more than detection.",
+    "he": "האם הקטלוג מציין התערבות שמונעת התנגשות צד עם רכב בשטח המת. זה יותר מזיהוי."
+   },
+   "aliases": {
+    "en": [
+     "blind spot intervention",
+     "active blind spot assist"
+    ],
+    "he": [
+     "מניעת התנגשות בשטח מת",
+     "התערבות בשטח מת"
+    ]
+   },
+   "caveat": {
+    "en": "A catalog flag describes standard equipment for this model and year. It cannot confirm the equipment on this car or that it works. A missing flag proves nothing.",
+    "he": "סימון בקטלוג מתאר אבזור סטנדרטי לדגם ולשנה האלה. הוא לא מאשר שהאבזור קיים ברכב הזה או שהוא תקין. היעדר סימון לא מוכיח דבר."
+   }
+  },
+  {
+   "number": 93,
+   "source": "alco_lock",
+   "key": "catalog.alco_lock",
+   "policy": "R",
+   "type": "boolean",
+   "unit": null,
+   "domain": {
+    "kind": "flag"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "alco_lock"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Alcohol interlock indicator",
+    "he": "סימון אלקולוק"
+   },
+   "explanation": {
+    "en": "A catalog flag about an alcohol interlock. It does not say whether a device is installed or only prepared for.",
+    "he": "סימון בקטלוג לגבי נעילת אלכוהול (אלקולוק). הוא אינו מציין אם המכשיר מותקן או רק שהרכב מוכן להתקנה."
+   },
+   "aliases": {
+    "en": [
+     "alcolock",
+     "alcohol interlock",
+     "breathalyzer lock"
+    ],
+    "he": [
+     "אלקולוק",
+     "נעילת אלכוהול"
+    ]
+   },
+   "caveat": {
+    "en": "The catalog flag does not say whether a device is installed or only prepared for. Report the flag only.",
+    "he": "הסימון בקטלוג אינו מציין אם המכשיר מותקן או רק מוכן להתקנה. יש לדווח על הסימון בלבד."
+   }
+  },
+  {
+   "number": 94,
+   "source": "dg_metach_solela",
+   "key": "catalog.dg_metach_solela",
+   "policy": "R",
+   "type": "decimal",
+   "unit": "V",
+   "domain": {
+    "kind": "decimal",
+    "greater_than": "0.01"
+   },
+   "binding": {
+    "store": "extra",
+    "name": "dg_metach_solela"
+   },
+   "operations": [
+    "explain",
+    "report"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": null,
+   "scope": "model_variant",
+   "label": {
+    "en": "Reported battery voltage",
+    "he": "מתח סוללה"
+   },
+   "explanation": {
+    "en": "The battery voltage the catalog reports, in volts. It says nothing about battery capacity, range or health.",
+    "he": "מתח הסוללה שהקטלוג מדווח, בוולט. הוא אינו מעיד על קיבולת הסוללה, הטווח או מצבה."
+   },
+   "aliases": {
+    "en": [
+     "battery voltage",
+     "traction battery voltage"
+    ],
+    "he": [
+     "מתח מצבר",
+     "וולטאז' סוללה"
+    ]
+   },
+   "caveat": {
+    "en": "Reported voltage only. A value of 0.01 or less is treated as implausible. Capacity, range and battery health cannot be inferred.",
+    "he": "מתח מדווח בלבד. ערך של 0.01 ומטה נחשב לא סביר. אין להסיק ממנו קיבולת, טווח או מצב סוללה."
+   }
+  },
+  {
+   "number": 95,
+   "source": "kinuy_mishari",
+   "key": "catalog.kinuy_mishari",
+   "policy": "T",
+   "type": "name",
+   "unit": null,
+   "domain": {
+    "kind": "registry_name",
+    "max_length": 120
+   },
+   "binding": {
+    "store": "extra",
+    "name": "kinuy_mishari"
+   },
+   "operations": [
+    "explain",
+    "eq",
+    "ne"
+   ],
+   "paired_with": null,
+   "count_field": null,
+   "listing_overlap": "commercial_name",
+   "scope": "model_variant",
+   "label": {
+    "en": "Commercial model name",
+    "he": "כינוי מסחרי"
+   },
+   "explanation": {
+    "en": "The name buyers know the model by, such as POLO or Q3.",
+    "he": "השם שבו קונים מכירים את הדגם, למשל POLO או Q3."
+   },
+   "aliases": {
+    "en": [
+     "model name",
+     "commercial name"
+    ],
+    "he": [
+     "שם דגם",
+     "שם מסחרי"
+    ]
+   },
+   "caveat": {
+    "en": "Ministry catalog data for this model, model type and manufacture year. It describes the model's standard specification, not this individual car.",
+    "he": "נתוני קטלוג משרד התחבורה לדגם, לסוג הדגם ולשנת הייצור האלה. הם מתארים את המפרט הסטנדרטי של הדגם, לא את הרכב הספציפי הזה."
+   }
+  }
+ ],
+ "signals": [
+  {
+   "id": "family_access",
+   "label": {
+    "en": "Easy family access",
+    "he": "גישה נוחה למשפחה"
+   },
+   "explanation": {
+    "en": "Four or more doors. The count does not establish child seat fit.",
+    "he": "ארבע דלתות או יותר. המספר אינו מעיד על התאמה למושבי בטיחות."
+   },
+   "any_of": [
+    {
+     "key": "catalog.mispar_dlatot",
+     "op": "min",
+     "value": 4
+    }
+   ]
+  },
+  {
+   "id": "larger_body",
+   "label": {
+    "en": "Larger body style",
+    "he": "מרכב גדול"
+   },
+   "explanation": {
+    "en": "An SUV, MPV or station wagon body. It reports the body type and never promises room.",
+    "he": "מרכב פנאי-שטח, רב-תכליתי או סטיישן. מדווח על סוג המרכב ואינו מבטיח מרחב."
+   },
+   "any_of": [
+    {
+     "key": "body_type",
+     "op": "eq",
+     "value": [
+      "suv",
+      "mpv",
+      "station"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "performance",
+   "label": {
+    "en": "Fun to drive",
+    "he": "כיף לנהוג"
+   },
+   "explanation": {
+    "en": "A reviewed performance variant under 048. Known horsepower breaks ties and is only a proxy.",
+    "he": "גרסת ביצועים שנבדקה לפי 048. כוח סוס ידוע מכריע בשוויון ומשמש רק כקירוב."
+   },
+   "any_of": [],
+   "rule": "reviewed_performance_variant",
+   "tie_break": "horsepower"
+  },
+  {
+   "id": "parking",
+   "label": {
+    "en": "Easier parking",
+    "he": "חניה קלה יותר"
+   },
+   "explanation": {
+    "en": "A reverse camera or automatic reverse braking. Nothing about the car's size.",
+    "he": "מצלמת רוורס או בלימה אוטומטית בנסיעה לאחור. לא נאמר דבר על גודל הרכב."
+   },
+   "any_of": [
+    {
+     "key": "safety.reverse_camera",
+     "op": "eq",
+     "value": true
+    },
+    {
+     "key": "safety.reverse_auto_braking",
+     "op": "eq",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": "night",
+   "label": {
+    "en": "Night driving",
+    "he": "נהיגת לילה"
+   },
+   "explanation": {
+    "en": "Automatic high beams or automatic forward lighting.",
+    "he": "אורות גבוהים אוטומטיים או תאורה אוטומטית בנסיעה קדימה."
+   },
+   "any_of": [
+    {
+     "key": "safety.automatic_high_beams",
+     "op": "eq",
+     "value": true
+    },
+    {
+     "key": "safety.automatic_headlights",
+     "op": "eq",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": "highway",
+   "label": {
+    "en": "Long highway trips",
+    "he": "נסיעות ארוכות בכביש מהיר"
+   },
+   "explanation": {
+    "en": "Adaptive cruise control or active lane keeping. No guarantee of comfort.",
+    "he": "בקרת שיוט אדפטיבית או שמירה אקטיבית על נתיב. אין הבטחה לנוחות."
+   },
+   "any_of": [
+    {
+     "key": "safety.adaptive_cruise_control",
+     "op": "eq",
+     "value": true
+    },
+    {
+     "key": "safety.lane_keeping",
+     "op": "eq",
+     "value": true
+    }
+   ]
+  }
+ ],
+ "phrases": {
+  "ambiguous": [
+   {
+    "phrase": "גג נפתח",
+    "language": "he",
+    "candidates": [
+     "catalog.halon_bagg_ind",
+     "body_type"
+    ],
+    "reason": "A roof window or a convertible; ask unless the context resolves it."
+   },
+   {
+    "phrase": "opening roof",
+    "language": "en",
+    "candidates": [
+     "catalog.halon_bagg_ind",
+     "body_type"
+    ],
+    "reason": "A roof window or a convertible; ask unless the context resolves it."
+   }
+  ],
+  "unsupported": [
+   {
+    "phrase": "panoramic roof",
+    "language": "en",
+    "reason": "Glass area is a separate claim the catalog does not record."
+   },
+   {
+    "phrase": "גג פנורמי",
+    "language": "he",
+    "reason": "Glass area is a separate claim the catalog does not record."
+   }
+  ]
+ }
+}
