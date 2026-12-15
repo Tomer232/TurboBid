@@ -83,6 +83,10 @@ Signals combine freely with each other and with every other field. Lifestyle wor
 
 `prefer` has the same kinds of fields: `bounds` (price, owners, year or mileage), `fuel`, `exclude_fuel`, `powertrain`, `body_type`, `gearbox`, `make`, `green`, `catalog` and `signals`. "Preferably hybrid" is `prefer.fuel` [`hybrid_petrol`, `hybrid_diesel`]. "Ideally under 75" alongside a hard budget is `prefer.bounds` price `lt` 75000. "I'd rather avoid diesel" is `prefer.exclude_fuel` [`diesel`].
 
+## Order: `sort`
+
+Set `sort` only when the visitor asks for an order or a superlative: `price_asc` ("the cheapest", "lowest price first", "הכי זול", "הזול ביותר"), `price_desc` ("the most expensive", "הכי יקר"), `year_desc` ("the newest", "הכי חדש"), `year_asc` ("the oldest", "הכי ישן"), `mileage_asc` ("lowest mileage", "הכי מעט ק״מ"), `mileage_desc` ("highest mileage"), `documentation_desc` ("best documented", "הכי מתועד"), `relevance` ("any order", "בלי מיון"). When several orders are given, the last one wins. "Cheap", "affordable", "זול" or "for a student" without a superlative is the `affordability` signal, not an order. A price limit is a `bounds` entry, not an order.
+
 ## Requests no listing can prove: `unsupported`
 
 Some wishes cannot be checked against a car's records. Add one item per topic, with `required` true for a requirement and false for a preference, and fill no other field for that wish:

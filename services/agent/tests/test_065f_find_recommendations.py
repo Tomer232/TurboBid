@@ -97,9 +97,9 @@ def test_f2_an_unknown_signal_is_dropped_not_applied(client, bedrock):
 
 
 def test_f2_a_remembered_parse_belongs_to_the_065f_signal_set(client, bedrock):
-    """The cache revision changes with the signals, so a parse remembered before 065F is
-    never reused; the same words again make no second model call."""
-    assert PARSER_VERSION.startswith("065F.") and vehicle_catalog().revision in PARSER_VERSION
+    """The cache revision changes with the signals (and with 065P's sort), so a parse
+    remembered before them is never reused; the same words again make no second model call."""
+    assert PARSER_VERSION.startswith("065P.") and vehicle_catalog().revision in PARSER_VERSION
     model_reply = reply("en", prefer={"signals": LIFESTYLE_SIGNALS})
     first = find(client, bedrock, STUDENT_IN_TEL_AVIV["en"], model_reply)
     again = client.post(URL, json={"text": STUDENT_IN_TEL_AVIV["en"]})
