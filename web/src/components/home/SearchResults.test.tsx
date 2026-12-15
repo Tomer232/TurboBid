@@ -53,7 +53,7 @@ describe("spec 058: every match, and the top one marked", () => {
     renderInApp(<HomeSearch>browse</HomeSearch>);
     await find("family car");
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("8 live cars match, best first");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("8 matching live cars returned, best first");
     expect(cards()).toHaveLength(5);
     expect(screen.getByRole("button", { name: "Show 3 more matches" })).toBeInTheDocument();
   });
