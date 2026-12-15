@@ -7,7 +7,7 @@ import { ApiError, UNREACHABLE } from "@/lib/api/request";
 import type { Locale } from "@/i18n/routing";
 import type { BidPlacedOut, ListingDetailOut, Problem, UserOut } from "@/lib/api/types";
 import type { FeedListener } from "@/lib/live/feed";
-import { bidEvent, listingAt } from "@/lib/live/testkit";
+import { bidEvent, closedEvent, listingAt } from "@/lib/live/testkit";
 import type { RoutingDecision } from "@/lib/references/route-turn";
 import { forgetReturn } from "@/lib/return-intent";
 import { renderInApp } from "../../../../test/render";
@@ -241,6 +241,59 @@ describe("065J J2: edit, cancel, eligibility and failures", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
     fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
     expect(await screen.findByTestId("chat-bid-correction")).toHaveTextContent("Your bid did not go through");
+    expect(placeBid).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["outbid", "closed", "clear"])("rechecks a delayed recovery against the feed (%s)", async (race) => {
+    vi.mocked(placeBid).mockRejectedValueOnce(new ApiError(UNREACHABLE));
+    start("bid 88000", { locale: "en" });
+    const confirm = await screen.findByRole("button", { name: "Confirm" });
+    const read = Promise.withResolvers<ListingDetailOut>();
+    vi.mocked(getListing).mockReturnValueOnce(read.promise);
+    const listing = mitsubishi({ bid_count: 4, current_price: 88_000, minimum_bid: 88_500 });
+    if (race !== "clear") {
+      vi.mocked(getMyBids).mockResolvedValueOnce({
+        items: [{ listing: { ...listing, badges: [] }, my_highest_bid: 88_000, my_last_bid_at: T0, is_highest_bidder: true, is_winner: null }],
+        total: 1,
+      });
+    }
+    fireEvent.click(confirm);
+    await screen.findByTestId("chat-bid-outcome");
+    const event = race === "closed"
+      ? closedEvent(4, { listing_id: MITSUBISHI })
+      : bidEvent(5, { listing_id: MITSUBISHI, price: 89_000, minimum_bid: 89_500 });
+    act(() => feed.listeners.get(MITSUBISHI)?.onEvents([event] as never));
+    await act(async () => read.resolve(listing));
+    expect(screen.queryByTestId("chat-bid-placed")).toBeNull();
+    if (race === "closed") {
+      expect(harness.bid?.state).toMatchObject({ phase: "stopped", reason: "closed" });
+    } else {
+      expect(harness.bid?.state).toMatchObject({ phase: "unverified", listing: { bid_count: 5, minimum_bid: 89_500 } });
+      expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    }
+    expect(placeBid).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a higher feed minimum when a reconnect read arrives late", async () => {
+    start("bid 88000", { locale: "en" });
+    await screen.findByRole("button", { name: "Confirm" });
+    const read = Promise.withResolvers<ListingDetailOut>();
+    vi.mocked(getListing).mockReturnValueOnce(read.promise);
+    const listener = feed.listeners.get(MITSUBISHI)!;
+    listener.onRecover?.("visible");
+    act(() => listener.onEvents([bidEvent(5, { listing_id: MITSUBISHI, price: 89_000, minimum_bid: 89_500 })] as never));
+    await act(async () => read.resolve(mitsubishi()));
+    expect(harness.bid?.state).toMatchObject({ phase: "asking", listing: { bid_count: 5, minimum_bid: 89_500 } });
+    expect(placeBid).not.toHaveBeenCalled();
+  });
+
+  it("withdraws the lead on closure even at the same count", async () => {
+    vi.mocked(placeBid).mockResolvedValueOnce(placed(88_000));
+    start("bid 88000", { locale: "en" });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await screen.findByTestId("chat-bid-placed");
+    act(() => feed.listeners.get(MITSUBISHI)?.onEvents([closedEvent(4, { listing_id: MITSUBISHI })] as never));
+    expect(screen.queryByTestId("chat-bid-placed")).toBeNull();
     expect(placeBid).toHaveBeenCalledTimes(1);
   });
 

@@ -1,6 +1,6 @@
 import type { RoutingDecision } from "@/lib/references/route-turn";
 import type { BidPlacedOut, ListingDetailOut, Problem } from "@/lib/api/types";
-import { applyOwnBid, liveAuction } from "@/lib/live/auction-state";
+import { applyListingSnapshot, applyOwnBid, liveAuction } from "@/lib/live/auction-state";
 import { MAXIMUM_BID } from "@/lib/price-limits";
 import { amountProblem } from "../bid-controls";
 import type { BidRecovery } from "../bid-recovery";
@@ -205,22 +205,29 @@ function afterRejection(state: Extract<ChatBid, { phase: "sending" }>, problem: 
 
 function afterRecovery(state: Extract<ChatBid, { phase: "checking" }>, recovery: BidRecovery): ChatBid {
   const { target, listing, amount, viewerId, check } = state;
+  if (!acceptsBids(listing) || recovery.status === "closed") return stopped(target, listing, "closed");
+  // The private read can only settle the bid at the count it actually observed.
+  if (
+    recovery.status === "unverified" ||
+    recovery.bidCount !== listing.bid_count ||
+    recovery.viewerId !== viewerId ||
+    recovery.listingId !== target.listingId
+  ) {
+    return { phase: "unverified", target, listing, amount, viewerId, check };
+  }
   switch (recovery.status) {
     case "clear":
       return { phase: "asking", target, listing, viewerId, correction: "outcome_clear", draft: amount };
     case "leading":
       return { phase: "placed", target, listing, amount: null, bidCount: recovery.bidCount };
-    case "closed":
-      return stopped(target, listing, "closed");
-    case "unverified":
-      return { phase: "unverified", target, listing, amount, viewerId, check };
   }
 }
 
 /** A newer read or event of the same car while the bid is prepared. A confirmation shown for
  * a minimum that has since risen past its amount is withdrawn; nothing waits on it. */
-function afterAuctionMoved(state: ChatBid, listing: ListingDetailOut): ChatBid {
+function afterAuctionMoved(state: ChatBid, incoming: ListingDetailOut): ChatBid {
   if (!isActive(state) || state.phase === "reading" || state.phase === "stopped") return state;
+  const listing = applyListingSnapshot(liveAuction(state.listing, []), incoming).listing;
   if (state.phase === "sending" || state.phase === "checking" || state.phase === "unverified" || state.phase === "placed") {
     return { ...state, listing };
   }

@@ -203,7 +203,10 @@ describe("065J J2: corrections, eligibility and answers", () => {
     const recovered = (recovery: BidRecovery) => chatBidReducer(checking, { type: "recovered", session: 1, recovery });
     const clear = recovered({ status: "clear", viewerId: BUYER, listingId: MITSUBISHI, bidCount: 3 });
     expect(clear).toMatchObject({ phase: "asking", correction: "outcome_clear", draft: 88_000 });
-    const leading = recovered({ status: "leading", viewerId: BUYER, listingId: MITSUBISHI, bidCount: 4 });
+    const updated = chatBidReducer(checking, { type: "auction", session: 1, listing: mitsubishi({ bid_count: 4 }) });
+    const leading = chatBidReducer(updated, {
+      type: "recovered", session: 1, recovery: { status: "leading", viewerId: BUYER, listingId: MITSUBISHI, bidCount: 4 },
+    });
     expect(leading).toMatchObject({ phase: "placed", amount: null, bidCount: 4 });
     const unknown = recovered(unverified("failed"));
     expect(chatBidReducer(unknown, { type: "check_again" })).toMatchObject({ phase: "checking", check: 2 });

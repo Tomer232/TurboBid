@@ -56,6 +56,7 @@ interface Options {
   /** The car page open now: a bid the conversation kept through the sign-in page comes back
    * there (056 Demo B). Null elsewhere. */
   returnListingId?: string | null;
+  onReturned?: () => void;
 }
 
 // No kept bid ever returns to this destination.
@@ -85,7 +86,7 @@ function withinDeadline<T>(request: Promise<T>): Promise<T | typeof TIMED_OUT> {
 }
 
 /** 065J: a bid prepared in the conversation for the car 065H resolved, sent only on Confirm. */
-export function useChatBid({ returnListingId = null }: Options = {}): ChatBidControls {
+export function useChatBid({ returnListingId = null, onReturned }: Options = {}): ChatBidControls {
   const [state, dispatch] = useReducer(chatBidReducer, NO_BID);
   const { user } = useSession();
   const viewerId = user === undefined ? undefined : (user?.id ?? null);
@@ -102,6 +103,8 @@ export function useChatBid({ returnListingId = null }: Options = {}): ChatBidCon
   const returnPage = returnListingId === null ? NO_RETURN_PAGE : `/listings/${returnListingId}`;
   useReturnedIntent("bid", returnPage, {
     onReturned(redeemed) {
+      // A redirect has no routed turn to reveal the confirmation or expiry notice.
+      onReturned?.();
       if (redeemed.kind === "expired" || redeemed.intent.listing_id === null) {
         dispatch({ type: "end", reason: "return_expired" });
         return;
@@ -165,8 +168,8 @@ export function useChatBid({ returnListingId = null }: Options = {}): ChatBidCon
     if (checkingTarget === null || checkingViewer === null) return;
     const { session, listingId } = checkingTarget;
     void readBackBid(listingId, checkingViewer, () => stillCurrent(session)).then(({ recovery, listing }) => {
-      dispatch({ type: "recovered", session, recovery });
       if (listing !== null) dispatch({ type: "auction", session, listing });
+      dispatch({ type: "recovered", session, recovery });
     });
   }, [checkingTarget, checkingViewer, check, stillCurrent]);
 

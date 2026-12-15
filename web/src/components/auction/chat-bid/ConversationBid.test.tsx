@@ -91,15 +91,17 @@ function renderConversation(user: UserOut | null = BUYER) {
 }
 
 /** The shell's mount on home: the bid taker lives beside the transcript and shows in its slot. */
-function TranscriptWithBid() {
-  const { open } = useConversation();
-  useConversationSubject({ kind: "search", refining: false });
+function TranscriptWithBid({ listing = false }: { listing?: boolean }) {
+  const { open, pane, wide } = useConversation();
+  useConversationSubject(listing
+    ? { kind: "listing", listingId: MITSUBISHI, title: "Mitsubishi", canAsk: true }
+    : { kind: "search", refining: false });
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <>
       <p>{open ? "open" : "closed"}</p>
       <BidInConversation slot={open ? slot : null} />
-      {open && <div ref={setSlot} data-testid="transcript-bid" />}
+      {open && (wide || pane === "chat") && <div ref={setSlot} data-testid="transcript-bid" />}
     </>
   );
 }
@@ -207,7 +209,7 @@ describe("065J with 065H: the conversation's one bid taker", () => {
     expect(screen.getByText("ההצעה לא נשלחה: הרכב, החיפוש או החשבון השתנו.")).toBeInTheDocument();
   });
 
-  it("claims a bid the conversation kept on the car's page, for a fresh read and confirmation", async () => {
+  it("opens the narrow listing chat after sign-in and waits for fresh confirmation", async () => {
     page.path = `/listings/${MITSUBISHI}`;
     sessionStorage.setItem(
       "turbobid.return",
@@ -221,10 +223,20 @@ describe("065J with 065H: the conversation's one bid taker", () => {
       amount: 88_000,
       text: null,
     });
-    renderConversation();
-    expect(await screen.findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
+    renderInApp(
+      <ConversationProvider><TranscriptWithBid listing /></ConversationProvider>,
+      { locale: "he", user: BUYER },
+    );
+    expect(screen.getByText("closed")).toBeInTheDocument();
+    const slot = await screen.findByTestId("transcript-bid");
+    expect(await within(slot).findByTestId("chat-bid-amount")).toHaveTextContent("88,000");
+    expect(getListing).toHaveBeenCalledExactlyOnceWith(MITSUBISHI);
     expect(redeemReturnIntent).toHaveBeenCalledTimes(1);
     expect(placeBid).not.toHaveBeenCalled();
+    vi.mocked(placeBid).mockResolvedValueOnce({ id: "bid-4", amount: 88_000, current_price: 88_000, minimum_bid: 88_500, bid_count: 4 });
+    fireEvent.click(within(slot).getByRole("button", { name: "אישור" }));
+    await within(slot).findByTestId("chat-bid-placed");
+    expect(placeBid).toHaveBeenCalledExactlyOnceWith(MITSUBISHI, 88_000);
   });
 
   it("opens the conversation for a routed bid and shows it in the transcript", async () => {

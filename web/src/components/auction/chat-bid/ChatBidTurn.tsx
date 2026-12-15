@@ -15,7 +15,7 @@ import { useFormats } from "@/i18n/format";
 import type { ListingDetailOut } from "@/lib/api/types";
 import { MAXIMUM_BID } from "@/lib/price-limits";
 import { amountProblem } from "../bid-controls";
-import type { ChatBid, Correction } from "./chat-bid-state";
+import { acceptsBids, type ChatBid, type Correction } from "./chat-bid-state";
 import type { ChatBidControls } from "./useChatBid";
 
 // The confirmation's photo, as the compact card shows it.
@@ -151,7 +151,7 @@ function Placed({ state }: { state: Extract<ChatBid, { phase: "placed" }> }) {
   const t = useTranslations("auction");
   const formats = useFormats();
   // Leadership is claimed only at the bid count the server's answer described.
-  if (state.listing.bid_count > state.bidCount) return null;
+  if (!acceptsBids(state.listing) || state.listing.bid_count !== state.bidCount) return null;
   return (
     <p role="status" className="type-body-sm" data-testid="chat-bid-placed">
       {state.amount === null

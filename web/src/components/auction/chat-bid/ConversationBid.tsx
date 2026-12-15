@@ -1,6 +1,7 @@
 "use client";
 
 import { useCarTurnFollower, useCarTurnHandler, type EndReason } from "@/components/conversation/car-references";
+import { useConversation } from "@/components/conversation/ConversationProvider";
 import { usePathname } from "@/i18n/navigation";
 import type { CarIntent } from "@/lib/references/route-turn";
 import { ChatBidTurn } from "./ChatBidTurn";
@@ -25,8 +26,16 @@ const CAR_PAGE = /^\/listings\/([0-9a-f-]{36})$/iu;
  * inside the conversation provider; 065I places it in the transcript. */
 export function ConversationBid() {
   const returnListingId = CAR_PAGE.exec(usePathname())?.[1] ?? null;
-  const bid = useChatBid({ returnListingId });
-  useCarTurnHandler(BID, (turn) => bid.startBid(turn));
+  const { setCollapsed, wide, setPane } = useConversation();
+  function showBid() {
+    setCollapsed(false);
+    if (!wide) setPane("chat");
+  }
+  const bid = useChatBid({ returnListingId, onReturned: showBid });
+  useCarTurnHandler(BID, (turn) => {
+    showBid();
+    bid.startBid(turn);
+  });
   useCarTurnFollower({
     takeTypedReply: (words) => bid.takeAmountReply(words),
     followDecision: (decision) => bid.followDecision(decision),
