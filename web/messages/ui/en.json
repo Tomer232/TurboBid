@@ -224,6 +224,12 @@
     "comparison_needs_two": "Open two cars first, then ask to compare them.",
     "not_stated": "Not stated"
   },
+  "car_answers": {
+    "comparing": "Reading each car's public listing",
+    "unreadable": "{count, plural, one {One car could not be read and is left out.} other {# cars could not be read and are left out.}}",
+    "too_few": "Fewer than two of these cars could be read, so there is nothing to compare.",
+    "retry": "Try again"
+  },
   "find": {
     "label": "Describe the car you need",
     "placeholder": "Type your search here",

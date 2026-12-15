@@ -113,7 +113,9 @@ for (const locale of LOCALES) {
       const published = page.locator("li[data-question-status]");
       const before = await published.count();
       await send(page, he ? "מה המחיר עכשיו?" : "current price ?");
-      const card = page.getByTestId("auction-answer");
+      // 065I: the first question opens the conversation too; a phone keeps the car in front, with
+      // the answer in the thin card, while the hidden chat pane holds the same turn.
+      const card = page.getByTestId("auction-answer").filter({ visible: true });
       await expect(card).toContainText(he ? "עדיין אין הצעות" : "No bids yet");
       await expect(card).toContainText("12:20:30");
       await expect(card).toContainText(he ? "לא זמין" : "Unavailable");

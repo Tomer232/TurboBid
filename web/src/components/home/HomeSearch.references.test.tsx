@@ -136,6 +136,24 @@ afterEach(() => {
 });
 
 describe("065H: home turns about shown cars", () => {
+  it.each([
+    { words: ["רכב המשפחה הזול ביותר"] },
+    { words: ["רכב ספורט", "ועכשיו הכי זול"] },
+    { words: ["sports car", "and now the cheapest"] },
+  ])("065I DJ-7: sends $words to Find with a car handler mounted", async ({ words }) => {
+    const taken: CarTurn[] = [];
+    renderHome(taken);
+    for (const text of words) {
+      fireEvent.change(bar(), { target: { value: text } });
+      await act(async () => fireEvent.submit(bar().closest("form")!));
+    }
+    const searches = fetch.mock.calls.filter(([url]) => String(url).endsWith(FIND_PATH));
+    expect(searches.map(([, init]) => JSON.parse(String(init?.body)).text)).toEqual(
+      words.map((_, index) => words.slice(0, index + 1).join("\n")),
+    );
+    expect(taken).toEqual([]);
+  });
+
   it("hands the blue car's question on once, under the turn's own id, and never searches", async () => {
     const taken: CarTurn[] = [];
     const heard: WorkspaceEvent[] = [];

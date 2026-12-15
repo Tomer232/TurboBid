@@ -100,9 +100,7 @@ const BID_HE = /(?<![א-ת])(?:תציע|תציעי|תציעו|להציע|אצי�
 const COMPARE_EN = /\b(?:compare|comparison|comparing|versus|vs|difference between)\b/iu;
 const COMPARE_HE = /(?<![א-ת])(?:ל?השוו|תשוו|השוואה|מול|לעומת|ההבדל בין)(?![א-ת])|(?<![א-ת])(?:ל?השוו|תשוו)[א-ת]*/u;
 
-// A statement of the car the buyer wants searches, even when a relative clause in it says "it":
-// "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו", "a small car for a student". It needs both a want
-// or a purpose and an indefinite car; "זה רכב משפחתי" and "it's a family car" say what a car is.
+// A stated want or purpose can introduce a search even when the description mentions "it".
 const WANTED_CUE_EN = /\b(?:wants?|needs?|looking for|for (?:a|an|my|our)|suitable for|good for)\b/iu;
 const SOME_CAR_EN = /(?<!\b(?:it's|it is|this is|that is|that's|is it|is this)\s)\b(?:a|an|some)\s+(?:[\w'-]+\s+){0,4}?(?:car|cars|suv|vehicle|hatchback|sedan|minivan|jeep|crossover)\b/iu;
 const WANTED_CUE_HE = /(?<![א-ת])(?:ו?(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|מחפש|מחפשת|מחפשים|מעוניין|מעוניינת|מעוניינים|מעדיף|מעדיפה|מעדיפים|בשביל|עבור)|ש?מתאי?מ?(?:ה|ים|ות)?)(?![א-ת])/u;
@@ -110,10 +108,29 @@ const SOME_CAR_HE = /(?<![א-ת])(?<!(?:זה|זו|זאת|הוא|היא) )(?:רכ
 // Only a question form that asks of a car: Hebrew "יש" mid-sentence ("שיש בו מקום") describes.
 const ASKS_HE = /^(?:ו)?(?:האם|כמה|מה|איך|למה|מדוע|מתי|איפה|איזה|איזו|מי|יש|אין)(?![א-ת])/u;
 
-function describesWantedCar(words: string): boolean {
+function describesWantedCar(words: string, reference: CarReference): boolean {
   const text = words.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (text.includes("?") || QUESTION_EN.test(text) || ASKS_HE.test(text)) return false;
+  // In a bare description starting with an indefinite car, "it" refers to the car
+  // being described ("מכונית שקל לחנות בה"), unless the buyer picks a shown car.
+  if (reference.pronoun && !reference.selects && !reference.plural && !isQuestion(text)) {
+    if (text.search(SOME_CAR_HE) === 0 || text.search(SOME_CAR_EN) === 0) return true;
+  }
   return (WANTED_CUE_EN.test(text) && SOME_CAR_EN.test(text)) || (WANTED_CUE_HE.test(text) && SOME_CAR_HE.test(text));
+}
+
+// A price in a shopping phrase sorts the search. A question, a pick from the visible
+// set or a reference to a specific car still goes through the listing resolver.
+const CAR_CATEGORY_EN = /\b(?:cars?|vehicles?|suvs?|hatchbacks?|sedans?|minivans?|jeeps?|crossovers?|hybrids?|automatics?|evs?|trucks?|vans?)\b/iu;
+const CAR_CATEGORY_HE = /(?<![א-ת])ה?(?:רכב|רכבים|מכונית|מכוניות|אוטו|ג['׳]יפ|משפחתית|היברידית|חשמלית|ג['׳]יפון)(?![א-ת])/u;
+const PRICE_REFINEMENT = /^(?:(?:and )?(?:now|instead|sort by|order by)\b|ו?(?:עכשיו|כעת|במקום|מיין לפי|לפי)(?![א-ת]))/iu;
+const VISIBLE_SET = /\b(?:here|these|those|shown|visible|on screen)\b|(?<![א-ת])(?:כאן|פה|האלה|האלו|מאלה|מבין|בתוצאות|במסך|על המסך)(?![א-ת])/iu;
+
+function sortsSearch(words: string, reference: CarReference): boolean {
+  if (!reference.price || reference.ordinal || reference.side || reference.pronoun || reference.plural) return false;
+  const text = words.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (isQuestion(text) || VISIBLE_SET.test(text)) return false;
+  return PRICE_REFINEMENT.test(text) || CAR_CATEGORY_EN.test(text) || CAR_CATEGORY_HE.test(text);
 }
 
 type WordsIntent = "sell" | "find" | CarIntent;
@@ -148,14 +165,14 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
     ({ route, listingIds, words, clarification, turnId, explorationId: state.explorationId });
 
   if (intent === "find" || intent === "sell") return findTurn(state, decide, view, intent);
-  if (intent === "ask" && describesWantedCar(words)) return findTurn(state, decide, view);
+  const reference = readReference(words);
+  if (intent === "ask" && (describesWantedCar(words, reference) || sortsSearch(words, reference))) return findTurn(state, decide, view);
 
   const shown = candidatesOf(view.visible, facts);
   // A car the listing service reports gone is neither remembered nor what "it" means any more.
   const gone = (listingId: string) => facts?.get(listingId)?.live === false;
   const remembered = [...state.known.values()].filter((car) => !gone(car.listingId) && !shown.some((seen) => seen.listingId === car.listingId));
   const pool = [...shown, ...remembered];
-  const reference = readReference(words);
   const target = currentTarget(state, view).filter((listingId) => !gone(listingId));
 
   if (state.pending) {

@@ -40,8 +40,8 @@ export const WIDE_SCREEN = "(min-width: 1200px)";
 export interface Conversation extends QuestionSource {
   searchState?: [Search | null, (search: Search | null) => void];
   turns: Turn[];
-  /** Opens automatically on the first turn sent from home (ADR 017), elsewhere on the second, or
-   * from the agent mark even with no turn yet (059C CC-4). */
+  /** Opens automatically on the first turn (ADR 017), or from the agent mark even with no turn
+   * yet (059C CC-4). */
   open: boolean;
   setCollapsed: (collapsed: boolean) => void;
   subject: Subject | null;
@@ -255,7 +255,7 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
 
   // §3: a newly visited page opens on its own pane.
   const pane = paneOfRoute.route === pathname ? paneOfRoute.pane : "page";
-  const collapsed = history.collapsed ?? !opensConversation(history.turns, subject?.kind === "search");
+  const collapsed = history.collapsed ?? !opensConversation(history.turns);
   // CC-4: an explicit open shows the conversation before its first turn.
   const open = !collapsed && subject !== null;
   const setPane = useCallback((next: Pane) => setPaneOfRoute({ route: pathname, pane: next }), [pathname]);
@@ -287,12 +287,12 @@ function BuyerConversation({ children, reset }: { children: ReactNode; reset: ()
       // CC-4 with 059A HR-1: an explicit open shows the comparison in chat; a logo collapse does not hide it.
       const collapsedByBuyer = history.collapsed === true && !history.collapsedByLogo;
       const inChat = history.collapsed === false
-        || (opensConversation([...history.turns, turn], subject?.kind === "search") && !collapsedByBuyer);
+        || (opensConversation([...history.turns, turn]) && !collapsedByBuyer);
       addTurn(turn);
       if (inChat && !wide) setPane("chat");
       return { turn, inChat };
     },
-    [history, subject, addTurn, wide, setPane, workspace],
+    [history, addTurn, wide, setPane, workspace],
   );
   // CC-3: on a narrow screen, a car's conversation opened from Ask shows the chat first.
   const openListingChat = useCallback((listingId: string) => {

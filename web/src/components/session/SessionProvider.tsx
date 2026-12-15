@@ -8,6 +8,8 @@ import { cancelReturnSave, forgetReturn } from "@/lib/return-intent";
 export interface Session {
   /** `undefined` until the session check answers, `null` for a guest. */
   user: UserOut | null | undefined;
+  /** Invalidated synchronously on account change, before React replaces the old view. */
+  accountSignal?: AbortSignal;
   /** The session check failed: the service is unreachable, not a guest (ADR 015). */
   unavailable?: boolean;
   /** 056 Demo B: whether Google sign-in is configured, `undefined` until the check answers. */
@@ -19,6 +21,7 @@ export const SessionContext = createContext<Session>({ user: undefined, unavaila
 
 interface SessionSnapshot {
   user: Session["user"];
+  accountSignal?: AbortSignal;
   unavailable: boolean;
   googleSignIn: GoogleSignInState | undefined;
 }
@@ -29,9 +32,14 @@ const UNKNOWN: SessionSnapshot = { user: undefined, unavailable: false, googleSi
 // provider so React rechecks the session before committing a protected destination.
 function createSessionStore() {
   let snapshot = UNKNOWN;
+  let account = new AbortController();
   const listeners = new Set<() => void>();
   function publish(next: SessionSnapshot) {
-    snapshot = next;
+    if (snapshot.user?.id !== next.user?.id) {
+      account.abort();
+      account = new AbortController();
+    }
+    snapshot = { ...next, accountSignal: account.signal };
     listeners.forEach((notify) => notify());
   }
   return {
@@ -61,7 +69,7 @@ function createSessionStore() {
  * guest with `null` instead of a 401. The cookies themselves are never read here (UI-4). */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createSessionStore);
-  const { user, unavailable, googleSignIn } = useSyncExternalStore(store.subscribe, store.getSnapshot, () => UNKNOWN);
+  const session = useSyncExternalStore(store.subscribe, store.getSnapshot, () => UNKNOWN);
 
   useEffect(() => {
     void getCurrentSession().then(
@@ -71,7 +79,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [store]);
 
   return (
-    <SessionContext.Provider value={{ user, unavailable, googleSignIn, setUser: store.setUser }}>
+    <SessionContext.Provider value={{ ...session, setUser: store.setUser }}>
       {children}
     </SessionContext.Provider>
   );

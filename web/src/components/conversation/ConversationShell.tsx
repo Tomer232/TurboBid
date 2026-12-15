@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useShownCarAnswers } from "@/components/car-answers/useShownCarAnswers";
 import { Button } from "@/components/ui/button";
 import { useConversation, WIDE_SCREEN, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
@@ -105,6 +106,8 @@ export function ConversationShell({ children }: { children: ReactNode }) {
   // 059A HR-2: a change of page restores or resets the place; a layout change keeps it (059C CC-4).
   useBackScroll(pageColumn, scroller, pathname, activeView, search);
   usePageScroll(pageColumn, open, scroller, pathname);
+  // 065I: mounted with the layout, so a question about a shown car is taken from the first turn.
+  useShownCarAnswers();
 
   // 059A HR-1: the logo always lands at the top, also when the home page is already showing.
   useLayoutEffect(() => {

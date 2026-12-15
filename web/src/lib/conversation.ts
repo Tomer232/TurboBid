@@ -1,9 +1,6 @@
 import type { AuctionAnswer, FindChoice, FindFilters, FindGuidance, FindOut, ListingDetailOut, Problem, QuestionOut } from "./api/types";
 import { isPersonalImport } from "./car";
 
-/** Spec 049 §1: questions on a car page open the conversation from the second turn. */
-const TURNS_BEFORE_CONVERSATION = 2;
-
 /** What the chat bar on the current page talks about (§5). A search refines the results on
  * screen, if any; a car takes questions unless it is closed or the buyer's own (§6), and `own`
  * tells the two apart (059C CC-5). */
@@ -74,13 +71,44 @@ export interface ComparisonTurn {
   cars: [ComparedCar, ComparedCar] | null;
 }
 
-export type Turn = SearchTurn | QuestionTurn | ComparisonTurn;
+/** 065I: what became of a question about one shown car, by the same rules as the car page's bar. */
+export type AskOutcome =
+  | { kind: "closed" }
+  | { kind: "own" }
+  | { kind: "sign_in"; text: string }
+  | { kind: "text"; problemKey: string }
+  | { kind: "clarify_feature" }
+  | { kind: "answered"; question: QuestionOut }
+  | { kind: "auction"; answer: AuctionAnswer; text: string }
+  | { kind: "private"; outcome: "declined" | "failed" }
+  | { kind: "refused"; problem: Problem };
 
-/** ADR 017 (065A): on the home page the first buyer turn opens the conversation beside the
- * results, so they stay in view while its answer loads. A car page keeps spec 049's second-turn
- * threshold until 065I moves its first answer into the conversation. */
-export function opensConversation(turns: Turn[], onHome: boolean): boolean {
-  return turns.length >= (onHome ? 1 : TURNS_BEFORE_CONVERSATION);
+/** 065I: the answer to a turn about one car. `listing` is the car's public page as read for this
+ * turn; null when it could not be read, and then `problem` says why. */
+export type CarAnswer =
+  | { listing: ListingDetailOut; outcome: AskOutcome }
+  | { listing: null; problem: Problem };
+
+/** 065I: the cars of a comparison as read for this turn, in the order named, and how many of
+ * them could not be read. */
+export interface CarComparison {
+  listings: ListingDetailOut[];
+  unreadable: number;
+}
+
+/** 065I: a question or comparison about cars on screen, sent from home without opening them.
+ * Every part of it stays bound to `listingIds`, as 065H resolved them when it was sent. */
+export type ShownCarTurn = { kind: "shown_car"; id: string; text: string; listingIds: string[] } & (
+  | { route: "ask"; answer: CarAnswer | null }
+  | { route: "compare"; comparison: CarComparison | null }
+);
+
+export type Turn = SearchTurn | QuestionTurn | ComparisonTurn | ShownCarTurn;
+
+/** ADR 017 (065A, 065I): the first buyer turn opens the conversation, on the home page beside
+ * the results and on a car page beside the car, so the page stays in view while its answer loads. */
+export function opensConversation(turns: Turn[]): boolean {
+  return turns.length > 0;
 }
 
 /** §7: a short message after a search narrows or widens it; a longer one starts a new search. */
