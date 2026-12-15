@@ -33,11 +33,12 @@ from listing.find_criteria import Search
 from listing.find_watch import watch_of
 from listing.models import Base, FindRequest, GuestQuotaEvent, Listing, PublicEvent
 from listing.schemas import FindConstraints, FindFilters, FindFiltersResult, FindWatch
-from listing.watch_makes import HEBREW_NAMES, make_keys_of
+from listing.watch_makes import make_keys_of
 from listing_testkit import make_live, sign_up
 from live_testkit import add_registry_car
 from sqlalchemy import Engine, Text, cast, func, or_, select
 from sqlalchemy.orm import Session
+from tb_common.vehicle_names import HEBREW_MAKE_NAMES
 from test_find_pipeline import model
 from test_guest_quota import agent, bootstrap, forwarded, small_limits
 from test_live_match import PARITY, UNKNOWN_FUEL
@@ -776,4 +777,4 @@ def test_written_makes_become_live_make_codes():
 def test_every_hebrew_spelling_names_a_registry_make():
     from listing.watch_makes import ENGLISH_NAMES
 
-    assert set(HEBREW_NAMES) <= set(ENGLISH_NAMES)
+    assert set(HEBREW_MAKE_NAMES) <= set(ENGLISH_NAMES)
