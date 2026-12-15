@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { ReturnAction } from "@/lib/api/types";
-import { redeemReturn, type Redeemed } from "@/lib/return-intent";
+import { redeemReturn, type Redeemed, type ReturnOrigin } from "@/lib/return-intent";
 import { useSession } from "./SessionProvider";
 
 interface ReturnedIntentHandlers {
@@ -21,6 +21,7 @@ export function useReturnedIntent(
   action: ReturnAction,
   destination: string,
   handlers: ReturnedIntentHandlers,
+  origin: ReturnOrigin = "page",
 ): (userId: string) => void {
   const { user } = useSession();
   const userId = user?.id ?? null;
@@ -41,7 +42,7 @@ export function useReturnedIntent(
 
   useEffect(() => {
     if (!userId) return;
-    const redemption = redeemReturn(action, destination, userId);
+    const redemption = redeemReturn(action, destination, userId, origin);
     if (!redemption) return;
     let waiting = true;
     void redemption.result.then((redeemed) => {
@@ -52,7 +53,7 @@ export function useReturnedIntent(
     return () => {
       waiting = false;
     };
-  }, [userId, action, destination]);
+  }, [userId, action, destination, origin]);
 
   return (signedInId: string) => {
     restoredFor.current = { userId: signedInId, destination };

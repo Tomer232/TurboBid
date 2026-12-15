@@ -2,9 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShownCarAnswers } from "@/components/car-answers/useShownCarAnswers";
 import { Button } from "@/components/ui/button";
+import { BidInConversation } from "./BidInConversation";
 import { useConversation, WIDE_SCREEN, type Pane } from "./ConversationProvider";
 import { Transcript } from "./Transcript";
 import { useBackScroll, type Scroller } from "./useBackScroll";
@@ -103,6 +104,7 @@ export function ConversationShell({ children }: { children: ReactNode }) {
   const singlePane = open && !wide;
   const scroller: Scroller = open && wide ? "column" : singlePane && pane === "chat" ? "chat" : "window";
   const pageColumn = useRef<HTMLDivElement>(null);
+  const [bidSlot, setBidSlot] = useState<HTMLElement | null>(null);
   // 059A HR-2: a change of page restores or resets the place; a layout change keeps it (059C CC-4).
   useBackScroll(pageColumn, scroller, pathname, activeView, search);
   usePageScroll(pageColumn, open, scroller, pathname);
@@ -118,10 +120,11 @@ export function ConversationShell({ children }: { children: ReactNode }) {
 
   return (
     <div className={open ? SPLIT : "contents"} data-conversation={open ? "open" : undefined}>
+      <BidInConversation slot={open ? bidSlot : null} />
       {open && <PaneSwitch />}
       {open && (
         <aside className={CHAT_COLUMN} aria-label={t("heading")} hidden={singlePane && pane !== "chat"} data-testid="conversation">
-          <Transcript />
+          <Transcript bidSlotRef={setBidSlot} />
         </aside>
       )}
       <div ref={pageColumn} className={open ? PAGE_COLUMN : "contents"} hidden={singlePane && pane !== "page"}>

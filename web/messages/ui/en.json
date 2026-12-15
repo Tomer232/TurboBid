@@ -694,6 +694,23 @@
     "return_missing": "This car is no longer available. Nothing was sent.",
     "return_check_failed": "We couldn't check this car's latest bid. Nothing was sent."
   },
+  "chat_bid": {
+    "reading": "Checking this car's auction.",
+    "ask_amount": "How much would you like to bid?",
+    "facts_high_bid": "High bid <ltr>{price}</ltr> · Minimum <ltr>{minimum}</ltr>",
+    "facts_starting_price": "Starting price <ltr>{price}</ltr> · Minimum <ltr>{minimum}</ltr>",
+    "unclear": "I couldn't read that amount. Write a whole number of shekels, for example 88,000.",
+    "minimum_rose": "The minimum bid rose to <ltr>{minimum}</ltr>. Your bid of <ltr>{amount}</ltr> was not sent.",
+    "confirm_heading": "Send this bid?",
+    "price_moved": "A new bid came in. Your amount is still above the minimum, <ltr>{minimum}</ltr>.",
+    "nothing_sent": "Nothing is sent until you confirm.",
+    "cancel": "Cancel",
+    "cancelled": "Bid cancelled. Nothing was sent.",
+    "dropped": "The bid was not sent: the car, the search or the account changed.",
+    "sign_in": "Sign in to bid. After you sign in, the auction is checked again and you confirm the amount again.",
+    "closed": "This car's auction is closed. Nothing was sent.",
+    "retry": "Try again"
+  },
   "outcome": {
     "sold": "Sold for <ltr>{price}</ltr> to <foreign>{name}</foreign>.",
     "reserve_not_met": "Not sold: the reserve was not met.",
