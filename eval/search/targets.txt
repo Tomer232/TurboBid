@@ -63,7 +63,7 @@ B062 seats>=5 ; make=toyota
 B063 price<=90000 ; price<=74999
 B064 gearbox=manual ; diesel_engine=no
 B065 body=suv ; owners<=1 / seller=green car=green
-B066 gearbox=automatic ; enjoyment=yes ; notice:enjoyment
+B066 gearbox=automatic ; sports=yes ; notice:performance
 B067 gearbox=manual price<=40000 ; body=hatchback
 B068 body=suv year>=2021 price<=85000
 B069 make=toyota model=corolla gearbox=automatic owners<=2

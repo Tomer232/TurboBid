@@ -9,7 +9,7 @@ import httpx
 
 from .cases import Turn, cases, probes, rule, witnessed
 from .recording import Observation, Recording, Response, observe, parse
-from .scoring import Checks, score
+from .scoring import DISCLOSURES, Checks, score
 
 
 def dialogue(response: Response, recording: Recording) -> tuple:
@@ -85,6 +85,12 @@ def summarize(rows: dict[str, Checks]) -> dict[str, dict[str, Any]]:
             blocked=len(blocked),
             failures=failed,
             gaps=blocked,
+        )
+    for name in DISCLOSURES:
+        # Each disclosure keeps its own denominator, shown even when no scenario has one.
+        metrics.setdefault(
+            name,
+            dict(total=0, attempted=0, passed=0, failed=0, blocked=0, failures=[], gaps=[]),
         )
     return metrics
 

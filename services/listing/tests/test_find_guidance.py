@@ -479,20 +479,38 @@ def test_reliability_and_safety_are_explained_in_hebrew(client, agent, inventory
     assert body["clarification"]["choices"] == [] and body["results"] == []
 
 
-def test_an_unsupported_preference_is_disclosed_and_ignored(client, agent, inventory):
-    """048 B066: all automatics stay eligible and the visitor is told the wish was not used."""
+@pytest.mark.parametrize(
+    "language,text,disclosure",
+    [
+        (
+            "en",
+            "Something fun to drive would be nice, as long as it's automatic",
+            "“Fun to drive” ranks reviewed performance versions higher",
+        ),
+        ("he", "חייב אוטומט, עדיף משהו שכיף לנהוג בו", "״כיף לנהוג״ מדרג גבוה יותר"),
+    ],
+)
+def test_a_fun_wish_ranks_automatics_by_performance_and_says_so(
+    client, agent, inventory, language, text, disclosure
+):
+    """048 B066 under ADR 016 (spec 063C): fun is a performance preference, not a gate.
+    Every automatic stays eligible, a manual never joins, the known horsepower orders
+    equally preferred cars, and the applied signal is disclosed, not reported unused."""
     interpret(
         agent,
-        "en",
+        language,
         filters={"gearbox": "automatic", "max_price": 45_500},
-        unsupported=[{"topic": "driving_enjoyment", "required": False}],
+        preferences={"signals": ["performance"]},
     )
-    body = find_cars(client, "Something fun to drive would be nice, as long as it's automatic")
+    body = find_cars(client, text)
 
-    assert set(names_of(body, inventory)) == {"mazda3", "peugeot_2008", "peugeot_208"}
+    names = names_of(body, inventory)
+    assert set(names) == {"mazda3", "peugeot_2008", "peugeot_208"}
+    assert names[0] == "mazda3"  # the only one with a known horsepower
     assert "clarification" not in body
-    assert body["notices"][0].startswith("Not applied: How much fun a car is to drive")
-    assert "current auction prices" in body["notices"][1]
+    assert body["notices"][0].startswith(disclosure)
+    assert not any(n.startswith(("Not applied", "לא הופעל")) for n in body["notices"])
+    assert "prefer.signal.performance" in [c["key"] for c in body["criteria"]]
 
 
 def test_zero_matches_offers_one_relaxation_at_a_time_and_never_the_budget(
