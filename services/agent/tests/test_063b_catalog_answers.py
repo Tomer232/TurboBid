@@ -29,10 +29,31 @@ CAVEAT_EN = (
     "A catalog flag describes standard equipment for this model and year. It cannot confirm "
     "the equipment on this car or that it works. A missing flag proves nothing."
 )
-IDENTITY = [
-    {"id": str(uuid.uuid4()), "source": "registry", "name": n, "value": v, "as_of": "2026-12-01"}
-    for n, v in (("make", "פולקסווגן"), ("commercial_name", "POLO"), ("trim", "GTI"))
-]
+# The car's identity as listing-service sends it: the registry's Hebrew make, its model code
+# and its Latin commercial name.
+POLO_GTI = {
+    "make": "פולקסווגן גרמניה",
+    "model": "AW12GTI",
+    "commercial_name": "POLO",
+    "trim": "GTI",
+    "year": 2021,
+}
+
+
+def identity(**names: Any) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": str(uuid.uuid4()),
+            "source": "registry",
+            "name": n,
+            "value": v,
+            "as_of": "2026-12-01",
+        }
+        for n, v in names.items()
+    ]
+
+
+IDENTITY = identity(**POLO_GTI)
 
 
 def catalog_fact(
@@ -56,11 +77,13 @@ def catalog_fact(
     }
 
 
-def body(text: str, *facts: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+def body(
+    text: str, *facts: dict[str, Any], car: list[dict[str, Any]] = IDENTITY, **overrides: Any
+) -> dict[str, Any]:
     language = "he" if any("֐" <= c <= "׿" for c in text) else "en"
     overrides.setdefault("statements", [])
     return question_body(
-        uuid.uuid4(), text=text, language=language, facts=[*IDENTITY, *facts], **overrides
+        uuid.uuid4(), text=text, language=language, facts=[*car, *facts], **overrides
     )
 
 
@@ -84,11 +107,7 @@ def test_b1_a_simple_roof_question_is_answered_from_the_registry_without_a_model
     client, bedrock, text, value, statement, caveat_start
 ):
     fact_id = uuid.uuid4()
-    request = body(text, catalog_fact(ROOF, value, fact_id=fact_id))
-    if "פולו" in text:
-        request["facts"].append({**IDENTITY[1], "id": str(uuid.uuid4()), "value": "פולו"})
-
-    result = ask(client, request)
+    result = ask(client, body(text, catalog_fact(ROOF, value, fact_id=fact_id)))
 
     assert result["outcome"] == "answered"
     assert result["suggested_document_type"] is None
@@ -263,6 +282,104 @@ def test_b1_a_question_that_only_points_is_declined_without_a_model(client, bedr
 
     assert result == {"outcome": "declined", "sentences": [], "suggested_document_type": None}
     assert no_model_calls(bedrock)
+
+
+# ---------- B1: the car's own name in either language ----------
+
+
+@pytest.mark.parametrize("value", [True, False], ids=["listed", "not listed"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "לפולו GTI הזאת יש סאנרוף?",
+        "יש לפולו הזאת חלון בגג?",
+        "לפולקסווגן פולו הזאת יש גג שמש?",
+        "Does this Volkswagen Polo GTI have a sunroof?",
+        "Does this VW Polo have a sunroof?",
+    ],
+)
+def test_b1_the_registry_names_of_the_car_are_known_in_both_languages(client, bedrock, text, value):
+    """The registry gives the make in Hebrew and the model in Latin letters; the buyer may
+    write either in either language and still get the direct answer."""
+    hebrew = text.startswith(("ל", "י"))
+    statements = {(True, True): ROOF_HE, (False, True): NO_ROOF_HE}
+    statements |= {(True, False): ROOF_EN, (False, False): NO_ROOF_EN}
+
+    result = ask(client, body(text, catalog_fact(ROOF, value)))
+
+    assert result["outcome"] == "answered"
+    assert result["sentences"][0]["text"] == statements[(value, hebrew)]
+    assert no_model_calls(bedrock)
+
+
+@pytest.mark.parametrize("text", ["לפולו GTI הזאת יש סאנרוף?", "Does this VW Polo have a sunroof?"])
+def test_b1_an_unknown_roof_named_in_the_other_language_goes_to_the_assistant(
+    client, bedrock, text
+):
+    bedrock.replies = [call("get_facts"), final("not_provided")]
+
+    result = ask(client, body(text))
+
+    assert result["outcome"] == "not_provided"
+    assert len(bedrock.message_calls) == 2
+
+
+GOLF = identity(**{**POLO_GTI, "model": "CD15", "commercial_name": "GOLF"})
+T_ROC = identity(**{**POLO_GTI, "model": "A11", "commercial_name": "T-ROC", "trim": "STYLE"})
+
+
+@pytest.mark.parametrize(
+    ("text", "car"),
+    [
+        ("לגולף הזאת יש סאנרוף?", IDENTITY),
+        ("Does this Golf have a sunroof?", IDENTITY),
+        ("לקורולה הזאת יש סאנרוף?", IDENTITY),
+        ("לטויוטה הזאת יש סאנרוף?", IDENTITY),
+        ("Does this Toyota have a sunroof?", IDENTITY),
+        ("לפולו הזאת יש סאנרוף?", GOLF),
+        ("Does this Polo have a sunroof?", GOLF),
+        ("לטירוק הזה יש סאנרוף?", T_ROC),
+    ],
+    ids=[
+        "he golf on a polo",
+        "en golf on a polo",
+        "he corolla on a polo",
+        "he toyota on a volkswagen",
+        "en toyota on a volkswagen",
+        "he polo on a golf",
+        "en polo on a golf",
+        "he unknown spelling",
+    ],
+)
+def test_b1_a_name_the_car_does_not_carry_goes_to_the_assistant(client, bedrock, text, car):
+    """A known name of another car, or a word no table knows, is never dropped."""
+    bedrock.replies = [call("get_facts"), final("declined")]
+
+    ask(client, body(text, catalog_fact(ROOF, True), car=car))
+
+    assert len(bedrock.message_calls) == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "לפולו הזאת יש סאנרוף שנפתח?",
+        "לפולו הזאת באמת יש סאנרוף?",
+        "לפולו הזאת יש סאנרוף פנורמי?",
+        "לפולו הזאת יש סאנרוף ומצלמת רוורס?",
+        "Does this VW Polo really have a sunroof?",
+        "Does this Polo have a sunroof that opens?",
+        "Does this Polo have an aftermarket sunroof?",
+    ],
+)
+def test_b1_a_mixed_or_modified_question_naming_the_car_goes_to_the_assistant(
+    client, bedrock, text
+):
+    bedrock.replies = [call("get_facts"), final("declined")]
+
+    ask(client, body(text, catalog_fact(ROOF, True)))
+
+    assert len(bedrock.message_calls) == 2
 
 
 # ---------- B2: through the assistant ----------

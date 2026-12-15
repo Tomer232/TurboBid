@@ -19,6 +19,7 @@ import re
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 from tb_common.vehicle_catalog import CatalogField, normalize_phrase
+from tb_common.vehicle_names import name_spellings
 from tb_common.vehicle_questions import HEBREW_PREFIX, mentioned_fields
 
 from agent.answer_sources import Source, fact_source
@@ -153,11 +154,21 @@ def needs_clarification(text: str) -> bool:
     return bool(words & POINTERS) and words <= POINTING_WORDS
 
 
+def _words(text: str) -> set[str]:
+    return set(_WORD.findall(normalize_phrase(text)))
+
+
 def _identity_words(facts: list[FactIn]) -> set[str]:
+    """The words of the car's own registry names, and the other-language spellings of the
+    make and model they name: a Hebrew make allows "Volkswagen", a Latin "POLO" allows
+    "פולו". A name the car does not carry, such as "גולף" on a Polo, is not allowed."""
     words: set[str] = set()
     for fact in facts:
         if fact.name in CAR_IDENTITY_FACTS and fact.catalog is None:
-            words.update(_WORD.findall(normalize_phrase(str(fact.value))))
+            words |= _words(str(fact.value))
+    for spellings in name_spellings():
+        if any(_words(spelling) <= words for spelling in spellings):
+            words.update(word for spelling in spellings for word in _words(spelling))
     return words
 
 
