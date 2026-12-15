@@ -77,7 +77,8 @@ export class Publication {
 
   /** Draft edits stop once a conversion may have started: the draft is then a listing. */
   get locked(): boolean {
-    return this.listingId !== null || this.state.kind === "converting";
+    return this.listingId !== null || this.state.kind === "converting" ||
+      (this.state.kind === "failed" && unanswered(this.state.problem));
   }
 
   /** On reload of a draft that is already a listing: shows where it is, and sends nothing. */
@@ -113,6 +114,7 @@ export class Publication {
     } catch (error) {
       const problem = problemOf(error);
       this.listingId = convertedListing(problem);
+      if (this.listingId) this.submitTried = true;
       if (!this.listingId) this.set(problem.code === "draft_changed" ? { kind: "changed" } : { kind: "failed", listingId: null, problem });
     }
     return this.listingId;

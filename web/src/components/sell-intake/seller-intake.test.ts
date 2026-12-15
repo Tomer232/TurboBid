@@ -740,6 +740,7 @@ describe("065E: card edits, the listing's copy and Publish in the conversation",
     await settle();
     const lines = intake.state.entries.filter((entry) => entry.kind === "unsupported");
     expect(lines.map((line) => line.kind === "unsupported" && line.claim)).toEqual(["roof_window", "accident_free"]);
+    expect(intake.state.save).toBe("saved");
     expect(JSON.stringify(api.writeListingText.mock.calls)).not.toMatch(/גג|תאונ/u);
     expect(api.sendSellTurn).not.toHaveBeenCalled();
   });

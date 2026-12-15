@@ -116,6 +116,10 @@ export class UploadQueue {
       onChange: () => this.publish(),
       wait: options.wait,
     });
+    if (stored.some((file) => file.purpose === "gallery" && "status" in file && (file.status === "queued" || file.status === "reviewing"))) {
+      this.batchPending = true;
+      this.arrangeGallery();
+    }
     this.publish();
   }
 

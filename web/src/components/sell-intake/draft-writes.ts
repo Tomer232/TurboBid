@@ -128,7 +128,10 @@ export class DraftWrites implements DraftRevision {
   /** Terms to save; a later value for a field replaces one not sent yet. */
   queue(change: DraftChange): void {
     if (this.stopped) return;
-    this.unsaved = { ...this.unsaved, ...change };
+    this.unsaved = {
+      ...this.unsaved, ...change,
+      ...(change.title_overrides && { title_overrides: { ...this.unsaved.title_overrides, ...change.title_overrides } }),
+    };
     void this.flush();
   }
 

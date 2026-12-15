@@ -16,6 +16,7 @@ import { isPersonalImport } from "@/lib/car";
 import { amountIn, isBareAmount, mileageProblem, plateIn, startingPriceProblem, withoutPlate } from "@/lib/sell-intake";
 import { readCardEdit, type ClaimName, type UnsupportedClaim } from "@/components/draft-preview/card-edit";
 import type { HighlightTopic } from "@/components/draft-preview/highlights";
+import { publishBlockers } from "@/components/draft-preview/preview-card";
 import { ListingCopy } from "@/components/draft-preview/listing-copy";
 import { Publication, type PublicationState } from "@/components/draft-preview/publication";
 import { UploadQueue, type UploadSnapshot } from "@/components/sell-uploads/upload-queue";
@@ -189,8 +190,9 @@ export class SellerIntake {
   async submit(words: string): Promise<Problem | null> {
     const text = words.trim();
     if (!text) return null;
-    this.say({ kind: "seller", text });
     const plate = plateIn(text, this.state.asked !== null && isBareAmount(text));
+    if (this.publication?.locked && (!plate || plate === this.state.plate)) return null;
+    this.say({ kind: "seller", text });
     const rest = plate ? withoutPlate(text, plate) : text;
     const hasNumber = /\d/u.test(rest);
     if (plate && plate !== this.state.plate) this.chooseCar(plate, !hasNumber);
@@ -227,24 +229,44 @@ export class SellerIntake {
   /** 065D: the queue every attach, camera and drop of this draft goes through; null until the
    * draft is saved, when a photo can still be a plate photo. */
   uploadQueue(): UploadQueue | null {
-    return this.uploads;
+    return this.publication?.locked ? null : this.uploads;
   }
 
   /** 065D: files for the draft. False when there is no saved draft to take them yet. */
   addFiles(files: File[]): boolean {
-    if (!this.uploads) return false;
+    if (!this.uploads || this.publication?.locked) return false;
     this.uploads.add(files);
     return true;
   }
 
   /** Sends the failed save again. */
   retrySave(): void {
-    this.writes?.retry();
+    if (this.writes && this.state.publishing.kind === "changed" && !this.writes.busy) {
+      void this.refreshChangedDraft(this.writes);
+    } else this.writes?.retry();
   }
 
   /** 065E: the seller pressed Publish on the card showing the draft's current revision. */
-  publish(): void {
-    if (this.writes && this.publication) void this.publication.publish(this.writes.currentRevision);
+  async publish(revision = this.state.revision): Promise<void> {
+    const { writes, publication } = this;
+    const { save, reading, terms, files, uploads, publishing } = this.state;
+    if (!writes || !publication || revision !== writes.currentRevision || this.state.destination) return;
+    if (!["ready", "failed", "changed", "check_failed"].includes(publishing.kind)) return;
+    const unsavedWork = reading || save !== "saved" || writes.busy;
+    if (publishBlockers({ terms, files, filesSettled: !!uploads && !uploads.busy, unsavedWork }).length) return;
+    await publication.publish(revision);
+    if (this.publication !== publication || publication.state.kind !== "changed") return;
+    await this.refreshChangedDraft(writes);
+  }
+
+  private async refreshChangedDraft(writes: DraftWrites): Promise<void> {
+    // Never approve the same stale snapshot again. Refresh before enabling another click.
+    this.update({ save: "saving" });
+    try {
+      await writes.refresh();
+    } catch {
+      if (this.writes === writes && !this.state.destination) this.update({ save: "failed" });
+    }
   }
 
   private chooseCar(plate: string, askPriceNow: boolean): void {
@@ -365,7 +387,12 @@ export class SellerIntake {
       save: writes.busy ? "saving" : "saved", title: draft.title,
       manualTitle: writes.isUnsaved("title_overrides") ? this.state.manualTitle : manualTitleOf(draft),
     });
-    if (!this.uploads) this.startUploads(writes, draft);
+    if (!this.uploads) {
+      this.startUploads(writes, draft);
+      if (draft.files?.some((file) => file.purpose === "gallery")) {
+        this.update({ photosAsked: true, filesSettled: true });
+      }
+    }
     this.publication ??= this.newPublication(draft.id);
     this.describeOnce(draft);
     this.remember();
@@ -463,14 +490,21 @@ export class SellerIntake {
     const km = change.mileage ?? this.state.terms.mileage;
     if (!writes) return;
     if (rewrite && copy && plate && intakeId && km != null) {
+      this.described = true;
       const isCurrent = this.claim();
+      this.update({ save: "saving" });
       void writes.together(async () => {
         await copy.request(plate, km, instruction);
         const text = isCurrent() && copy.result.kind === "written" ? copy.current() : null;
         return text ? { description: text.description } : {};
+      }).then(() => {
+        if (isCurrent() && !writes.busy && this.state.save === "saving") this.update({ save: "saved" });
       });
     }
-    if (Object.keys(change).length) writes.queue(change);
+    if (Object.keys(change).length) {
+      this.update({ save: "saving" });
+      writes.queue(change);
+    }
   }
 
   /** The first description, once the draft is saved with a reading; a saved one is the base. */
@@ -504,8 +538,11 @@ export class SellerIntake {
     if (edit.title) this.update({ manualTitle: { ...this.state.manualTitle, ...edit.title } });
     const terms = this.allowedTerms(edit.terms);
     if (terms.mileage !== undefined) this.update({ readingSource: "typed" });
-    this.showTerms(terms);
-    this.remember();
+    if (Object.keys(terms).length) this.showTerms(terms);
+    if (edit.title) {
+      if (edit.title.he) this.copy?.editByHand("title", "he", edit.title.he);
+      if (edit.title.en) this.copy?.editByHand("title", "en", edit.title.en);
+    }
     const change: DraftChange = { ...terms, ...(edit.title && { title_overrides: edit.title }) };
     this.saveDraft(change, edit.copyInstruction, edit.copyInstruction !== null || terms.mileage !== undefined);
     return true;

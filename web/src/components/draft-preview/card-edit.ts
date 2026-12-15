@@ -54,13 +54,13 @@ const TOPIC_WORDS: [HighlightTopic, RegExp][] = [
 const EVIDENCE_CLAIMS: [ClaimName, RegExp, (car: CarCard | null) => boolean | null, HighlightTopic | null][] = [
   [
     "roof_window",
-    /גג\s*(?:נפתח|שמש|פנורמי)|חלון\s*(?:ב)?גג|סאנרוף|sun\s*roof|moon\s*roof|panoramic/iu,
+    /גג\s*ה?(?:נפתח|שמש|פנורמי)|חלון\s*(?:ב)?גג|סאנרוף|sun\s*roof|moon\s*roof|panoramic/iu,
     (car) => (car ? (specSheetOf(car)?.sunroof ?? null) : null),
     "equipment",
   ],
   [
     "four_wheel_drive",
-    /4\s*[x×X]\s*4|4\s*על\s*4|ארבע\s*על\s*ארבע|הנעה\s*(?:כפולה|4)|הנעה\s*לכל\s*הגלגלים|\b[af]wd\b|all[-\s]wheel|four[-\s]wheel/iu,
+    /4\s*[x×X]\s*4|4\s*על\s*4|ארבע\s*על\s*ארבע|הנעה\s*(?:כפולה|4)|הנעה\s*לכל\s*הגלגלים|\bawd\b|all[-\s]wheel|four[-\s]wheel/iu,
     (car) => {
       const drivetrain = car ? specSheetOf(car)?.drivetrain : null;
       return drivetrain == null ? null : drivetrain === "four_wheel";
@@ -87,9 +87,10 @@ const TERM_AMOUNT = /\d{1,3}(?:[,.]\d{3})+|\d{4,}/gu;
 const RESERVE_WORDS = /מחיר\s*(?:מינימום|שמורה?)|רזרב|reserve/iu;
 
 function termsIn(words: string): IntakeTerms {
-  const amount = amountIn(words);
+  // Power and model features are never bids or mileage.
+  const amount = amountIn(words.replace(/\d+\s*(?:כ["״]ס|כוח\s*סוס|hp\b|horsepower)/giu, " "));
   if (!amount) return {};
-  if (amount.unit === "km") return { mileage: amount.value };
+  if (amount.unit === "km" || /קילומטראז|נסועה|מד מרחק|mileage|odometer/iu.test(words)) return { mileage: amount.value };
   if (RESERVE_WORDS.test(words)) return { reserve_price: amount.value };
   return { starting_price: amount.value };
 }

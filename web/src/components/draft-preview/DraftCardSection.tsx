@@ -16,27 +16,40 @@ import type { PublicationState } from "./publication";
 
 /** The listing's badges once the checks have judged it; before that the card shows neutral ones. */
 function usePublishedBadges(state: PublicationState): BadgeColourOut[] {
-  const [badges, setBadges] = useState<BadgeColourOut[]>([]);
+  const [result, setResult] = useState<{ id: string; badges: BadgeColourOut[] } | null>(null);
   const liveListing = state.kind === "live" ? state.listingId : null;
   useEffect(() => {
     if (!liveListing) return;
     const controller = new AbortController();
     getSellerListing(liveListing, controller.signal).then(
-      (listing) => setBadges(listing.badges.map(({ badge, colour, reasons }) => ({ badge, colour, has_notice: reasons.some((reason) => reason.level === "notice") }))),
+      (listing) => setResult({
+        id: liveListing,
+        badges: listing.badges.map(({ badge, colour, reasons }) => ({
+          badge, colour, has_notice: reasons.some((reason) => reason.level === "notice"),
+        })),
+      }),
       () => {},
     );
     return () => controller.abort();
   }, [liveListing]);
-  return badges;
+  return result?.id === liveListing ? result.badges : [];
 }
 
 function PublicationFooter({ state, blocked, onPublish }: { state: PublicationState; blocked: boolean; onPublish: () => void }) {
   const t = useTranslations("draft_card");
-  if (state.kind === "live" || state.kind === "check_failed" || (state.kind === "checking" && state.slow)) {
+  if (state.kind === "live" || (state.kind === "checking" && state.slow)) {
     return <Link href={`/listings/${state.listingId}`} className={STANDALONE_LINK}>{t("open_listing")}</Link>;
   }
+  if (state.kind === "check_failed") {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`/sell/${state.listingId}`} className={STANDALONE_LINK}>{t("open_listing")}</Link>
+        <Button type="button" variant="agent" disabled={blocked} onClick={onPublish}>{t("retry")}</Button>
+      </div>
+    );
+  }
   if (state.kind === "failed") {
-    return <Button type="button" variant="agent" onClick={onPublish}>{t("retry")}</Button>;
+    return <Button type="button" variant="agent" disabled={blocked} onClick={onPublish}>{t("retry")}</Button>;
   }
   const working = state.kind === "converting" || state.kind === "submitting" || state.kind === "checking";
   return <PublishButton disabled={blocked || working} onPublish={onPublish} />;
@@ -56,14 +69,12 @@ function StatusLine({ state, blocker }: { state: PublicationState; blocker: Publ
   }
 }
 
-/** 065E: the one draft card in the seller conversation, once the draft is saved with a car, a
- * price and a photo. Publish is the seller's own press; nothing is published without it. The
+/** 065E: the one draft card in the seller conversation, from the first save. Publish is the seller's own press; nothing is published without it. The
  * conversation holds the publication, so a remount shows where it is and sends nothing. */
 export function DraftCardSection({ intake }: { intake: SellerIntakeConversation }) {
   const { car, intakeId, draftRevision, publishing } = intake;
   const badges = usePublishedBadges(publishing);
-  const hasPhoto = intake.files.some((file) => file.purpose === "gallery");
-  if (!car || !intakeId || intake.terms.starting_price == null || !hasPhoto) return null;
+  if (!car || !intakeId || intake.destination) return null;
 
   const card = draftPreview({
     car,
@@ -73,7 +84,7 @@ export function DraftCardSection({ intake }: { intake: SellerIntakeConversation 
     manualTitle: intake.manualTitle,
     mileageSource: intake.readingSource === "meter" ? "meter" : intake.terms.mileage == null ? null : "typed",
     emphasis: intake.emphasis,
-    unsavedWork: intake.save === "saving" || (draftRevision?.busy ?? false),
+    unsavedWork: intake.reading || intake.save !== "saved" || (draftRevision?.busy ?? false),
     // The queue knows when nothing is on its way or waiting, stored files of a resumed draft included.
     filesSettled: intake.uploads ? !intake.uploads.busy : intake.filesSettled,
     published: publishing.kind === "checking" || publishing.kind === "live" ? { status: publishing.kind, badges } : null,
