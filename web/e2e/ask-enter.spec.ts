@@ -71,7 +71,8 @@ test("CB-6: Enter while an answer is pending sends nothing and keeps the new tex
 
   await input.fill(first);
   await input.press("Enter");
-  await expect(page.getByText(PENDING_SENTENCE)).toBeVisible();
+  // 065I: the conversation opens with the first question, so its turn says so too.
+  await expect(page.getByText(PENDING_SENTENCE).first()).toBeVisible();
   await input.fill(second);
   await input.press("Enter");
   release();

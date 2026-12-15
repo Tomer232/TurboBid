@@ -8,6 +8,7 @@ import { AuctionReply } from "@/components/questions/AuctionReply";
 import { NotProvided } from "@/components/questions/NotProvided";
 import { QuestionProblem } from "@/components/questions/QuestionProblem";
 import { questionAnchor } from "@/components/questions/QuestionItem";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import type { ComparisonTurn, QuestionTurn, SearchAction, SearchTurn, Turn } from "@/lib/conversation";
@@ -57,6 +58,10 @@ function QuestionReply({ turn }: { turn: QuestionTurn }) {
   if (turn.status === "pending") return <p className="text-ink-muted">{t("questions.asking")}</p>;
   if (turn.status === "refused" && turn.problem) return <QuestionProblem problem={turn.problem} />;
   if (turn.auction) return <AuctionReply answer={turn.auction} text={turn.text} />;
+  // Q-4: a failed answer was neither answered nor sent to the seller, and reads as a failure.
+  if (turn.status === "private" && turn.privateOutcome === "failed") {
+    return <Alert variant="destructive" role={undefined} className="type-body-sm block">{t("questions.failed")}</Alert>;
+  }
   if (turn.status === "private" && turn.privateOutcome) return <p>{t(`questions.${turn.privateOutcome}`)}</p>;
   const question = turn.question;
   if (!question) return null;

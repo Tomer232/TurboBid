@@ -55,6 +55,8 @@ const removableChip = (page: Page, key: string) => page.locator(`main li[data-fi
 const historyChip = (page: Page, turn: number, key: string) =>
   searchTurns(page).nth(turn).locator(`[data-understood] li[data-filter="${key}"]`);
 const answerCard = (page: Page) => page.getByTestId("answer-card");
+/** 065I: the first question on a car page opens the conversation, which shows its answer. */
+const questionTurn = (page: Page) => conversation(page).locator('li[data-turn="question"]');
 const listedQuestion = (page: Page, words: string) => page.locator("li[data-question-status]").filter({ hasText: words });
 
 async function switchLanguage(page: Page, to: Locale) {
@@ -360,8 +362,9 @@ for (const locale of LOCALES) {
         await chatInput(page).fill(V.V04[asked]);
         await timedSubmit(page, testInfo, `V04 ${asked} on ${locale}`, text(locale, "questions.asking"));
         expect(texts).toEqual([V.V04[asked]]);
-        await expect(answerCard(page)).toContainText(ROOF_QUOTE.positive[asked]);
-        await expect(answerCard(page)).not.toContainText(text(asked, "question_language.sent_to_seller"));
+        await expect(questionTurn(page)).toContainText(ROOF_QUOTE.positive[asked]);
+        await expect(questionTurn(page)).not.toContainText(text(asked, "question_language.sent_to_seller"));
+        await expect(answerCard(page)).toHaveCount(0);
         await expect(chatInput(page)).toHaveValue("");
         await expectRoofCitation(page, V.V04[asked], ROOF_QUOTE.positive[asked], locale);
 
@@ -378,7 +381,7 @@ for (const locale of LOCALES) {
         const texts = await routeQuestions(page, () => ok(roofQuestion(variant, locale, `9e063d00-0000-4000-8000-00000000000${variant === "negative" ? 1 : 2}`), 201));
         await send(page, V.V04[locale]);
         expect(texts).toEqual([V.V04[locale]]);
-        const card = answerCard(page);
+        const card = questionTurn(page);
         if (variant === "negative") {
           await expect(card).toContainText(ROOF_QUOTE.negative[locale]);
           await expect(card).not.toContainText(text(locale, "question_language.sent_to_seller"));
@@ -414,8 +417,8 @@ for (const locale of LOCALES) {
         await expect(chatInput(page)).toHaveValue(draft);
         expect(texts).toEqual([V.V04[locale]]);
         if (settles === "success") {
-          await expect(answerCard(page)).toHaveCount(1);
-          await expect(answerCard(page)).toContainText(ROOF_QUOTE.positive[locale]);
+          await expect(questionTurn(page)).toHaveCount(1);
+          await expect(questionTurn(page)).toContainText(ROOF_QUOTE.positive[locale]);
           await expect(listedQuestion(page, V.V04[locale])).toHaveCount(1);
         } else {
           await expect(dock(page).getByRole("alert")).toHaveText(text(other, "errors.ai_unavailable"));
@@ -476,6 +479,11 @@ for (const locale of LOCALES) {
         await expect(answerCard(page)).toHaveCount(0);
         await expect(page.locator("li[data-question-status]")).toHaveCount(listedBefore);
         await expect(dock(page)).not.toContainText(text(locale, "question_language.sent_to_seller"));
+        if (name === "failed relay") {
+          // 065I: the conversation the question opened says it failed, never that it was sent.
+          await expect(questionTurn(page)).toContainText(text(locale, "questions.failed"));
+          await expect(questionTurn(page)).not.toContainText(text(locale, "question_language.sent_to_seller"));
+        }
       });
     }
   });

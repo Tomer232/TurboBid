@@ -278,9 +278,11 @@ export function AskBar({ listingId, title, onAsked }: AskBarProps) {
 
   const inConversation = conversation.composerSlot !== null;
   useEffect(() => {
-    /** The reply in the thin card, unless the conversation beside the bar shows it. */
+    /** The reply in the thin card, unless the conversation beside the bar shows it. A failed
+     * answer stays beside the bar too, as the error its kept text can be sent again from. */
     function showReply(reply: Notice) {
-      if (inConversation && (reply.kind === "auction" || reply.kind === "answer" || reply.kind === "private")) return;
+      const shownInConversation = reply.kind === "auction" || reply.kind === "answer" || (reply.kind === "private" && reply.outcome === "declined");
+      if (inConversation && shownInConversation) return;
       setNotice(reply);
     }
     return composer.attach({ setText, setPending, showReply, onAsked });

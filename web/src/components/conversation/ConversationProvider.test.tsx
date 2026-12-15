@@ -63,7 +63,10 @@ describe("spec 049 §4: the conversation belongs to one account in one tab", () 
 
 /** A page that asks for a listing's conversation and registers listing subjects, showing the state. */
 function ListingChatProbe() {
-  const { open, pane, composerFocusRequest, requestListingChat, setSubject, resetActiveView } = useConversation();
+  const { open, pane, composerFocusRequest, requestListingChat, setSubject, resetActiveView, addTurn } = useConversation();
+  function askOnA() {
+    addTurn({ kind: "question", id: newTurnId(), text: "any claims?", listingId: "listing-a", title: "listing-a", status: "pending", question: null, privateOutcome: null, problem: null });
+  }
   function register(listingId: string, canAsk = true) {
     setSubject({ kind: "listing", listingId, title: listingId, canAsk });
   }
@@ -75,6 +78,7 @@ function ListingChatProbe() {
       <button type="button" onClick={() => register("listing-a", false)}>show closed a</button>
       <button type="button" onClick={() => register("listing-b")}>show b</button>
       <button type="button" onClick={resetActiveView}>logo</button>
+      <button type="button" onClick={askOnA}>question on a</button>
     </>
   );
 }
@@ -152,5 +156,15 @@ describe("059C CC-2: Ask opens the asked car's conversation once, with no turn",
     click("ask a");
     click("show closed a");
     expect(screen.getByTestId("state")).toHaveTextContent("open chat 0");
+  });
+});
+
+describe("065I: the first question on a car page opens its conversation", () => {
+  it("stays closed on an ordinary visit and opens with the first question, the car's page still in front", () => {
+    render(probe());
+    click("show a");
+    expect(screen.getByTestId("state")).toHaveTextContent("closed page 0");
+    click("question on a");
+    expect(screen.getByTestId("state")).toHaveTextContent("open page 0");
   });
 });
