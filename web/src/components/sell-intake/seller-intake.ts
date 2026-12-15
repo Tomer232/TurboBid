@@ -226,6 +226,7 @@ export class SellerIntake {
     if (!this.account) {
       if (save !== "sign_in") this.say({ kind: "sign_in" });
       this.update({ save: "sign_in" });
+      this.remember();
       return;
     }
     const isCurrent = this.claim();
@@ -332,7 +333,8 @@ export class SellerIntake {
     this.update({ terms: { ...this.state.terms, ...change }, ...(this.writes && { save: "saving" as const }) });
     for (const [field, value] of Object.entries(change)) this.say({ kind: "value", field: field as TermField, value });
     this.writes?.queue(change);
-    if (this.state.save === "sign_in") this.remember();
+    // A visitor's terms wait in the tab for the save after sign-in, whenever they were typed.
+    this.remember();
   }
 
   /** One sell-parser call for words that are more than a number. */
@@ -343,12 +345,16 @@ export class SellerIntake {
     this.update({ reading: true });
     try {
       const answer = await sendSellTurn({ text, draft: sent, asked: asked ? [asked] : [] });
-      if (isCurrent()) this.understood(answer, sent);
+      if (!isCurrent()) return null;
+      // Reading ends first, so the question that follows the answer is no longer held back.
+      this.update({ reading: false });
+      this.understood(answer, sent);
       return null;
     } catch (error) {
-      return isCurrent() ? problemOf(error) : null;
-    } finally {
-      if (isCurrent()) this.update({ reading: false });
+      if (!isCurrent()) return null;
+      this.update({ reading: false });
+      this.askNext();
+      return problemOf(error);
     }
   }
 
@@ -365,8 +371,9 @@ export class SellerIntake {
     if (plate !== null && plate !== this.state.plate) this.chooseCar(plate, false);
     const base = sent;
     const valueProblems = new Set(answer.problems.map((problem) => problem.field));
-    for (const { code } of answer.problems.filter((problem) => problem.field !== "plate")) {
+    for (const { field, code } of answer.problems.filter((problem) => problem.field !== "plate")) {
       this.say({ kind: "problem", problem: { status: 422, code, request_id: null } });
+      if (field === "starting_price" || field === "mileage") this.ask(field, true);
     }
     if (answer.draft.starting_price != null && answer.draft.starting_price !== base.starting_price && !valueProblems.has("starting_price")) this.setPrice(answer.draft.starting_price);
     if (answer.draft.mileage != null && answer.draft.mileage !== base.mileage && !valueProblems.has("mileage")) this.setMileage(answer.draft.mileage, "typed");

@@ -350,3 +350,89 @@ describe("065B B2: a number answers only the question asked", () => {
     expect(api.changeSellDraft).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("065B review: early guest terms and a refused price after the draft starts", () => {
+  function priceQuestions(intake: SellerIntake): number {
+    return topics(intake.state.entries).filter((topic) => topic === "ask:starting_price").length;
+  }
+
+  it("keeps a guest's price typed before the registry answers, and brings it into the draft after sign-in", async () => {
+    const server = serverDraft();
+    const lookup = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(lookup.promise);
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    void visitor.start(PLATES.ok);
+    await visitor.submit("45000");
+    lookup.resolve(plateLookup(PLATES.ok));
+    await settle();
+    expect(visitor.state.save).toBe("sign_in");
+    expect(JSON.parse(sessionStorage.getItem("turbobid.sell.intake")!)).toEqual({
+      account: null, plate: PLATES.ok, intakeId: null, terms: { starting_price: 45_000 },
+    });
+
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    expect(server.terms()).toMatchObject({ starting_price: 45_000, duration: "7d" });
+    expect(priceQuestions(returned)).toBe(0);
+  });
+
+  it("keeps a guest's terms with their own plate only", async () => {
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(OTHER_PLATE);
+    await visitor.submit("45000");
+    await visitor.submit(PLATES.ok);
+    await settle();
+    expect(JSON.parse(sessionStorage.getItem("turbobid.sell.intake")!)).toMatchObject({ plate: PLATES.ok, terms: {} });
+  });
+
+  const REFUSED_PRICE = parsed({ plate: PLATES.ok }, [{ field: "starting_price", code: "starting_price_too_low" }]);
+
+  it("asks the price once when the parser refuses it after the draft has started", async () => {
+    serverDraft();
+    const answer = deferred<SellTurnOut>();
+    api.sendSellTurn.mockReturnValueOnce(answer.promise);
+    const intake = signedIn();
+    const sent = intake.start("למכור 12-345-678 ב-100");
+    await settle();
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(priceQuestions(intake)).toBe(0);
+
+    answer.resolve(REFUSED_PRICE);
+    await sent;
+    await settle();
+    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:starting_price_too_low", "ask:starting_price"]);
+    expect(priceQuestions(intake)).toBe(1);
+    expect(intake.state.asked).toBe("starting_price");
+  });
+
+  it("asks the price once when the parser refuses it before the draft has started", async () => {
+    serverDraft();
+    const lookup = deferred<PlateLookupOut>();
+    api.lookUpPlate.mockReturnValueOnce(lookup.promise);
+    api.sendSellTurn.mockResolvedValueOnce(REFUSED_PRICE);
+    const intake = signedIn();
+    await intake.start("למכור 12-345-678 ב-100");
+    expect(priceQuestions(intake)).toBe(1);
+
+    lookup.resolve(plateLookup(PLATES.ok));
+    await settle();
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(priceQuestions(intake)).toBe(1);
+    expect(intake.state.asked).toBe("starting_price");
+  });
+
+  it("asks the price once the parser finishes without one after the draft has started", async () => {
+    serverDraft();
+    const answer = deferred<SellTurnOut>();
+    api.sendSellTurn.mockReturnValueOnce(answer.promise);
+    const intake = signedIn();
+    const sent = intake.start("למכור 12-345-678 לפני 3 שנים");
+    await settle();
+    answer.resolve(parsed({ plate: PLATES.ok }));
+    await sent;
+    expect(priceQuestions(intake)).toBe(1);
+  });
+});
