@@ -260,7 +260,6 @@ def evaluate_in_transaction(
             first_publication=first_publication,
             accepted_document=accepted_document,
         )
-        history = with_simulated_seller(db, listing, history)
         if any(a.kind == "seller_conflict" and a.item == "mileage" for a in actions):
             # 051c also checks the entered reading against the accepted photo.
             seller = history.disclosure.seller
@@ -272,6 +271,7 @@ def evaluate_in_transaction(
                 reasons=(conflict, *seller.reasons),
             )
             history = replace(history, disclosure=replace(history.disclosure, seller=seller))
+        history = with_simulated_seller(db, listing, history)
         pair, number, changed, notify = publication.publish(
             db, listing, history, current, documents, result, now, migration=migration
         )

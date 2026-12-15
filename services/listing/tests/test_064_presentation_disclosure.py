@@ -13,6 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from find_testkit import FakeFindAgent
+from listing import badge_actions
 from listing.agent_client import AgentClient
 from listing.disclosure_text import description, heading
 from listing.models import Listing, Outbox, Publication, User, UserIdentity
@@ -172,6 +173,25 @@ def test_c10_each_stage_publishes_a_labelled_simulated_level(
     found = client.post(API + "/find", json={"text": "documented seller"}).json()["results"]
     assert [result["listing"]["id"] for result in found] == [keys[3], keys[2]]
     assert all(r["listing"]["badges"][0]["headline_code"] == SIMULATED for r in found)
+
+
+def test_c9_mileage_conflict_removes_all_simulated_groups(
+    presentation: FakeFindAgent,
+    client: TestClient,
+    add_vehicle: Callable,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    key = demo_listing(client, add_vehicle, db, "4111111", 3)
+    conflict = badge_actions.mileage_contradiction(50000, 51000, "current")
+    assert conflict is not None
+    monkeypatch.setattr(badge_actions, "actions_for", lambda inputs: [conflict])
+    evaluate(client, key)
+    seller = badges(client, key)[0]
+    assert seller["colour"] == "red"
+    assert seller["seller_level"] is None
+    assert seller["completed_groups"] == []
+    assert all(r["rule_id"] != "seller.simulated_disclosure" for r in seller["reasons"])
 
 
 def test_c10_re_evaluation_and_nightly_roll_keep_the_stage(
