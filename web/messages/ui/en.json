@@ -206,7 +206,6 @@
     "buyer_message": "You wrote:",
     "reply": "Reply:",
     "asking_about": "Asking about <foreign>{title}</foreign>",
-    "refining": "Refining the results on screen",
     "cannot_ask": "Questions can't be asked about this car here.",
     "manage_listing": "Manage your listing",
     "browse_live": "Browse live auctions",
@@ -1583,8 +1582,7 @@
     "unavailable": "Checking what to watch is unavailable right now. Try again in a moment.",
     "failed": "That couldn't be checked. Try again.",
     "retry": "Try again",
-    "watch_this_search": "Watch this search",
-    "watch_this_search_hint": "Get a banner during this visit when a new car like these is listed."
+    "watch_this_search": "Watch this search"
   },
   "document_facts": {
     "groups": {

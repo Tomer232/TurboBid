@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { WatchThisSearch } from "@/components/announcements/WatchThisSearch";
@@ -117,7 +118,7 @@ interface SearchResultsProps {
   onShowMore: () => void;
 }
 
-/** HM-14 to HM-17: what was searched for, with a way back, then the cars. */
+/** HM-14 to HM-17: a way back, what was searched for and the offer to watch it, then the cars. */
 export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShowMore }: SearchResultsProps) {
   const t = useTranslations("find");
   const { open, wide, turns } = useConversation();
@@ -130,16 +131,26 @@ export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShow
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="search-row">
+        {/* The negative margins line the arrow's ink up with the row's start edge. */}
+        <Button
+          type="button"
+          variant="quiet"
+          size="icon"
+          className="-my-1.5 -ms-3.5 rounded-full text-ink-muted no-underline hover:text-ink"
+          aria-label={t("back")}
+          title={t("back")}
+          onClick={onBack}
+        >
+          <ArrowLeft size={20} strokeWidth={2} className="rtl:-scale-x-100" aria-hidden="true" />
+        </Button>
         <FilterChips
           filters={filters}
           criteria={search.kind === "found" ? search.answer.criteria : undefined}
           family={search.kind === "found" && search.answer.family === true}
           onRemove={onRemoveFilter}
         />
-        <Button type="button" variant="quiet" size="inline" className="ms-auto min-h-11" onClick={onBack}>
-          {t("back")}
-        </Button>
+        {search.kind === "found" && <WatchThisSearch watch={search.answer.watch} />}
       </div>
       {search.kind === "found" ? (
         <>
@@ -148,7 +159,6 @@ export function SearchResults({ search, onChoose, onRemoveFilter, onBack, onShow
               <SearchGuidance answer={guidance} onChoose={onChoose} />
             </AgentAnswer>
           )}
-          <WatchThisSearch watch={search.answer.watch} />
           <FoundCars answer={search.answer} expanded={search.expanded === true} onShowMore={onShowMore} />
         </>
       ) : (
