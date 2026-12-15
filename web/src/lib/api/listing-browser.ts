@@ -34,6 +34,9 @@ import type {
   SellerListingDetailOut,
   SellerListingOut,
   SellerListingPage,
+  SellDraftDestination,
+  SellDraftOut,
+  SellDraftPatchIn,
   SellTurnIn,
   SellTurnOut,
   TranslationOut,
@@ -362,6 +365,28 @@ export function readPlatePhoto(image: File): Promise<PlatePhotoOut> {
 /** SW-10: a draft's changed values, from the chat. */
 export function updateListing(listingId: string, fields: ListingPatchIn): Promise<SellerListingOut> {
   return apiRequest(listingPath(listingId), { method: "PATCH", ...jsonBody(fields) });
+}
+
+// ---------- private seller drafts (PD-2 to PD-4, 065B) ----------
+
+function draftPath(draftId: string): string {
+  return `${BASE}/sell/drafts/${encodeURIComponent(draftId)}`;
+}
+
+/** PD-2: Sell this car. Resumes the seller's own draft or listing for the plate, or starts a
+ * private draft. A retry with the same `operationId` returns what the first one found. */
+export function startSellDraft(plate: string, operationId: string): Promise<SellDraftDestination> {
+  return apiRequest(`${BASE}/sell/drafts`, { method: "POST", ...jsonBody({ plate, operation_id: operationId }) });
+}
+
+/** PD-4: the owner's draft, or the listing it became. */
+export function getSellDraft(draftId: string): Promise<SellDraftDestination> {
+  return apiRequest(draftPath(draftId), { cache: "no-store" });
+}
+
+/** PD-3: saves the fields sent as one revision; a stale `expected_revision` is refused. */
+export function changeSellDraft(draftId: string, change: SellDraftPatchIn): Promise<SellDraftOut> {
+  return apiRequest(draftPath(draftId), { method: "PATCH", ...jsonBody(change) });
 }
 
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */
