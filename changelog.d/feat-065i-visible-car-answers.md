@@ -4,6 +4,8 @@
 
 ### Changed
 
+- 065I keeps descriptions such as “רכב ידני שכיף לנהוג בו” in Find whether typed or selected from a suggestion, even after a question about a specific car.
+
 - 065I keeps a guest’s question on the original car for explicit submission after inline sign-in. Changing accounts cancels pending question writes. Slow listing reads time out after eight seconds so buyers can retry or compare the cars that loaded.
 
 - 065I keeps price searches such as “Cheapest family car” and follow-ups such as “and now the cheapest” in Find. Questions about the cheapest car on screen still use the listing.

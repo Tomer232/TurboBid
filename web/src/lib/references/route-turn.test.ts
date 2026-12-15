@@ -406,6 +406,20 @@ describe("065H: a description of the car the buyer wants searches, whatever it s
   const focused = () => viewOf(HOME_HE, { focusedListingId: TOYOTA });
 
   it.each([
+    "רכב ידני שכיף לנהוג בו",
+    "מכונית קטנה שקל לחנות בה",
+    "אוטו שיש לו גג נפתח",
+    "A manual car with room in it",
+  ])("G-3, U4.1: %s describes a search even with a previous target", (words) => {
+    const previous = send(INITIAL_REFERENCE_STATE, "כמה מושבים יש למיצובישי?");
+    for (const state of [INITIAL_REFERENCE_STATE, previous.state]) {
+      const result = send(state, words);
+      expect(result.decision).toMatchObject({ route: "find", words, listingIds: [] });
+      expect(result.state.lastTargetIds).toEqual([]);
+    }
+  });
+
+  it.each([
     "אשתי רוצה רכב משפחתי גדול שכיף לנהוג בו",
     "רכב משפחתי שיש בו מקום לעגלה עבור תינוק",
     "תמצא לי רכב קטן שמתאים לחניה בתל אביב עבור סטודנט",
@@ -425,6 +439,9 @@ describe("065H: a description of the car the buyer wants searches, whatever it s
   it.each([
     ["is it a good car for my wife?", "ask"],
     ["האם זה רכב שמתאים לסטודנט?", "ask"],
+    ["כיף לנהוג בו?", "ask"],
+    ["רכב ידני יש בו מצלמה", "ask"],
+    ["ברכב הכחול יש מצלמה?", "ask"],
     ["it's a good car for a student", "ask"],
     ["תציע עליו, אשתי רוצה רכב כזה", "bid"],
     ["תציע עליו 80 אלף", "bid"],
