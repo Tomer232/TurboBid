@@ -2800,11 +2800,86 @@
         "title": "ListingTextCar",
         "type": "object"
       },
+      "ListingTextCurrent": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "$ref": "#/components/schemas/ListingTextDescription"
+          },
+          "title": {
+            "$ref": "#/components/schemas/ListingTextTitle"
+          }
+        },
+        "required": [
+          "title",
+          "description"
+        ],
+        "title": "ListingTextCurrent",
+        "type": "object"
+      },
+      "ListingTextDescription": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "maxLength": 5000,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "maxLength": 5000,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "ListingTextDescription",
+        "type": "object"
+      },
+      "ListingTextEdit": {
+        "additionalProperties": false,
+        "description": "065E: the seller's request and the copy they see now, when there is one. Both are\ndata, never facts.",
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingTextCurrent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instruction": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Instruction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instruction"
+        ],
+        "title": "ListingTextEdit",
+        "type": "object"
+      },
       "ListingTextIn": {
         "additionalProperties": false,
         "properties": {
           "car": {
             "$ref": "#/components/schemas/ListingTextCar"
+          },
+          "edit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ListingTextEdit"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mileage": {
             "description": "km, as the seller typed",
@@ -2882,6 +2957,21 @@
             ],
             "title": "Drive Technology He"
           },
+          "drivetrain": {
+            "anyOf": [
+              {
+                "enum": [
+                  "four_wheel",
+                  "two_wheel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drivetrain"
+          },
           "engine_cc": {
             "anyOf": [
               {
@@ -2922,9 +3012,41 @@
             "maxItems": 50,
             "title": "Safety Systems",
             "type": "array"
+          },
+          "sunroof": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunroof"
           }
         },
         "title": "ListingTextSpecs",
+        "type": "object"
+      },
+      "ListingTextTitle": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "maxLength": 120,
+            "title": "En",
+            "type": "string"
+          },
+          "he": {
+            "maxLength": 120,
+            "title": "He",
+            "type": "string"
+          }
+        },
+        "required": [
+          "he",
+          "en"
+        ],
+        "title": "ListingTextTitle",
         "type": "object"
       },
       "LocalizedText": {
