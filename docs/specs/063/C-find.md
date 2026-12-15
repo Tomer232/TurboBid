@@ -33,6 +33,14 @@ Signals are composable. Any permitted catalog trait can also be requested direct
 3. Return existing criteria, notices, clarification, why, results and more. Label inferred interpretations in the question language. Show concrete matched values and disclose important limits. Example “Five seats, five doors and 207 hp. Boot space isn’t listed.” Only use values actually retrieved. Do not call the vehicle fun, safe or a good purchase as a fact. Never imply final sale price.
 4. Preserve groups and their strength through criterion removal, clarification, “also”, “instead”, “show all” and locale switch via existing conversation contracts. Revalidate against live data every search. Cache interpretations only under existing privacy and version rules. If the client cannot round-trip a condition, fix its existing serialization within this brief. Empty results offer an explicit revision. Provider failure retains existing localized retryable response without broadened matches.
 
+## Frozen B066 baseline and scoring decision
+
+At 3a5e6acb the target was `B066 gearbox=automatic ; enjoyment=yes ; notice:enjoyment` and the probe was `B066 gearbox=automatic sports=no ; gearbox=manual`. The English and Hebrew expectation was “Keep all automatics eligible, disclose unavailable preference, no sports gate.” Keep the original prompts. Change the expected interpretation, targets and probes in the same PR as listing tests/find_replies.json B066.1, test_find_guidance and the agent test_find_interpretation PAIRS entry.
+
+Use `B066 gearbox=automatic ; sports=yes ; notice:performance` in the independent evaluator. Here sports=yes means a reviewed performance preference only. Test automatics with yes, no and unknown performance evidence as eligible, and manuals including performance variants as ineligible. Preserve B072, B076 and E16-fun.
+
+Record the new notice as an applied preference disclosure. Do not count it as unsupported. Retain legacy recording support and distinguish the family interpretation from an ignored preference in both per-turn and aggregate reporting. Report the denominator for each, including zero where applicable. Test ordering independently with equal-preference eligible cars of different horsepower, unknown power and reversed trust order. A deliberately swapped pair must fail. If a recording lacks horsepower evidence, report that tie-break unverified. Never infer a pass from the notice.
+
 ## Acceptance
 
 061 and 059J J4 integration. Use the existing HomeSearch visit and active-view state for typed searches, choices, restoration and removal. Preserve the in-flight lock and any new draft on language changes. Deliver success or failure to the current bar exactly once. A failed typed search restores the submitted text only if the user has not replaced it. Respect home-logo reset and account isolation. Keep the existing sell-intent handoff.

@@ -27,6 +27,12 @@ Use existing anonymized test fixtures for local edge cases. Freeze expected IDs,
 | V15 | I need 4×4, five doors and adaptive cruise. | חייב הנעה 4 על 4, חמש דלתות ובקרת שיוט אדפטיבית | All three required. SUV alone fails. Empty result offers deliberate revision. |
 | V16 | Has an alcohol interlock actually been installed? | האם הותקן בפועל אלקולוק? | #93 alone insufficient. Never imply physical confirmation. |
 
+## Baseline result and test allocation
+
+The 15 December read-only pass used main 3a5e6acb. Search replay tests passed 14/14 and reliability corpus tests 11/11 on TomerPC. The bundled scorer control observed only 2 of 230 turns and failed Hebrew B001 as intended. No-recording mode had zero passes. Neither is a product score. The database fixture refused connections for 82 agent tests, so those tests remain unverified. Re-run test_find_interpretation and test_find_two_turn on the laptop's isolated WSL PostgreSQL with pgvector. Reserve TomerPC for pure replay and web mocks. Confirm machine availability and the same candidate revision first.
+
+See [C's frozen B066 decision](C-find.md#frozen-b066-baseline-and-scoring-decision). Verify the disclosure metric and the independent ordering check separately. Add catalog responses to the existing web mock for the V cases. Keep fixtures test-only.
+
 ## 2. Run in order
 
 Include the 061/059J J4 regression tests in the focused run. Extend AskBar.test.tsx, HomeSearch.locale.test.tsx and TurnReply.test.tsx and reuse the existing question-source-link and buying-061e browser checks. During V02 and V04 switch locale while a response is pending, type a new draft and attempt another submit. Exercise success and failure in both directions. Require one request, a locked bar until settlement, one outcome in the current visit, a preserved draft and no duplicate writes. Repeat after reset or account change to verify isolation. Check V03 in both the removable results and read-only history. Record these as branches of the existing journeys, without inflating the 32-case denominator.
