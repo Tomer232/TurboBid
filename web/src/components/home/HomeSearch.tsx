@@ -14,7 +14,9 @@ import {
   useConversationSubject,
   useSearchRestorer,
 } from "@/components/conversation/ConversationProvider";
+import { keepsExploration, useCarReferences } from "@/components/conversation/car-references";
 import { ComparisonReply } from "@/components/conversation/TurnReply";
+import { turnView, type TurnView } from "@/components/conversation/turn-views";
 import { useTurnViewCapture } from "@/components/conversation/useTurnViewCapture";
 import { useFilterText } from "@/components/find/useFilterText";
 import { FindProblem } from "@/components/find/FindProblem";
@@ -44,6 +46,8 @@ import {
 } from "@/lib/conversation";
 import { DOCUMENT_RULES, fileProblem, PLATE_PHOTO_RULES } from "@/lib/file-rules";
 import { FIND_LIMITS, textProblem } from "@/lib/question-text";
+import type { RoutingDecision } from "@/lib/references/route-turn";
+import { ReferenceChoice } from "./ReferenceChoice";
 import { SearchResults } from "./SearchResults";
 import { SearchSuggestions } from "./SearchSuggestions";
 
@@ -56,7 +60,10 @@ type Notice =
   | { kind: "sign_in"; text: string }
   | { kind: "returned" }
   | { kind: "return_expired" }
-  | { kind: "comparison"; turn: ComparisonTurn };
+  | { kind: "comparison"; turn: ComparisonTurn }
+  /** 065H: which shown car the buyer means, asked before anything is sent about it. */
+  | { kind: "reference"; decision: RoutingDecision; view: TurnView }
+  | { kind: "reading_cars" };
 
 /** 061 D-4, 056E E16: a follow-up the server could not search comes back as a question with no
  * cars. The cars of the last search stay under it, with that search's filters, until a choice
@@ -90,6 +97,11 @@ class HomeComposer {
   readonly intake = new SellerIntake();
   /** The search whose answer may still change the page; back to all auctions ends it. */
   activeSearch: string | null = null;
+  /** 065H: the words of a car turn just handed on, until the buyer types again, so a second
+   * Enter before the bar clears does not send it twice. */
+  sentCarTurn: string | null = null;
+  /** 065H: a turn waits for the photo colours of the cars on screen; nothing else is sent meanwhile. */
+  readingCars = false;
   /** The bar on screen, or null between a remount's two bars. */
   bar: MountedHomeBar | null = null;
 
@@ -197,6 +209,12 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const conversation = useConversation();
   useTurnViewCapture();
+  const references = useCarReferences();
+  // 065H: leaving for a page other than home or a car ends the exploration. The address has
+  // already changed when the page unmounts.
+  useEffect(() => () => {
+    if (!keepsExploration(window.location.pathname)) references.startOver("navigation");
+  }, [references]);
   const [composer] = useState(() => composerFor(conversation.pageVisit, conversation.activeView));
   const [text, setText] = useState(composer.text);
   const [finding, setFinding] = useState(composer.finding);
@@ -348,6 +366,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     mode: "typed" | "choice" | "restore" | "remove",
     previousMatch: string | null,
     continued: string | null = previousMatch,
+    announcedTurnId: string | null = null,
   ) {
     const searchText = mode === "typed" && continued ? refinedSearchText(continued, words) : words;
     const errorKey = textProblem(searchText, FIND_LIMITS);
@@ -357,12 +376,12 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
     }
     if (mode === "typed") setText("");
     const turn: SearchTurn = {
-      kind: "search", id: newTurnId(), text: words, status: "pending",
+      kind: "search", id: announcedTurnId ?? newTurnId(), text: words, status: "pending",
       searchText, previousMatch, filters: null, count: null,
     };
     const submitted = mode === "typed" || mode === "choice";
     if (submitted) {
-      conversation.workspace.emit({ kind: "submit", turnId: turn.id, viewGeneration: conversation.activeView, words });
+      if (!announcedTurnId) conversation.workspace.emit({ kind: "submit", turnId: turn.id, viewGeneration: conversation.activeView, words });
       conversation.addTurn(turn);
     }
     composer.activeSearch = turn.id;
@@ -417,7 +436,7 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   /** The bar's text, or a suggestion's words, which take exactly the same path (061E U4.1). */
   function submitWords(typed: string) {
     // 065A: an empty bar sends nothing, and a search on its way is not sent twice.
-    if (typed.trim() === "" || composer.finding) return;
+    if (typed.trim() === "" || composer.finding || composer.readingCars || typed.trim() === composer.sentCarTurn) return;
     setNotice(null);
     const found = textProblem(typed, FIND_LIMITS);
     if (found) {
@@ -425,27 +444,105 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
       return;
     }
     const words = typed.trim();
-    const intent = selling ? "ordinary" : comparisonIntent(words, conversation.viewedCars);
+    if (selling && sellerDrafts) {
+      setText("");
+      void afterIntakeStep(intake.submit(words), words);
+      return;
+    }
+    if (selling) {
+      if (canSell(words)) void afterSellStep(sell.sendMessage(words), words);
+      return;
+    }
+    // 065G, 065H: the turn is announced first, so the view is captured before anything on the
+    // page moves, then routed against that view. Every path below sends it once, under this id.
+    const turnId = newTurnId();
+    conversation.workspace.emit({ kind: "submit", turnId, viewGeneration: conversation.activeView, words });
+    if (references.takeTypedReply(words, turnId)) {
+      composer.sentCarTurn = words;
+      setText("");
+      return;
+    }
+    const view = turnView(turnId);
+    const unread = view ? references.colourEvidenceToRead(turnId, words, view, conversation.viewedCars) : [];
+    if (view && unread.length > 0) {
+      void routeAfterReading(unread, turnId, words, view);
+      return;
+    }
+    routeSent(turnId, words, view);
+  }
+
+  /** 065H: the words name a colour, and some cards on screen show only their registry colour.
+   * Their photo colours are read first, in one request, so a conflict is asked about. */
+  async function routeAfterReading(unread: string[], turnId: string, words: string, view: TurnView) {
+    composer.readingCars = true;
+    composer.sentCarTurn = words;
+    setText("");
+    setNotice({ kind: "reading_cars" });
+    const current = await references.readColourEvidence(unread);
+    composer.readingCars = false;
+    composer.sentCarTurn = null;
+    if (!current) return;
+    setNotice(null);
+    routeSent(turnId, words, view);
+  }
+
+  function routeSent(turnId: string, words: string, view: TurnView | null) {
+    const decision = view && references.route(turnId, words, view, conversation.viewedCars);
+    if (decision && view && sendCarTurn(decision, view)) return;
+    // Find and sell turns started a new exploration already; Find still decides a sale (spec 024).
+    const searched = decision?.route === "find" || decision?.route === "sell";
+    if (!searched) references.startOver("search");
+    sendWithoutCar(words, turnId, searched);
+  }
+
+  /** 065H: a turn about shown cars goes to whoever answers or bids (065I, 065J), and a
+   * clarification is offered only when someone takes its turn. False leaves it to the earlier
+   * paths, so nothing goes unanswered: "compare these two" with no car on screen still compares
+   * the last two cars opened (§7). */
+  function sendCarTurn(decision: RoutingDecision, view: TurnView): boolean {
+    if (decision.route === "clarify") {
+      const nothingToCompare = decision.clarification?.intent === "compare" && decision.listingIds.length === 0;
+      if (nothingToCompare) return false;
+      if (!decision.clarification || !references.takes(decision.clarification.intent)) return false;
+      setNotice({ kind: "reference", decision, view });
+    } else if (!references.deliver(decision)) {
+      return false;
+    }
+    composer.sentCarTurn = decision.words;
+    setText("");
+    return true;
+  }
+
+  /** The buyer clicked one of a clarification's cars. A car no longer among the search's results
+   * is refused; the answer or the bid checks the listing itself. */
+  function chooseCar(decision: RoutingDecision, view: TurnView, listingId: string) {
+    const results = search?.kind === "found" ? [...search.answer.results, ...search.answer.more].map(({ listing }) => listing.id) : null;
+    const available = results ?? decision.listingIds;
+    const chosen = references.choose(decision.turnId, listingId, available);
+    if (chosen.route === "clarify") setNotice({ kind: "reference", decision: chosen, view });
+    else if (references.deliver(chosen)) setNotice(null);
+  }
+
+  /** The paths from before 065H: §7's comparison of the last two cars opened, or a search;
+   * `searched` when the words asked for one, so no comparison is read into them. */
+  function sendWithoutCar(words: string, turnId: string, searched: boolean) {
+    const intent = searched ? "ordinary" : comparisonIntent(words, conversation.viewedCars);
     if (intent === "clarify") {
       setNotice({ kind: "unclear" });
       return;
     }
     if (intent === "compare") {
-      compare(words);
+      compare(words, false);
       return;
     }
-    if (selling && sellerDrafts) {
-      setText("");
-      void afterIntakeStep(intake.submit(words), words);
-    } else if (selling) {
-      if (canSell(words)) void afterSellStep(sell.sendMessage(words), words);
-    } else if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words));
-    else void find(words, "typed", null);
+    if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words), turnId);
+    else void find(words, "typed", null, null, turnId);
   }
 
-  /** §7: an explicit comparison, from the public facts of the last two cars opened, private. */
-  function compare(words: string) {
-    const { turn, inChat } = conversation.compare(words, true);
+  /** §7: an explicit comparison, from the public facts of the last two cars opened, private.
+   * `announce`: the comparison button sends the turn; a typed one was announced already. */
+  function compare(words: string, announce = true) {
+    const { turn, inChat } = conversation.compare(words, announce);
     setText("");
     setNotice(inChat ? null : { kind: "comparison", turn });
   }
@@ -530,16 +627,22 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
         submitLabel={t(`${bar}.submit`)}
         maxLength={FIND_LIMITS.max}
         text={text}
-        onTextChange={setText}
+        onTextChange={(typed) => {
+          composer.sentCarTurn = null;
+          setText(typed);
+        }}
         onSubmit={submit}
         onCompare={selling ? undefined : compare}
         suggestions={!selling && !search && !sessionLoading && <SearchSuggestions onPick={submitWords} />}
         pending={finding || sellPending}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}
-        notice={notice && <NoticeText notice={notice} onGoogleSignIn={signedInWithGoogle} />}
+        notice={notice && <NoticeText notice={notice} onGoogleSignIn={signedInWithGoogle} onChooseCar={chooseCar} />}
         error={error}
-        onCloseNotice={() => setNotice(null)}
+        onCloseNotice={() => {
+          if (notice?.kind === "reference") references.dropChoice();
+          setNotice(null);
+        }}
         inputRef={inputRef}
         tools={
           <AttachButtons
@@ -557,7 +660,13 @@ function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   );
 }
 
-function NoticeText({ notice, onGoogleSignIn }: { notice: Notice; onGoogleSignIn: (user: UserOut) => void }) {
+interface NoticeTextProps {
+  notice: Notice;
+  onGoogleSignIn: (user: UserOut) => void;
+  onChooseCar: (decision: RoutingDecision, view: TurnView, listingId: string) => void;
+}
+
+function NoticeText({ notice, onGoogleSignIn, onChooseCar }: NoticeTextProps) {
   const t = useTranslations();
   const locale = useLocale();
   switch (notice.kind) {
@@ -590,5 +699,15 @@ function NoticeText({ notice, onGoogleSignIn }: { notice: Notice; onGoogleSignIn
       return <p role="alert">{t("conversation.comparison_unclear")}</p>;
     case "comparison":
       return <ComparisonReply turn={notice.turn} />;
+    case "reading_cars":
+      return <p role="status">{t("references.reading")}</p>;
+    case "reference":
+      return (
+        <ReferenceChoice
+          decision={notice.decision}
+          view={notice.view}
+          onChoose={(listingId) => onChooseCar(notice.decision, notice.view, listingId)}
+        />
+      );
   }
 }
