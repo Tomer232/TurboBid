@@ -1128,6 +1128,31 @@
     "return_review": "Your message is back in the box. Send it to continue selling.",
     "title_from_registry": "The title comes from the registry. You can change it in the draft."
   },
+  "seller_intake": {
+    "ask_plate": "Which car are you selling? Type its plate number.",
+    "ask_starting_price": "What price should the auction open at?",
+    "ask_photos": "Now add photos of the car. You can add the vehicle licence and a photo of the odometer with them, if you have them.",
+    "ask_mileage": "How many km has the car done?",
+    "value": {
+      "starting_price": "Opening price: <ltr>{amount}</ltr>.",
+      "mileage": "Mileage: <ltr>{km}</ltr> km.",
+      "reserve_price": "Reserve price: <ltr>{amount}</ltr>.",
+      "duration": "Auction length: {duration}."
+    },
+    "sign_in": "<link>Sign in</link> to save this car as your private draft. Until then nothing is saved.",
+    "writes_off": "Saving drafts is switched off right now, so this car is not saved. You can still list it with the sell form.",
+    "sell_form": "Open the sell form",
+    "destination_draft": "You already have this car as a listing draft.",
+    "destination_listed": "This car is already your listing.",
+    "open_destination": "Open it",
+    "saving": "Saving your draft",
+    "saved": "Saved privately. Buyers cannot see it.",
+    "save_failed": "Your draft could not be saved.",
+    "retry": "Try again",
+    "problems": {
+      "mileage_too_high": "That reading is too high. Type the kilometres the odometer shows."
+    }
+  },
   "seller": {
     "page_title": "Your listing",
     "loading": "Loading your listing",

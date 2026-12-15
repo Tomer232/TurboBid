@@ -20,6 +20,9 @@ import { FindProblem } from "@/components/find/FindProblem";
 import { SELL_QUERY } from "@/components/header/MainNav";
 import { useMarkSelling } from "@/components/header/useSelling";
 import { SellChat } from "@/components/sell-chat/SellChat";
+import { SellerIntake } from "@/components/sell-intake/seller-intake";
+import { SellerIntakeView } from "@/components/sell-intake/SellerIntakeView";
+import { useSellerIntake } from "@/components/sell-intake/useSellerIntake";
 import { DocumentConsent } from "@/components/seller/DocumentConsent";
 import { canAttachDocuments, SellChatMemory, useSellChat } from "@/components/sell-chat/useSellChat";
 import { useSession } from "@/components/session/SessionProvider";
@@ -82,6 +85,8 @@ class HomeComposer {
   finding = false;
   selling = false;
   readonly sell = new SellChatMemory();
+  /** 065B: the seller conversation that saves a private draft, when drafts are switched on. */
+  readonly intake = new SellerIntake();
   /** The search whose answer may still change the page; back to all auctions ends it. */
   activeSearch: string | null = null;
   /** The bar on screen, or null between a remount's two bars. */
@@ -164,10 +169,10 @@ function useSellAddress(activeView: number): boolean {
 
 /** 059A HR-1: the logo starts the home page again from nothing: a new key drops its search, its
  * sell view, its notices and the browsing view's own state (an open panel, a later page). */
-export function HomeSearch({ children }: { children: ReactNode }) {
+export function HomeSearch({ children, sellerDrafts = false }: { children: ReactNode; sellerDrafts?: boolean }) {
   const { activeView } = useConversation();
   const sellAddress = useSellAddress(activeView);
-  return <HomeView key={activeView} sellAddress={sellAddress}>{children}</HomeView>;
+  return <HomeView key={activeView} sellAddress={sellAddress} sellerDrafts={sellerDrafts}>{children}</HomeView>;
 }
 
 /** HM-13 to HM-18: the home page's chat bar. Find sends the text to "find me a car"; the answer
@@ -176,7 +181,14 @@ export function HomeSearch({ children }: { children: ReactNode }) {
  * the bar then talks to it. Both live in the page only, so a reload brings the browsing view
  * back. Spec 049: each search is a turn of the buyer's conversation; a short message refines
  * the search on screen, and a search brought back from the history shows against today's cars. */
-function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress: boolean }) {
+interface HomeViewProps {
+  children: ReactNode;
+  sellAddress: boolean;
+  /** 065B: Sell talks to the seller conversation (`SELLER_DRAFTS_ENABLED`); otherwise to the sell chat. */
+  sellerDrafts: boolean;
+}
+
+function HomeView({ children, sellAddress, sellerDrafts }: HomeViewProps) {
   const t = useTranslations();
   const router = useRouter();
   const { user, setUser } = useSession();
@@ -194,6 +206,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
   const filterText = useFilterText();
   const [selling, setSelling] = useState(composer.selling);
   const sell = useSellChat(composer.sell);
+  const intake = useSellerIntake(composer.intake);
   useMarkSelling(selling);
   useConversationSubject(selling ? null : { kind: "search", refining: !!continuedText(search) });
   useSearchRestorer(restore);
@@ -244,12 +257,26 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
   /** 065A: Sell opens the sell view, signed out too; words found to be about selling are its
    * first message, sent once. */
   function startSelling(words: string | null) {
+    if (sellerDrafts) {
+      openSellView();
+      void afterIntakeStep(intake.start(words), words ?? "");
+      return;
+    }
     if (words) {
       void sellWith(words, words);
       return;
     }
     openSellView();
     if (!user) setNotice({ kind: "sign_in", text: "" });
+  }
+
+  /** 065B: the seller's words show in the conversation at once; a refusal brings them back to
+   * the bar, unless new ones were typed meanwhile. */
+  async function afterIntakeStep(step: Promise<Problem | null>, typed: string) {
+    const problem = await step;
+    if (!problem) return;
+    composer.restoreText(typed);
+    showSellProblem(problem);
   }
 
   /** SW-11: on a refusal the typed text stays in the bar; the chat keeps its draft. After back
@@ -405,7 +432,10 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
       compare(words);
       return;
     }
-    if (selling) {
+    if (selling && sellerDrafts) {
+      setText("");
+      void afterIntakeStep(intake.submit(words), words);
+    } else if (selling) {
       if (canSell(words)) void afterSellStep(sell.sendMessage(words), words);
     } else if (isRefinement(words)) void find(words, "typed", search?.matchingText ?? null, continuedText(search, words));
     else void find(words, "typed", null);
@@ -441,6 +471,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
     setSearch(null);
     setSelling(false);
     sell.reset();
+    intake.leave();
     setText("");
     setNotice(null);
   }
@@ -464,6 +495,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
     else setSearch({ kind: "narrowed", filters, matchingText: words });
   }
 
+  const sellPending = sell.pending !== null || intake.reading;
   const pendingMessage = finding
     ? t("find.finding")
     : sell.pending === "photo"
@@ -474,7 +506,9 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
   return (
     <>
       <SkipToChatBar label={t("chat.skip_to_bar")} />
-      {selling ? (
+      {selling && sellerDrafts ? (
+        <SellerIntakeView intake={intake} onBack={backToAllAuctions} />
+      ) : selling ? (
         <SellChat chat={sell} onBack={backToAllAuctions} onProblem={showSellProblem} />
       ) : search ? (
         <SearchResults
@@ -498,7 +532,7 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
         onSubmit={submit}
         onCompare={selling ? undefined : compare}
         suggestions={!selling && !search && !sessionLoading && <SearchSuggestions onPick={submitWords} />}
-        pending={finding || sell.pending !== null}
+        pending={finding || sellPending}
         disabled={sessionLoading}
         pendingMessage={pendingMessage}
         notice={notice && <NoticeText notice={notice} onGoogleSignIn={signedInWithGoogle} />}
@@ -510,7 +544,8 @@ function HomeView({ children, sellAddress }: { children: ReactNode; sellAddress:
             attachLabel={addsDocuments ? t("sell_chat.attach_document") : t("sell_chat.attach")}
             cameraLabel={t("sell_chat.camera")}
             accept={(addsDocuments ? DOCUMENT_RULES : PLATE_PHOTO_RULES).types}
-            disabled={sessionLoading || finding || sell.pending !== null || documentsLoading}
+            // 065B: draft files come with 065D; until then the seller conversation takes words only.
+            disabled={sessionLoading || finding || sellPending || documentsLoading || sellerDrafts}
             onFile={chooseFile}
           />
         }

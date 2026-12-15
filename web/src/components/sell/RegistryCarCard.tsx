@@ -21,6 +21,7 @@ export function RegistryCarCard({ car }: { car: CarCard }) {
 
   const rows: [string, ReactNode][] = [
     [t("sell.car_name"), name && <Foreign>{name}</Foreign>],
+    [t("listing.trim"), car.trim && <Foreign>{car.trim}</Foreign>],
     [t("listing.year"), car.year && <Ltr>{car.year}</Ltr>],
     [t("listing.fuel"), enumLabel("fuel", car.fuel)],
     [t("listing.gearbox"), enumLabel("gearbox", car.specs?.gearbox)],
