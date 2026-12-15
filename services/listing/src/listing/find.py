@@ -35,6 +35,7 @@ from listing.catalog_evidence import (
 from listing.clock import Clock, ClockFn
 from listing.db import run_with_session
 from listing.find_criteria import Search, additional_criteria
+from listing.find_family import read_family_request
 from listing.find_guidance import (
     MAX_ALTERNATIVES,
     alternative,
@@ -104,9 +105,6 @@ MAX_RESULTS = 5
 RRF_CONSTANT = 60  # FB-5: as spec 004's R-4
 FIND_RETRY_AFTER_SECONDS = 10
 SELL_INTENT = "sell"
-# 048 B072 (Tomer, 12 Dec 2026): a family car seats at least five, with no body type implied.
-FAMILY_CAR_SEATS = 5
-REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
 # 065F, ADR 017: a city car is read as the small car preference, never asked about.
 CITY_TOPIC = "city"
 # 056I: a watch keeps only its normalized criteria, in the visitor's tab. Its request row
@@ -459,19 +457,6 @@ def without_guessed_body_type(wanted: FindFiltersResult) -> FindFiltersResult:
     return wanted.model_copy(update={"filters": filters})
 
 
-def read_family_car(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]:
-    """048 B072, S2: a required family car is answered here, never asked about. It means at
-    least 5 seats unless the visitor gave a seat count of their own, which wins. Returns the
-    request without the family requirement, and whether the 5 seats were added."""
-    if REQUIRED_FAMILY not in wanted.unsupported:
-        return wanted, False
-    unsupported = [request for request in wanted.unsupported if request != REQUIRED_FAMILY]
-    if wanted.filters.min_seats is not None or wanted.constraints.max_seats is not None:
-        return wanted.model_copy(update={"unsupported": unsupported}), False
-    filters = wanted.filters.model_copy(update={"min_seats": FAMILY_CAR_SEATS})
-    return wanted.model_copy(update={"unsupported": unsupported, "filters": filters}), True
-
-
 def read_city_car(wanted: FindFiltersResult) -> FindFiltersResult:
     """065F, ADR 017: a city car, wished for or demanded, ranks small cars higher and is
     never asked about, since no listing evidence defines one."""
@@ -488,12 +473,11 @@ def read_city_car(wanted: FindFiltersResult) -> FindFiltersResult:
 def prepared_search(
     text: str, wanted: FindFiltersResult, sports: SportsRequest | None
 ) -> tuple[FindFiltersResult, Search, bool]:
-    """The request after the local rules, as a search, and whether the family car's 5 seats
-    were added."""
+    """The request after the local rules, as a search, and whether family intent applies."""
     if sports is not None and not names_body_type(text):
         wanted = without_guessed_body_type(wanted)
-    wanted, family_seats_added = read_family_car(read_city_car(wanted))
-    return wanted, search_of(wanted, sports), family_seats_added
+    wanted, family = read_family_request(read_city_car(wanted))
+    return wanted, search_of(wanted, sports), family
 
 
 def search_of(wanted: FindFiltersResult, sports_in_words: SportsRequest | None) -> Search:
@@ -584,7 +568,7 @@ async def answer_find_request(
             filters=FindFilters(), query="", language=wanted.language, intent=SELL_INTENT
         )
         sports = None
-    wanted, search, family_seats_added = prepared_search(body.text, wanted, sports)
+    wanted, search, _family = prepared_search(body.text, wanted, sports)
     question = None if selling else clarification(search, wanted)
     searched = not selling and question is None
     stale_days = request.app.state.settings.registry_stale_days
@@ -639,7 +623,6 @@ async def answer_find_request(
             wanted.language,
             wanted.unsupported,
             bool(finished.found),
-            family_seats_added,
             partial=finished.partial,
         )
         if searched
@@ -761,7 +744,7 @@ def answer_watch_request(
         watch = selling_watch(wanted.language)
         wanted = FindFiltersResult(filters=FindFilters(), query="", language=wanted.language)
     else:
-        wanted, search, _family_seats_added = prepared_search(text, wanted, sports)
+        wanted, search, _family = prepared_search(text, wanted, sports)
         watch = watch_of(search, wanted, clarification(search, wanted))
     store_watch_result(db, find_request, wanted.language)
     log.info("find watch", extra={"status": watch.status, "reason": watch.reason})

@@ -157,8 +157,6 @@ EXPLANATIONS = {
 }
 NOTICES = {
     "en": {
-        "family_seats": "“Family car” was read as at least 5 seats. Boot space and child-seat "
-        "fit are not checked.",
         "ignored": "Not applied: {explanation}",
         "auction_price": "Prices are current auction prices; the final price may be higher.",
         "mileage": "Mileage is the reading the seller listed.",
@@ -167,8 +165,6 @@ NOTICES = {
         "partial": "No car here meets every preference. Each card lists the ones it meets.",
     },
     "he": {
-        "family_seats": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים "
-        "לא נבדקו.",
         "ignored": "לא הופעל: {explanation}",
         "auction_price": "המחירים הם המחירים הנוכחיים במכרז; מחיר הסיום עשוי להיות גבוה יותר.",
         "mileage": "הקילומטראז׳ הוא הקריאה שהמוכר ציין.",
@@ -335,15 +331,14 @@ def notices(
     language: str,
     unsupported: list[UnsupportedRequest],
     has_results: bool,
-    family_seats_added: bool,
     partial: bool = False,
 ) -> list[str]:
-    """How a family car was read and the ignored preferences, shown even with no cars, then,
+    """How each signal was read and the ignored preferences, shown even with no cars, then,
     when cars are shown, whether they only meet some preferences (065F) and caveats about
-    the evidence the conditions used."""
+    the evidence the conditions used. A family car needs no notice of its own (065Q): each
+    card states the evidence that makes it one."""
     words = NOTICES[language]
-    found = [words["family_seats"]] if family_seats_added else []
-    found += [SIGNAL_NOTICES[language][signal] for signal in search.signals]
+    found = [SIGNAL_NOTICES[language][signal] for signal in search.signals]
     ignored = [r.topic for r in unsupported if not r.required]
     found += [
         words["ignored"].format(explanation=EXPLANATIONS[language][topic])

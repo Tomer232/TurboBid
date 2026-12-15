@@ -292,11 +292,6 @@ def test_each_ambiguity_offers_its_readings(client, agent, inventory, ambiguity,
     assert body["results"] == []
 
 
-FAMILY_NOTICES = {
-    "en": "“Family car” was read as at least 5 seats. Boot space and child-seat fit are not "
-    "checked.",
-    "he": "״רכב משפחתי״ פורש כלפחות 5 מושבים. נפח תא המטען והתאמה למושבי ילדים לא נבדקו.",
-}
 REQUIRED_FAMILY = [{"topic": "family", "required": True}]
 # Every car of the inventory under ₪80,000 with a known count of at least 5 seats.
 FAMILY_UNDER_80K = {
@@ -322,7 +317,7 @@ def test_a_family_car_is_searched_as_at_least_five_seats(
     client, db, engine, add_vehicle, agent, inventory, language, text
 ):
     """048 B072, S2: no question; at least 5 seats joins the budget, so the 7-seat Sportage
-    is found and a cheap 4-seat car is not, and a notice says how "family" was read."""
+    is found and a cheap 4-seat car is not. 065Q: no notice repeats the five-seat reading."""
     four_seats = live_car(client, engine, add_vehicle, "3000099", seats="4", price=30_000)
     interpret(agent, language, filters={"max_price": 79_999}, unsupported=REQUIRED_FAMILY)
     agent.query = "family"
@@ -334,30 +329,31 @@ def test_a_family_car_is_searched_as_at_least_five_seats(
     names = names_of(body, inventory)
     assert "sportage" in names and len(names) == 5 and set(names) <= FAMILY_UNDER_80K
     assert four_seats not in {result["listing"]["id"] for result in body["results"]}
-    assert body["notices"][0] == FAMILY_NOTICES[language]
+    assert "notices" not in body
     (stored,) = db.scalars(select(FindRequest)).all()
     assert stored.filters == {"max_price": 79_999, "min_seats": 5}
 
 
 @pytest.mark.parametrize(("language", "text"), [("en", "family car"), ("he", "רכב משפחתי")])
 def test_family_alone_needs_no_question(client, agent, inventory, language, text):
-    """048 B072: the family word alone is a search for at least 5 seats."""
+    """048 B072: the family word alone is a search for at least 5 seats, with no notice
+    about how it was read (065Q Q3)."""
     interpret(agent, language, unsupported=REQUIRED_FAMILY)
     body = find_cars(client, text)
 
     assert "clarification" not in body
     assert body["filters"] == {"min_seats": 5}
     assert len(body["results"]) == 5
-    assert body["notices"] == [FAMILY_NOTICES[language]]
+    assert "notices" not in body
 
 
-def test_the_family_notice_is_shown_when_nothing_is_found(client, agent, inventory):
-    """048 B072: the reading is disclosed whether or not a car matches."""
+def test_an_empty_family_search_has_no_seat_notice(client, agent, inventory):
+    """065Q Q3: with nothing found there is still no five-seat speech and no question."""
     interpret(agent, "en", filters={"max_price": 10}, unsupported=REQUIRED_FAMILY)
     body = find_cars(client, "a family car for up to ₪10")
 
     assert body["results"] == [] and "clarification" not in body
-    assert body["notices"] == [FAMILY_NOTICES["en"]]
+    assert "notices" not in body
 
 
 @pytest.mark.parametrize(
