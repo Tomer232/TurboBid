@@ -1,7 +1,7 @@
 import { getSellerListing, submitListing } from "@/lib/api/listing-browser";
 import { ApiError, apiRequest, jsonBody, problemOf, UNREACHABLE } from "@/lib/api/request";
 import type { ListingDestinationOut, ListingStatus, Problem } from "@/lib/api/types";
-import { newOperationId } from "@/components/sell-intake/draft-writes";
+import { newOperationId } from "@/components/sell-uploads/draft-revision";
 
 /** DF-5: the draft becomes a private listing draft under the same ID. A retry with the same
  * operation ID answers that listing instead of converting again. */

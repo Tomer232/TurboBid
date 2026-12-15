@@ -9,19 +9,19 @@ import {
   type ListingStatus,
   type LocalizedText,
   type PersonalImportCard,
-  type SellDraftOut,
 } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
 import { pickHighlights, specSheetOf, type Highlight, type HighlightTopic } from "./highlights";
 
-/** Draft fields listing-service sends (PD-4, 059G) that the web types do not declare yet. */
-export interface PreviewDraft extends SellDraftOut {
-  title_source?: Record<keyof LocalizedText, "automatic" | "manual">;
-  files?: (DraftFileOut & { role?: "reference" | "exterior" | "detail" | "none" })[];
-}
-
 /** Where the meter reading on the card came from. */
 export type MileageSource = "typed" | "meter";
+
+export interface CardTerms {
+  mileage?: number | null;
+  starting_price?: number | null;
+  reserve_price?: number | null;
+  duration?: Duration | null;
+}
 
 /** The listing a published draft became, once its status and badges are known. */
 export interface PublishedState {
@@ -30,7 +30,12 @@ export interface PublishedState {
 }
 
 export interface PreviewInput {
-  draft: PreviewDraft;
+  car: CarCard | PersonalImportCard;
+  terms: CardTerms;
+  /** The draft's files as the server listed them; only gallery photos reach the card. */
+  files: DraftFileOut[];
+  /** The languages the seller titled themselves. */
+  manualTitle?: Partial<LocalizedText>;
   mileageSource: MileageSource | null;
   emphasis: HighlightTopic[];
   /** A term or a file the server has not acknowledged yet. */
@@ -46,11 +51,11 @@ export interface CoverPhoto {
   state: "ready" | "reviewing" | "needs_attention";
 }
 
-/** Pending until the checks run; neutral when the checks found nothing either way. */
+/** Neutral until checks have evidence to judge; pending only while they run. */
 export type BadgeState =
-  | { badge: BadgeName; state: "pending" }
   | { badge: BadgeName; state: "neutral" }
-  | { badge: BadgeName; state: "earned"; colour: Exclude<BadgeColour, "grey"> };
+  | { badge: BadgeName; state: "pending" }
+  | { badge: BadgeName; state: "result"; summary: BadgeColourOut & { colour: Exclude<BadgeColour, "grey"> } };
 
 export type PublishBlocker =
   | "mileage"
@@ -64,13 +69,15 @@ export type PublishBlocker =
 
 export interface DraftPreview {
   cover: CoverPhoto | null;
+  photoCount: number;
   make: LocalizedText | null;
   model: string | null;
   trim: string | null;
   year: number | null;
-  /** Only the languages the seller titled themselves. */
   manualTitle: Partial<LocalizedText>;
   startingPrice: number | null;
+  /** Set by the seller only; shown to them for approval, never to buyers. */
+  reservePrice: number | null;
   mileage: { km: number; source: MileageSource | null } | null;
   ownership: { count: number | null; type: string | null } | null;
   gearbox: "automatic" | "manual" | null;
@@ -82,29 +89,28 @@ export interface DraftPreview {
 }
 
 const REVIEWING_STATUSES = new Set(["queued", "reviewing"]);
+const RESULT_STATUSES = new Set<ListingStatus>(["live", "closed"]);
 
-function galleryOf(draft: PreviewDraft) {
-  return (draft.files ?? []).filter((file) => file.purpose === "gallery").sort((a, b) => a.position - b.position);
+function galleryOf(files: DraftFileOut[]): DraftFileOut[] {
+  return files.filter((file) => file.purpose === "gallery").sort((a, b) => a.position - b.position);
 }
 
-function coverOf(draft: PreviewDraft): CoverPhoto | null {
-  const first = galleryOf(draft)[0];
+function coverOf(gallery: DraftFileOut[]): CoverPhoto | null {
+  const first = gallery[0];
   if (!first) return null;
   const state = first.status === "accepted" ? "ready" : REVIEWING_STATUSES.has(first.status) ? "reviewing" : "needs_attention";
   return { fileId: first.id, state };
 }
 
-function badgeStates(published: PublishedState | null | undefined): BadgeState[] {
-  return BADGE_ORDER.map((badge): BadgeState => {
-    const found = published?.status === "live" ? published.badges.find((item) => item.badge === badge) : undefined;
-    if (!found) return { badge, state: "pending" };
-    if (found.colour === "grey") return { badge, state: "neutral" };
-    return { badge, state: "earned", colour: found.colour };
-  });
+function badgeState(badge: BadgeName, published: PublishedState | null | undefined): BadgeState {
+  if (published?.status === "checking") return { badge, state: "pending" };
+  const found = published && RESULT_STATUSES.has(published.status) ? published.badges.find((item) => item.badge === badge) : undefined;
+  // An upload is never evidence by itself: before checks have judged it, the badge stays neutral.
+  if (!found || found.colour === "grey") return { badge, state: "neutral" };
+  return { badge, state: "result", summary: { ...found, colour: found.colour } };
 }
 
-function photoBlockers(draft: PreviewDraft): PublishBlocker[] {
-  const gallery = galleryOf(draft);
+function photoBlockers(gallery: DraftFileOut[]): PublishBlocker[] {
   if (gallery.length === 0) return ["photo"];
   if (gallery.some((file) => REVIEWING_STATUSES.has(file.status))) return ["photo_review"];
   if (gallery.some((file) => file.status !== "accepted")) return ["photo_attention"];
@@ -115,20 +121,12 @@ function photoBlockers(draft: PreviewDraft): PublishBlocker[] {
 export function publishBlockers(input: PreviewInput): PublishBlocker[] {
   const blockers: PublishBlocker[] = [];
   for (const term of ["mileage", "starting_price", "duration"] as const) {
-    if (input.draft.missing.includes(term) || input.draft.terms[term] == null) blockers.push(term);
+    if (input.terms[term] == null) blockers.push(term);
   }
-  blockers.push(...photoBlockers(input.draft));
+  blockers.push(...photoBlockers(galleryOf(input.files)));
   if (!input.filesSettled) blockers.push("files_pending");
   if (input.unsavedWork) blockers.push("saving");
   return blockers;
-}
-
-function manualTitleOf(draft: PreviewDraft): Partial<LocalizedText> {
-  const manual: Partial<LocalizedText> = {};
-  for (const language of ["he", "en"] as const) {
-    if (draft.title_source?.[language] === "manual") manual[language] = draft.title[language];
-  }
-  return manual;
 }
 
 function carFields(car: CarCard | PersonalImportCard, emphasis: HighlightTopic[]) {
@@ -137,12 +135,14 @@ function carFields(car: CarCard | PersonalImportCard, emphasis: HighlightTopic[]
     return { make: null, model: null, trim: null, year: null, ownership: null, gearbox: null, highlights: [] as Highlight[] };
   }
   const specs = specSheetOf(car);
+  const make = car.make_he || car.make_en ? { he: car.make_he ?? car.make_en ?? "", en: car.make_en ?? car.make_he ?? "" } : null;
+  const known = car.owner_count != null || car.owner_type != null;
   return {
-    make: car.make_he || car.make_en ? { he: car.make_he ?? car.make_en ?? "", en: car.make_en ?? car.make_he ?? "" } : null,
+    make,
     model: car.commercial_name ?? car.model_he,
     trim: car.trim ?? null,
     year: car.year,
-    ownership: car.owner_count != null || car.owner_type ? { count: car.owner_count ?? null, type: car.owner_type } : null,
+    ownership: known ? { count: car.owner_count ?? null, type: car.owner_type } : null,
     gearbox: specs?.gearbox ?? null,
     highlights: pickHighlights(specs, emphasis),
   };
@@ -151,23 +151,19 @@ function carFields(car: CarCard | PersonalImportCard, emphasis: HighlightTopic[]
 /** 065E: the one draft card, filled in as the conversation learns each part. A part not known
  * yet is null; nothing is inferred. The VIN, the plate and evidence files never appear. */
 export function draftPreview(input: PreviewInput): DraftPreview {
-  const { draft } = input;
-  const car = carFields(draft.car, input.emphasis);
-  const km = draft.terms.mileage;
+  const { terms } = input;
+  const gallery = galleryOf(input.files);
+  const km = terms.mileage;
   return {
-    cover: coverOf(draft),
-    make: car.make,
-    model: car.model,
-    trim: car.trim,
-    year: car.year,
-    manualTitle: manualTitleOf(draft),
-    startingPrice: draft.terms.starting_price ?? null,
+    cover: coverOf(gallery),
+    photoCount: gallery.length,
+    ...carFields(input.car, input.emphasis),
+    manualTitle: input.manualTitle ?? {},
+    startingPrice: terms.starting_price ?? null,
+    reservePrice: terms.reserve_price ?? null,
     mileage: km == null ? null : { km, source: input.mileageSource },
-    ownership: car.ownership,
-    gearbox: car.gearbox,
-    duration: draft.terms.duration ?? null,
-    highlights: car.highlights,
-    badges: badgeStates(input.published),
+    duration: terms.duration ?? null,
+    badges: BADGE_ORDER.map((badge) => badgeState(badge, input.published)),
     blockers: publishBlockers(input),
   };
 }
