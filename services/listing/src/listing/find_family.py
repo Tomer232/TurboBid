@@ -1,24 +1,26 @@
-"""065Q: what makes a listed car a credible family car, from the Ministry catalog alone.
+"""065Q: what makes a listed car a credible family car, from verified catalog evidence.
 
 "Family car" (״רכב משפחתי״) keeps the five-seat default of 048 B072, but five seats alone
-never make a family car. A car qualifies only on catalog evidence of a family body and,
-where the catalog states them, rear doors and a size class above a city car.
+never make a family car. Family evidence comes from the Ministry catalog, by catalog key
+(docs/data/israel-vehicle-data.md):
 
-Evidence the catalog can give, by catalog key (docs/data/israel-vehicle-data.md):
+- `body_type` (merkav): sedan, station wagon, SUV and MPV are family bodies. A hatchback
+  is not family evidence on its own, since city minis are hatchbacks too; it needs a
+  corroborated size or segment, which the catalog does not give. Coupé, convertible,
+  pickup, van and other bodies are no family car.
+- `catalog.mispar_dlatot`, doors (count): four or more is rear-door access; fewer means
+  no rear doors and no family car.
+- `seats` (count): five or more is family seating. The buyer's own seat count is applied
+  by the seat filter and always wins.
 
-- `body_type` (merkav): sedan, station wagon, SUV and MPV are family bodies. A hatchback is
-  one only with known rear doors and a known size class, since city minis are hatchbacks.
-  Coupé, convertible, pickup, van and other bodies are not.
-- `catalog.mispar_dlatot`, doors (count): fewer than four means no rear doors.
-- `weight_kg` (mishkal_kolel), maximum gross weight (kg): the only rankable size-class
-  figure. It is a weight rating, not a dimension, and says nothing about interior or boot
-  room. Below `CITY_CAR_MAX_GROSS_KG` the car is a city car.
-- `seats`: read only by the seat filter; the buyer's own seat count always wins.
+Evidence priority, strongest first: family body, rear-door access, family seating. A car
+earns a point only for evidence the catalog states; missing, stale or conflicting values
+earn nothing and are never guessed, so sparse data ranks a car lower but never excludes
+it. Only contrary evidence excludes: a non-family body or fewer than four doors.
 
-The catalog has no wheelbase, length, width or boot volume, and its height (`gova`) has an
-unverified unit, so none of them is used. Missing, stale or conflicting evidence never
-counts for a car: a value that is not known is not guessed. Child-seat fit is never
-inferred.
+The catalog has no wheelbase, length, width or boot volume, its height (`gova`) has an
+unverified unit, and its gross weight rating is no dimension, so none of them is used.
+The catalog lists no child-seat anchors, and child-seat fit is never inferred.
 """
 
 from __future__ import annotations
@@ -35,30 +37,33 @@ REQUIRED_FAMILY = UnsupportedRequest(topic="family", required=True)
 
 BODY_TYPE = "body_type"
 DOORS = "catalog.mispar_dlatot"
-GROSS_WEIGHT = "weight_kg"
-FAMILY_CATALOG_KEYS = (BODY_TYPE, DOORS, "seats", GROSS_WEIGHT)
+SEATS = "seats"
+FAMILY_CATALOG_KEYS = (BODY_TYPE, DOORS, SEATS)
 
 FAMILY_BODIES = frozenset({"sedan", "station", "suv", "mpv"})
-HATCHBACK = "hatchback"
+# A hatchback can be a family car, but its body alone does not show it.
+POSSIBLE_FAMILY_BODIES = FAMILY_BODIES | {"hatchback"}
 MIN_FAMILY_DOORS = 4
-# City minis (Picanto, i10, Aygo, Up, Spark, Space Star) are rated about 1,250-1,450 kg;
-# superminis and compact family hatchbacks (Rio, Yaris, i20, Golf, i30) 1,500 kg and up.
-CITY_CAR_MAX_GROSS_KG = 1_499
 
 
 @dataclass(frozen=True)
 class FamilyFit:
-    """A car the catalog shows to be a family car, and the known evidence that shows it,
-    in the order the reason line gives it."""
+    """A car the catalog does not rule out as a family car, and the known evidence for it,
+    in priority order. A car with no evidence keeps an empty `facts`."""
 
     facts: tuple[CatalogEvidence, ...]
-    gross_weight_kg: int | None
 
     @property
-    def evidence(self) -> tuple[int]:
-        """The ranking key among family cars, larger first: the gross weight rating, the
-        one size-class figure the catalog gives. Unknown ranks last."""
-        return (self.gross_weight_kg or 0,)
+    def evidence(self) -> tuple[int, int, int]:
+        """The ranking key among family matches, larger first: one point each for a family
+        body, rear-door access and family seating, in that priority."""
+        keys = {fact.key for fact in self.facts}
+        return (int(BODY_TYPE in keys), int(DOORS in keys), int(SEATS in keys))
+
+    @property
+    def reasons(self) -> tuple[CatalogEvidence, ...]:
+        """The facts a card states. Seats are left out: the seat filter already shows them."""
+        return tuple(fact for fact in self.facts if fact.key != SEATS)
 
 
 def read_family_request(wanted: FindFiltersResult) -> tuple[FindFiltersResult, bool]:
@@ -80,19 +85,18 @@ def _known(evidence: Mapping[str, CatalogEvidence], key: str) -> CatalogEvidence
 
 
 def family_fit(evidence: Mapping[str, CatalogEvidence]) -> FamilyFit | None:
-    """The family evidence of one listing's catalog row, or None when the catalog does not
-    show a family car: no known family body, no rear doors, or a city car's weight rating.
-    A hatchback needs both its doors and its weight known."""
+    """The family evidence of one listing's catalog row, or None when the catalog rules
+    the car out: a known non-family body or fewer than four known doors."""
     body = _known(evidence, BODY_TYPE)
     doors = _known(evidence, DOORS)
-    weight = _known(evidence, GROSS_WEIGHT)
-    if body is None or body.value not in FAMILY_BODIES | {HATCHBACK}:
-        return None
-    if body.value == HATCHBACK and (doors is None or weight is None):
+    seats = _known(evidence, SEATS)
+    if body is not None and body.value not in POSSIBLE_FAMILY_BODIES:
         return None
     if doors is not None and int(doors.value) < MIN_FAMILY_DOORS:
         return None
-    if weight is not None and int(weight.value) <= CITY_CAR_MAX_GROSS_KG:
-        return None
-    facts = tuple(reading for reading in (body, doors, weight) if reading is not None)
-    return FamilyFit(facts=facts, gross_weight_kg=int(weight.value) if weight else None)
+    facts = (
+        body if body is not None and body.value in FAMILY_BODIES else None,
+        doors,
+        seats if seats is not None and int(seats.value) >= FAMILY_CAR_SEATS else None,
+    )
+    return FamilyFit(facts=tuple(fact for fact in facts if fact is not None))

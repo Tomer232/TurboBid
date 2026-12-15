@@ -100,7 +100,7 @@ def why_line(
         parts += performance_facts(language, sports, facts.car, facts.catalog)
     parts += catalog_facts(language, constraints, preferences, facts.catalog)
     if facts.family is not None:
-        parts += [fact_text(language, evidence) for evidence in facts.family.facts]
+        parts += [fact_text(language, evidence) for evidence in facts.family.reasons]
     if facts.lower_priced:
         price = format_price(language, facts.price)
         parts.append(CONSTRAINT_FACTS[language]["lower_priced"].format(price=price))
