@@ -189,11 +189,11 @@ def _names(field: CatalogField) -> list[str]:
 
 def _spoken_about_elsewhere(db: Session, question: AnswerIn, fields: list[CatalogField]) -> bool:
     """A seller reply, a document fact or a document passage of this listing that names one
-    of the fields: its words must be weighed beside the catalog, so the assistant answers."""
+    of the fields: its words must be weighed beside the catalog, so the assistant answers. A
+    reply is read with the question it answers, as "No, it was removed" names no field itself."""
     keys = {field.key for field in fields}
-    texts = [s.reply_text for s in question.statements] + [
-        f.quote or "" for f in question.facts if f.source == FactSource.document
-    ]
+    replies = [f"{s.question_text}\n{s.reply_text}" for s in question.statements]
+    texts = replies + [f.quote or "" for f in question.facts if f.source == FactSource.document]
     if any(keys & {f.key for f in mentioned_fields(text).fields} for text in texts):
         return True
     names = sorted({name for field in fields for name in _names(field)}, key=len, reverse=True)

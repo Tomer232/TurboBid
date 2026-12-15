@@ -175,6 +175,62 @@ def test_b1_a_seller_reply_about_the_roof_goes_to_the_assistant(client, bedrock)
     assert len(bedrock.message_calls) == 2
 
 
+def seller_statement(question_text: str, reply_text: str) -> dict[str, Any]:
+    return {
+        "question_id": str(uuid.uuid4()),
+        "question_text": question_text,
+        "reply_text": reply_text,
+        "replied_at": "2026-12-01T09:00:00Z",
+    }
+
+
+@pytest.mark.parametrize(
+    ("text", "earlier_question", "reply"),
+    [
+        ("Does it have a sunroof?", "Does it have a sunroof?", "No, it was removed."),
+        ("יש לרכב חלון בגג?", "יש לו סאנרוף?", "לא, הוא הוסר."),
+        ("Does it have a sunroof?", "יש לו חלון בגג?", "לא, פירקו אותו."),
+        ("יש לרכב חלון בגג?", "Does it have a sunroof?", "No, it was removed."),
+    ],
+    ids=["en", "he", "en asks, he answered", "he asks, en answered"],
+)
+def test_b1_a_seller_answer_to_a_roof_question_goes_to_the_assistant_with_both_sources(
+    client, bedrock, text, earlier_question, reply
+):
+    roof = catalog_fact(ROOF, True)
+    statement = seller_statement(earlier_question, reply)
+    bedrock.replies = [call("get_facts"), final("declined")]
+
+    ask(client, body(text, roof, statements=[statement]))
+
+    assert len(bedrock.message_calls) == 2
+    sent = tool_results_sent(bedrock, 1)
+    assert f"fact:{roof['id']}" in sent and f"statement:{statement['question_id']}" in sent
+    assert reply in sent and earlier_question in sent
+
+
+@pytest.mark.parametrize(
+    ("earlier_question", "reply"),
+    [
+        ("Was it ever in an accident?", "No, never."),
+        ("עבר תאונה?", "לא, אף פעם."),
+        ("Any service history?", "כל הטיפולים במוסך מורשה."),
+    ],
+    ids=["en", "he", "mixed"],
+)
+def test_b1_an_unrelated_seller_answer_keeps_the_direct_answer(
+    client, bedrock, earlier_question, reply
+):
+    statement = seller_statement(earlier_question, reply)
+
+    roof = catalog_fact(ROOF, True)
+
+    result = ask(client, body("Does this Polo GTI have a sunroof?", roof, statements=[statement]))
+
+    assert result["sentences"][0]["text"] == ROOF_EN
+    assert no_model_calls(bedrock)
+
+
 def test_b1_a_document_passage_about_the_roof_goes_to_the_assistant(client, bedrock):
     listing_id, document_id = uuid.uuid4(), uuid.uuid4()
     seed_document_chunks(client, document_id, listing_id, ["Roof: הוחלף חלון בגג"])
