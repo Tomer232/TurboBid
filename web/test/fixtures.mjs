@@ -864,9 +864,22 @@ const LIST_PRICE_ANSWER = {
 };
 const REVERSE_CAMERA_ANSWER = { en: "The car has a reverse camera.", he: "לרכב יש מצלמת רוורס." };
 
+/** Spec 063B: a direct catalog answer, the template sentence quoted whole. The transient fact
+ * id is not a listing fact, so the page shows the quote, which names the registry and the
+ * model scope on its own. Same id and words as e2e/vehicle-journeys-fixtures.ts.
+ * @returns {SentenceOut[]} */
+function roofAnswer(language) {
+  const quote = language === "he"
+    ? "לפי מרשם הרכב, בדגם ובשנת הייצור האלה יש חלון בגג."
+    : "The registry lists Sunroof (roof window) for this model and year.";
+  const citation = { source_id: "fact:f063d000-0000-4000-8000-000000000024", kind: "fact", scope: "model", quote };
+  return [{ text: quote, citations: [citation] }];
+}
+
 /** What the mock assistant answers: a question about claims from the claims report, one
  * about fuel, the list price or a reverse camera from the registry, one about tyres in part
- * from the vehicle licence; any other is not provided, and a claims report would answer it. */
+ * from the vehicle licence, a sunroof from the model catalog (spec 063B); any other is not
+ * provided, and a claims report would answer it. */
 export function mockAnswer(text) {
   const language = /[֐-׿]/.test(text) ? "he" : "en";
   if (/claim|תביע/i.test(text)) return { status: "answered", sentences: CLAIMS_ANSWER, suggested: null };
@@ -890,6 +903,7 @@ export function mockAnswer(text) {
     return { status: "answered", sentences, suggested: null };
   }
   if (/tyre|צמיג/i.test(text)) return { status: "partly_answered", suggested: null, ...tyreAnswer(/צמיג/.test(text)) };
+  if (/sunroof|סאנרוף/i.test(text)) return { status: "answered", sentences: roofAnswer(language), suggested: null };
   return { status: "not_provided", sentences: [], suggested: "claims_report" };
 }
 
