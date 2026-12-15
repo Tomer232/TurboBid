@@ -20,7 +20,8 @@ async function expectDesktopBand(images: Locator, count: number, viewport: numbe
   const expectedWidth = Math.min(viewport * 0.89, 1700);
   expect(bandWidth).toBeCloseTo(expectedWidth, 0);
   expect(cover.left + bandWidth / 2).toBeCloseTo(viewport / 2, 0);
-  expect(bandWidth / cover.height).toBeCloseTo(4.1, 1);
+  // fix/listing-hero-fit: on a tall desktop screen the band stops at its 620px cap.
+  expect(cover.height).toBeCloseTo(620, 0);
 
   for (const [index, cell] of cells.entries()) {
     expect(cell.objectFit).toBe("cover");
@@ -50,7 +51,7 @@ for (const locale of LOCALES) {
     test(`spec 025 (CP-2): ${locale} desktop bands with ${count} photos`, async ({ page, request }) => {
       await resetApi(request, { featuredPhotos: count });
       const viewport = count === 5 ? 2000 : 1600;
-      // Tall enough that 061I's short-screen height limit leaves the 4.1 band alone.
+      // Tall enough that the band reaches its 620px cap.
       await page.setViewportSize({ width: viewport, height: 1200 });
       await page.emulateMedia({ reducedMotion: "reduce" });
 
