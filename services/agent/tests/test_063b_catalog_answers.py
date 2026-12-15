@@ -584,6 +584,12 @@ def assistant_answer(client, bedrock, question: str, fact, *sentences, **overrid
     [
         ("Is the roof panoramic and does it open?", "The roof is panoramic and it opens.", ROOF_EN),
         ("Is the roof panoramic and does it open?", "It has a panoramic sunroof.", ROOF_EN),
+        (
+            "Is the roof panoramic and does it open?",
+            "The roof is panoramic and the registry does not say whether it opens.",
+            ROOF_EN,
+        ),
+        ("הגג פנורמי ונפתח?", "הגג פנורמי והמרשם אינו מציין אם הוא נפתח.", ROOF_HE),
         ("Does the sunroof open?", "Yes, the sunroof can be opened.", ROOF_EN),
         ("הגג פנורמי ונפתח?", "הגג פנורמי והוא נפתח.", ROOF_HE),
         ("הגג פנורמי ונפתח?", "יש ברכב חלון בגג פנורמי.", ROOF_HE),

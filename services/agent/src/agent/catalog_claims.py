@@ -33,20 +33,21 @@ BEYOND_THE_FLAG: dict[str, re.Pattern[str]] = {
     ),
 }
 
-# Wording that says the evidence does not tell.
+# Wording that says the evidence does not tell. Hebrew "אם" is "whether" here.
 UNTOLD = re.compile(
     r"\b(?:does|do|did|can|could)(?:n't| ?not) (?:say|state|show|tell|confirm|record|specify"
     r"|indicate)\b"
     r"|\bwhether\b|\bunknown\b|\bnot (?:known|stated|recorded|confirmed|specified)\b"
     r"|\bno (?:information|record)\b"
     r"|אינ(?:ו|ה|ם) (?:מציי?[נן]|מאשר|מתעד)|לא (?:מציי?[נן]|מצוי?[נן]|מאשר|מתועד|ידוע)"
-    r"|לא ניתן (?:לדעת|לאשר|לקבוע)|אין מידע",
+    r"|לא ניתן (?:לדעת|לאשר|לקבוע)|אין מידע|(?<![א-ת])אם(?![א-ת])",
     re.IGNORECASE,
 )
 
-# A detail and the wording that limits it must share a clause, so "It is panoramic, but the
-# registry does not say whether it opens" still states that it is panoramic. "and" does not
-# split, so "does not say whether it is panoramic and opens" stays one limited clause.
+# A detail is limited only by wording before it in the same clause, so "It is panoramic, but
+# the registry does not say whether it opens" and "The roof is panoramic and the registry does
+# not say whether it opens" still state that it is panoramic. "and" does not split a clause,
+# so "does not say whether it is panoramic and opens" stays limited.
 CLAUSE_BREAK = re.compile(
     r"[,;:.!?]|\s(?:but|though|although|while|yet|however)\s|\s(?:אבל|אך|אולם|ואילו)\s",
     re.IGNORECASE,
@@ -54,9 +55,12 @@ CLAUSE_BREAK = re.compile(
 
 
 def states_detail(text: str, detail: re.Pattern[str]) -> bool:
-    """A clause of `text` names the detail and does not say the evidence leaves it open."""
+    """A clause of `text` names the detail with no wording before it that says the evidence
+    leaves it open."""
     return any(
-        detail.search(clause) and not UNTOLD.search(clause) for clause in CLAUSE_BREAK.split(text)
+        not UNTOLD.search(clause[: match.start()])
+        for clause in CLAUSE_BREAK.split(text)
+        for match in detail.finditer(clause)
     )
 
 
