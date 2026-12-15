@@ -4,14 +4,16 @@ import { Mileage } from "@/components/listing/Mileage";
 import { Link } from "@/i18n/navigation";
 import type { ListingOut } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
+import { CardOpening } from "./CardOpening";
 
 /** CD-2, CD-6: the card's heading. Its link covers the whole card, so the card is the link
- * to the car page. */
+ * to the car page, and it shows when that page is slow to open (061E U4.5). */
 export function CardName({ listing }: { listing: ListingOut }) {
   return (
     <h3 className="type-card-title mt-1 wrap-anywhere">
       <Link href={`/listings/${listing.id}`} className="no-underline group-hover:text-brand after:absolute after:inset-0">
         <BuyerListingName listing={listing} />
+        <CardOpening />
       </Link>
     </h3>
   );

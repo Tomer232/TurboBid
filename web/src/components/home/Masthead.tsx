@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, type LucideIcon } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, MessageSquareText, Pause, Play, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useBadgeTip, useSpokenBadge } from "@/components/badges/badge-headline";
 import { BadgeTip } from "@/components/badges/BadgeTip";
 import { CarMark } from "@/components/badges/CarMark";
 import { ShieldMark } from "@/components/badges/ShieldMark";
+import { CardOpening } from "@/components/card/CardOpening";
 import { FactsLine } from "@/components/card/CarSummary";
 import { CoverPhoto } from "@/components/card/CoverPhoto";
 import { PriceAnnouncement } from "@/components/card/PriceAnnouncement";
@@ -334,6 +335,8 @@ function CarOnSale({ listing: snapshot, hold }: CarOnSaleProps) {
           <Foreign>{name}</Foreign>
           {/* The space keeps the name and year apart when read aloud; the line break hides it. */}
           {year && <> <span className="year block text-[0.82em]">{year}</span></>}
+          {/* 061E U4.5: on the photo's top corner, as on a card, above the photo's layer. */}
+          <CardOpening className="z-3" />
         </Link>
       </h1>
       <FactsLine listing={listing} className="text-[18px] text-ink-soft" />
@@ -377,11 +380,12 @@ interface CarArrowProps {
   onClick: () => void;
 }
 
-/** RV-4: a small translucent chevron inside a 44px target, mirrored in Hebrew. */
+/** RV-4: a small translucent chevron inside a 44px target, mirrored in Hebrew. 061I: dark
+ * enough for 3:1 over a white photo or the pale "No photo" ground. */
 function CarArrow({ label, Icon, onClick }: CarArrowProps) {
   return (
     <button type="button" className="group grid size-11 cursor-pointer place-items-center rounded-full" onClick={onClick}>
-      <span className="grid size-8 place-items-center rounded-full bg-ink/45 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/75">
+      <span className="grid size-8 place-items-center rounded-full bg-ink/70 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/85">
         <Icon className="directional" size={16} strokeWidth={2} aria-hidden="true" />
       </span>
       <span className="sr-only">{label}</span>
@@ -389,12 +393,33 @@ function CarArrow({ label, Icon, onClick }: CarArrowProps) {
   );
 }
 
-/** RC-3: where the shown car is among them, for a column too narrow for a bar per car. */
+/** A1, WCAG 2.2.2: pauses and resumes the automatic turn, in a 44px target like the arrows.
+ * Under reduced motion nothing turns, so it is not offered. */
+function PauseSwitch({ carousel }: { carousel: Carousel }) {
+  const t = useTranslations("masthead");
+  const Icon = carousel.paused ? Play : Pause;
+  return (
+    <button
+      type="button"
+      data-carousel-pause
+      className="group grid size-11 cursor-pointer place-items-center rounded-full motion-reduce:hidden"
+      onClick={() => carousel.setPaused(!carousel.paused)}
+    >
+      <span className="grid size-8 place-items-center rounded-full bg-ink/70 text-surface-0 backdrop-blur-sm transition-colors group-hover:bg-ink/85">
+        <Icon size={14} strokeWidth={2} aria-hidden="true" />
+      </span>
+      <span className="sr-only">{carousel.paused ? t("resume") : t("pause")}</span>
+    </button>
+  );
+}
+
+/** RC-3: where the shown car is among them, for a column too narrow for a bar per car. 061I:
+ * its ground keeps the figures at 4.5:1 over a white photo or the pale "No photo" ground. */
 function CarPosition({ current, total }: { current: number; total: number }) {
   const t = useTranslations("masthead");
   return (
     <p data-car-position className="type-data flex h-11 items-center @min-[480px]/photo:hidden">
-      <span aria-hidden="true" className="rounded-full bg-ink/45 px-2.5 py-1 text-surface-0 backdrop-blur-sm">
+      <span aria-hidden="true" className="rounded-full bg-ink/80 px-2.5 py-1 text-surface-0 backdrop-blur-sm">
         <Ltr>{`${current} / ${total}`}</Ltr>
       </span>
       <span className="sr-only">{t("position", { current, total })}</span>
@@ -420,7 +445,7 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
           <CoverPhoto
             key={car.id}
             path={car.photos[0]?.url}
-            sizes="(max-width: 1000px) 100vw, 60vw"
+            sizes="(max-width: 1023px) 100vw, 60vw"
             preload={index === 0}
             className={cn(COVER, index === carousel.index ? "opacity-100" : "opacity-0")}
             fallbackClassName={index === carousel.index ? "type-body-sm" : undefined}
@@ -436,6 +461,7 @@ function CarPhotos({ listings, carousel }: { listings: ListingOut[]; carousel: C
             ))}
           </div>
           <div className="pointer-events-auto flex">
+            <PauseSwitch carousel={carousel} />
             <CarArrow label={t("masthead.previous")} Icon={ChevronLeft} onClick={carousel.previous} />
             <CarArrow label={t("masthead.next")} Icon={ChevronRight} onClick={carousel.next} />
           </div>

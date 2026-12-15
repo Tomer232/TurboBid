@@ -25,7 +25,7 @@ function SwitchLink({ query }: { query: Record<string, string> }) {
       locale={other}
       hrefLang={other}
       lang={other}
-      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 font-semibold whitespace-nowrap text-ink no-underline hover:bg-surface-2 hover:text-ink max-[360px]:px-1"
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 font-semibold whitespace-nowrap text-ink no-underline hover:bg-surface-2 hover:text-ink max-[374px]:px-0 max-[374px]:text-[14px]"
       onClick={rememberOnAccount}
     >
       {t("other")}

@@ -9,6 +9,7 @@ import { CheckProgress } from "@/components/seller/CheckProgress";
 import { DocumentRefreshProblem } from "@/components/seller/DocumentRefreshProblem";
 import { ListingFiles, type ListingFilesHandle } from "@/components/seller/ListingFiles";
 import { isSellerView, NOT_OWNER } from "@/components/seller/seller-owner";
+import { STANDALONE_LINK } from "@/components/seller/standalone-link";
 import { useSellerListing } from "@/components/seller/useSellerListing";
 import { useSession } from "@/components/session/SessionProvider";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -45,7 +46,7 @@ export function ChatListingFiles({ listingId, filesRef, onDocumentTarget }: Chat
       <>
         {problem && <DocumentRefreshProblem reload={reload} />}
         {ownerListing.status === "live" && (
-          <p><Link href={`/sell/${listingId}`}>{t("see_listing_checks")}</Link></p>
+          <p><Link href={`/sell/${listingId}`} className={STANDALONE_LINK}>{t("see_listing_checks")}</Link></p>
         )}
         {ownerListing.status === "checking" ? (
           <CheckProgress documents={ownerListing.documents} />

@@ -175,14 +175,24 @@
       "seller": "שקיפות",
       "car": "הרכב"
     },
-    "position": "רכב {current} מתוך {total}"
+    "position": "רכב {current} מתוך {total}",
+    "pause": "עצירת המעבר האוטומטי",
+    "resume": "המשך המעבר האוטומטי"
   },
   "chat": {
+    "suggestions": {
+      "label": "חיפושים מוצעים",
+      "hybrid": "היברידי עד 60,000 ₪",
+      "documented_automatic": "אוטומטי עם התיעוד הטוב ביותר",
+      "fun_manual": "רכב ידני שכיף לנהוג בו",
+      "cheapest_family": "רכב המשפחה הזול ביותר"
+    },
     "close": "סגירה",
     "skip_to_bar": "דילוג לשורת החיפוש",
     "skip_to_question_bar": "דילוג לשורת השאלות"
   },
   "conversation": {
+    "understood": "כך הבנו את הבקשה",
     "heading": "שיחה",
     "collapse": "הסתרת השיחה",
     "reopen": "{count, plural, one {הצגת השיחה (הודעה אחת)} other {הצגת השיחה (# הודעות)}}",
@@ -218,6 +228,7 @@
   "find": {
     "label": "תיאור הרכב שמחפשים",
     "placeholder": "איזה רכב מחפשים?",
+    "placeholder_short": "חיפוש רכב",
     "submit": "חיפוש",
     "finding": "מחפשים רכבים מתאימים",
     "searched_for": "לפי מה חיפשנו",
@@ -249,6 +260,7 @@
     }
   },
   "card": {
+    "opening": "נפתח…",
     "no_photo": "אין תמונה",
     "not_checked": "הבדיקות עוד לא מוכנות",
     "current_price": "הצעה נוכחית",
@@ -1359,18 +1371,23 @@
     "delete_body": "המודעה, התמונות, המסמכים, ההצעות והשאלות שלה יימחקו לצמיתות. אי אפשר לבטל את הפעולה.",
     "delete_confirm": "מחיקת המודעה",
     "deleting": "מוחקים",
-    "cancel": "ביטול"
+    "cancel": "ביטול",
+    "plate": "מספר רישוי <ltr>{plate}</ltr>"
   },
   "my_bids": {
     "title": "ההצעות שלי",
     "empty": "עדיין לא הצעת על אף רכב.",
-    "my_highest": "ההצעה הגבוהה שלך <ltr>{amount}</ltr>",
     "standing": {
       "winning": "ההצעה שלך מובילה",
       "outbid": "הצעה גבוהה יותר התקבלה",
       "won": "זכית",
       "lost": "לא זכית"
-    }
+    },
+    "your_bid": "ההצעה שלך",
+    "bid_placed": "מועד ההצעה",
+    "ended": "הסתיימה",
+    "bid_again": "להציע שוב",
+    "bid_again_named": "להציע שוב: {title}"
   },
   "private_auction": {
     "reconnecting": "מתחברים מחדש. המחירים עשויים לפגר בכמה שניות.",

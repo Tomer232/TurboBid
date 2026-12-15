@@ -3,12 +3,14 @@
 import { CircleAlert, MessagesSquare, ScanText, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
   type FormEvent,
   type ReactNode,
   type Ref,
+  type RefCallback,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +21,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+import { CHAT_DOCK_CLEARANCE } from "./chat-dock";
 import { CHAT_BAR_ID, CHAT_INPUT_ID } from "./chat-ids";
 
 // CB-3: a layer of its own behind the bar, from the window's bottom to 48px above the 60px
@@ -44,6 +47,10 @@ const BAR =
   "flex h-15 items-center gap-2 rounded-lg border border-ink bg-surface-1 px-2 shadow-float has-[input:focus-visible]:outline-3 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus max-md:h-13.5 max-md:gap-1 max-md:px-1.5";
 
 // Lilac is the agent's colour: its mark at the bar's start.
+// On a phone the 34px mark keeps a 44px tap that reaches 5px into the bar's padding but only 1px
+// toward the input, so its tap ends 1px or more before the input's (061H U7.1c); the input's own
+// padding gives that room back to the placeholder (CB-4.a).
+const AGENT_TOGGLE = "-mx-0.5 rounded-md max-md:-ms-[5px] max-md:-me-px";
 const AGENT_MARK = "grid size-10 flex-none place-items-center rounded-md bg-agent text-ink max-md:size-8.5";
 
 interface AgentMarkProps {
@@ -83,7 +90,7 @@ function AgentMark({ buttonRef, onToggle }: AgentMarkProps) {
       type="button"
       variant="quiet"
       size="icon"
-      className="-mx-0.5 rounded-md max-md:-mx-[5px]"
+      className={AGENT_TOGGLE}
       aria-label={label}
       aria-expanded={shown}
       title={label}
@@ -122,11 +129,48 @@ function useComposerFocus(form: RefObject<HTMLFormElement | null>, toggle: RefOb
   };
 }
 
+/** U7.1b: crossing 1200px with the conversation open moves the bar between the chat column and the
+ * window's foot, and the browser drops focus from the input it removes. React lets go of the old
+ * input's ref before removing it, so a focused input hands its focus to the one that replaces it. */
+function useFocusKeptAcrossMoves(inputRef: RefObject<HTMLInputElement | null> | undefined): RefCallback<HTMLInputElement> {
+  const refocus = useRef(false);
+  return useCallback(
+    (input: HTMLInputElement) => {
+      if (inputRef) inputRef.current = input;
+      if (refocus.current) input.focus();
+      refocus.current = false;
+      return () => {
+        refocus.current = document.activeElement === input;
+        if (inputRef) inputRef.current = null;
+      };
+    },
+    [inputRef],
+  );
+}
+
 // CB-7: the thin card. DR-3: the bar and this card are the only surfaces with a shadow.
 const THIN_CARD = "type-body-sm flex-row items-start gap-2 rounded-lg border-ink bg-surface-0 px-4 py-2.5 shadow-float";
 
 function subscribeToNothing(): () => void {
   return () => {};
+}
+
+// CB-4.a: under 360px the agent mark and the home bar's two tools leave the input about 116px,
+// short of either locale's full find prompt.
+const NARROW_SCREEN = "(max-width: 359.98px)";
+
+function subscribeToNarrowScreen(onChange: () => void): () => void {
+  const query = window.matchMedia(NARROW_SCREEN);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useNarrowScreen(): boolean {
+  return useSyncExternalStore(
+    subscribeToNarrowScreen,
+    () => window.matchMedia(NARROW_SCREEN).matches,
+    () => false,
+  );
 }
 
 /** False in the server's HTML and while React hydrates it, true from then on. */
@@ -138,6 +182,8 @@ interface ChatBarProps {
   /** The input's visually hidden label. */
   label: string;
   placeholder: string;
+  /** CB-4.a: a shorter prompt for screens under 360px, where the full one would be cut. */
+  narrowPlaceholder?: string;
   submitLabel: string;
   maxLength: number;
   text: string;
@@ -153,10 +199,12 @@ interface ChatBarProps {
   error: boolean;
   onCloseNotice: () => void;
   /** For a page that moves focus to the input. */
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: RefObject<HTMLInputElement | null>;
   /** Spec 024 SW-1: buttons between the input and the submit button (home only). */
   tools?: ReactNode;
   onCompare?: (label: string) => void;
+  /** G-3: example searches over the bar while nothing is pending or noticed (home only). */
+  suggestions?: ReactNode;
 }
 
 /** CB-1 to CB-8: the one input bar floating at the bottom of the window, the thin card above
@@ -166,6 +214,7 @@ interface ChatBarProps {
 export function ChatBar({
   label,
   placeholder,
+  narrowPlaceholder,
   submitLabel,
   maxLength,
   text,
@@ -180,13 +229,16 @@ export function ChatBar({
   inputRef,
   tools,
   onCompare,
+  suggestions,
 }: ChatBarProps) {
   const t = useTranslations("chat");
   const hydrated = useHydrated();
+  const narrow = useNarrowScreen();
   const { composerSlot } = useConversation();
   const form = useRef<HTMLFormElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const keepToggleFocus = useComposerFocus(form, toggle);
+  const trackInput = useFocusKeptAcrossMoves(inputRef);
 
   // The browser can accept typing before React attaches the input's change handler.
   useLayoutEffect(() => {
@@ -219,6 +271,7 @@ export function ChatBar({
           </Button>
         </Card>
       )}
+      {!pending && !notice && suggestions}
       <ContextLine onCompare={pending ? undefined : onCompare} />
       <form
         ref={form}
@@ -236,16 +289,16 @@ export function ChatBar({
         {/* CB-4.a: an empty dir="auto" input is left to right, which cut a Hebrew placeholder
             at its start; empty, it takes the page's direction instead. */}
         <Input
-          ref={inputRef}
+          ref={trackInput}
           id={CHAT_INPUT_ID}
-          className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0.5 max-md:text-[16px]"
+          className="h-full min-h-0 flex-1 rounded-none border-0 bg-transparent px-1 py-0 text-[17px] placeholder:text-ink-muted placeholder:opacity-100 hover:border-0 focus-visible:outline-none max-md:px-0 max-md:text-[16px]"
           name="text"
           type="text"
           dir={text ? "auto" : undefined}
           autoComplete="off"
           enterKeyHint="send"
           maxLength={maxLength}
-          placeholder={placeholder}
+          placeholder={(narrow && narrowPlaceholder) || placeholder}
           disabled={disabled}
           value={text}
           onChange={(event) => onTextChange(event.target.value)}
@@ -260,7 +313,7 @@ export function ChatBar({
           type="submit"
           className={cn(
             "h-11 flex-none px-6 transition-none max-md:h-10.5 max-md:px-3",
-            tools && "max-xs:min-w-11 max-xs:px-1.5",
+            tools && "max-xs:min-w-11 max-xs:px-1",
           )}
           disabled={disabled || pending || !hydrated}
         >
@@ -282,10 +335,40 @@ export function ChatBar({
     );
   }
 
+  return <FloatingDock className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>{dock}</FloatingDock>;
+}
+
+/** The dock at the window's foot and its haze. Wrapped suggestions, a notice or the context line
+ * make it taller than the haze, so it publishes the height it takes from the window's bottom. */
+function FloatingDock({ className, children }: { className: string; children: ReactNode }) {
+  const dock = useRef<HTMLDivElement>(null);
+  const haze = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const dockElement = dock.current!;
+    const hazeElement = haze.current!;
+    const root = document.documentElement;
+    function publish() {
+      const dockHeight = dockElement.getBoundingClientRect().height + parseFloat(getComputedStyle(dockElement).bottom);
+      root.style.setProperty(CHAT_DOCK_CLEARANCE, `${Math.ceil(Math.max(dockHeight, hazeElement.getBoundingClientRect().height))}px`);
+    }
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(dockElement);
+    window.addEventListener("resize", publish);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", publish);
+      root.style.removeProperty(CHAT_DOCK_CLEARANCE);
+    };
+  }, []);
+
   return (
     <>
-      <div className={HAZE} aria-hidden="true" />
-      <div className={cn(DOCK, tools && "max-xs:w-[calc(100%-2*var(--space-2))]")}>{dock}</div>
+      <div ref={haze} className={HAZE} aria-hidden="true" />
+      <div ref={dock} data-chat-dock="" className={className}>
+        {children}
+      </div>
     </>
   );
 }

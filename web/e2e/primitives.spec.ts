@@ -439,6 +439,17 @@ async function find(page: Page, locale: string, text: string) {
   await input.press("Enter");
 }
 
+/** 061H U7.1c: the home bar's two tools and its submit button, side by side. */
+async function expectChatBarToolsApart(page: Page, copy: (typeof CATALOGUE)["en"]) {
+  await page.waitForLoadState("networkidle");
+  const bar = page.locator("#chat-bar");
+  await expectTargets(page, [
+    bar.getByRole("button", { name: copy.sell_chat.attach }),
+    bar.getByRole("button", { name: copy.sell_chat.camera }),
+    bar.getByRole("button", { name: copy.find.submit }),
+  ]);
+}
+
 // U2.3 follow-up: buttons drawn at the inline size that stand alone, such as an 18px close icon or a
 // one-digit bid count, take the same 44 x 44 tap as every other size.
 for (const locale of LOCALES) {
@@ -510,10 +521,10 @@ for (const locale of LOCALES) {
         await page.route("**/api/listing/questions/*/translation", (route) => route.fulfill({ json: { text: "Translated text" } }));
         await signIn(page, BUYER_ACCOUNT, locale);
         await page.goto(`/${locale}${LIVE_LISTING}`);
-        const translate = page.getByRole("button", { name: copy.questions.translate, exact: true }).first();
+        const translate = page.getByRole("button", { name: new RegExp(`^${copy.questions.translate} `) }).first();
         await expectStandaloneTarget(page, translate);
         await clickEdge(page, translate);
-        const original = page.getByRole("button", { name: copy.questions.show_original, exact: true });
+        const original = page.getByRole("button", { name: new RegExp(`^${copy.questions.show_original} `) });
         await expect(original).toHaveCount(1);
         await expect(page.getByText("Translated text")).toBeVisible();
         await expectStandaloneTarget(page, original);
@@ -546,6 +557,20 @@ for (const locale of LOCALES) {
           filters.filter((_, index) => index !== 1),
         );
       });
+
+      test("061H: the chat bar's Attach, Camera and Find keep their 44px taps apart", async ({ page }) => {
+        await page.goto(`/${locale}`);
+        await expectChatBarToolsApart(page, copy);
+      });
+
+      test("061H: See all and the registry details each take a 44px tap", async ({ page }) => {
+        await page.goto(`/${locale}`);
+        await expectStandaloneTarget(page, page.getByRole("link", { name: new RegExp(`^${copy.browse.see_all}`) }).first());
+        await page.goto(`/${locale}${LIVE_LISTING}`);
+        const summaries = page.locator("main details > summary");
+        await expect(summaries).not.toHaveCount(0);
+        for (const summary of await summaries.all()) await expectStandaloneTarget(page, summary);
+      });
     });
   }
 
@@ -559,4 +584,30 @@ for (const locale of LOCALES) {
     for (const remove of await chips.getByRole("button").all()) await expectStandaloneTarget(page, remove);
     expect(await horizontalOverflow(page)).toBe(0);
   });
+
+  test(`${locale} at 320: 061H the chat bar's Attach, Camera and Find keep their 44px taps apart`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto(`/${locale}`);
+    await expectChatBarToolsApart(page, CATALOGUE[locale]);
+  });
+
+  for (const width of [320, 360, 390]) {
+    test(`${locale} at ${width}: 061H the agent mark's 44px tap stops short of the input, whose start focuses it`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/${locale}`);
+      await page.waitForLoadState("networkidle");
+      const bar = page.locator("#chat-bar");
+      const mark = bar.locator("[data-agent-toggle]");
+      const input = bar.locator('input[type="text"]');
+      await expectTargets(page, [mark]);
+      const tap = await hitArea(mark);
+      const field = (await input.boundingBox())!;
+      expect(overlaps(tap, field)).toBe(false);
+
+      const rtl = locale === "he";
+      await page.mouse.click(rtl ? field.x + field.width - 0.5 : field.x + 0.5, field.y + field.height / 2);
+      await expect(input).toBeFocused();
+      await expect(mark).toHaveAttribute("aria-expanded", "false");
+    });
+  }
 }

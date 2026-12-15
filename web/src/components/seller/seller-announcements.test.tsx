@@ -99,6 +99,8 @@ function UnsavedProbe() {
 }
 
 const unsaved = () => screen.getByTestId("unsaved").textContent;
+/** A sell chat with nothing being written, for Save changes. */
+const IDLE_CHAT = { saved: () => {}, write: async () => {}, writing: false, writeProblem: null };
 
 function ownPublication(listing: SellerListingDetailOut) {
   return published(listing.id, { title: listing.title });
@@ -357,7 +359,7 @@ describe("guests and other accounts keep the ordinary banners", () => {
     stubApi({ listing: publicView as SellerListingDetailOut });
     renderAnnouncements(harness, { user: OTHER_USER, children: sellerPage() });
     await streamReady(harness);
-    expect(screen.getByText("Only the seller of this listing can see this page.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeInTheDocument();
     await sendLive(harness, ownPublication(draft));
     expect(banner()).toHaveTextContent(OWN_TITLE);
   });
@@ -440,7 +442,7 @@ describe("unsaved seller edits make View ask first (NEW-2)", () => {
       user: SELLER_USER,
       children: (
         <>
-          <SaveChanges listing={listing} draft={{ mileage: listing.mileage + 1000 }} onSaved={() => {}} />
+          <SaveChanges listing={listing} draft={{ mileage: listing.mileage + 1000 }} chat={IDLE_CHAT} />
           <UnsavedProbe />
         </>
       ),
@@ -454,7 +456,7 @@ describe("unsaved seller edits make View ask first (NEW-2)", () => {
       user: SELLER_USER,
       children: (
         <>
-          <SaveChanges listing={listing} draft={{ mileage: listing.mileage }} onSaved={() => {}} />
+          <SaveChanges listing={listing} draft={{ mileage: listing.mileage }} chat={IDLE_CHAT} />
           <UnsavedProbe />
         </>
       ),

@@ -175,14 +175,24 @@
       "seller": "Seller",
       "car": "Vehicle"
     },
-    "position": "Car {current} of {total}"
+    "position": "Car {current} of {total}",
+    "pause": "Pause the rotation",
+    "resume": "Resume the rotation"
   },
   "chat": {
+    "suggestions": {
+      "label": "Suggested searches",
+      "hybrid": "Hybrid under ₪60,000",
+      "documented_automatic": "Best documented automatic",
+      "fun_manual": "A fun manual car",
+      "cheapest_family": "Cheapest family car"
+    },
     "close": "Close",
     "skip_to_bar": "Skip to the search bar",
     "skip_to_question_bar": "Skip to the question bar"
   },
   "conversation": {
+    "understood": "Understood as",
     "heading": "Conversation",
     "collapse": "Hide conversation",
     "reopen": "{count, plural, one {Show conversation (# message)} other {Show conversation (# messages)}}",
@@ -218,6 +228,7 @@
   "find": {
     "label": "Describe the car you need",
     "placeholder": "Type your search here",
+    "placeholder_short": "Find a car",
     "submit": "Find",
     "finding": "Looking for cars that match",
     "searched_for": "What we searched for",
@@ -249,6 +260,7 @@
     }
   },
   "card": {
+    "opening": "Opening…",
     "no_photo": "No photo",
     "not_checked": "Checks not ready",
     "current_price": "Current bid",
@@ -1359,18 +1371,23 @@
     "delete_body": "The listing, its photos, documents, bids and questions will be deleted for good. This cannot be undone.",
     "delete_confirm": "Delete listing",
     "deleting": "Deleting",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "plate": "Plate <ltr>{plate}</ltr>"
   },
   "my_bids": {
     "title": "My bids",
     "empty": "You have not bid on a car yet.",
-    "my_highest": "Your highest bid <ltr>{amount}</ltr>",
     "standing": {
       "winning": "Winning",
       "outbid": "Outbid",
       "won": "Won",
       "lost": "Lost"
-    }
+    },
+    "your_bid": "Your bid",
+    "bid_placed": "Bid placed",
+    "ended": "Ended",
+    "bid_again": "Bid again",
+    "bid_again_named": "Bid again on {title}"
   },
   "private_auction": {
     "reconnecting": "Reconnecting. Prices may be a few seconds behind.",

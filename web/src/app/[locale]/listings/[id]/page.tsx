@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { PriceBar } from "@/components/auction/PriceBar";
 import { BadgeRow } from "@/components/badges/BadgeRow";
+import { CHAT_DOCK_ROOM } from "@/components/chat/chat-dock";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { BuyerListingName } from "@/components/listing/BuyerListingName";
 import { CarFacts } from "@/components/listing/CarFacts";
@@ -102,7 +103,7 @@ export default async function ListingPage({ params }: ListingPageProps) {
 
   return (
     // SH-3: on a live car, room for the last content to scroll clear of the chat bar.
-    <div className={cn(PAGE, live && "pb-40")}>
+    <div className={cn(PAGE, live && CHAT_DOCK_ROOM)}>
       <CarQuestions
         key={listing.id}
         listingId={listing.id}
@@ -122,11 +123,13 @@ export default async function ListingPage({ params }: ListingPageProps) {
         </div>
         <Gallery photos={listing.photos} />
         <div className={LAYOUT}>
+          {/* 061I: the bid comes straight after the photos, so it stays clear of the chat bar on a
+              laptop's first screen; the badges and their notice follow it in full. */}
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
-            <BadgeRow badges={listing.badges} documents={listing.documents} facts={listing.facts} view="buyer" />
+            <PriceBar initialListing={listing} initialBids={bids} />
           </div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-            <PriceBar initialListing={listing} initialBids={bids} />
+            <BadgeRow badges={listing.badges} documents={listing.documents} facts={listing.facts} view="buyer" />
           </div>
           <div className="flex min-w-0 flex-col gap-12 lg:col-start-1 lg:row-start-3">
             <CarFacts listing={listing} />

@@ -50,7 +50,8 @@ for (const locale of LOCALES) {
     test(`spec 025 (CP-2): ${locale} desktop bands with ${count} photos`, async ({ page, request }) => {
       await resetApi(request, { featuredPhotos: count });
       const viewport = count === 5 ? 2000 : 1600;
-      await page.setViewportSize({ width: viewport, height: 900 });
+      // Tall enough that 061I's short-screen height limit leaves the 4.1 band alone.
+      await page.setViewportSize({ width: viewport, height: 1200 });
       await page.emulateMedia({ reducedMotion: "reduce" });
 
       await page.goto(`/${locale}${LISTING}`);

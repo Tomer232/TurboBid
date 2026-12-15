@@ -41,6 +41,8 @@ TABS = OBSERVERS + 1
 SOAK_SECONDS = float(os.environ.get("LIVE_SOAK_SECONDS", "20"))
 DRAIN_SECONDS = 10.0
 READY_SECONDS = 10.0
+IDLE_SECONDS = 5.0
+IDLE_POLL_SECONDS = 0.05
 
 
 def percentile(values: list[float], share: float) -> float:
@@ -196,6 +198,40 @@ def drain(reader: SseReader, seen: list[str], final: str | None) -> None:
         ),
         timeout=DRAIN_SECONDS,
     )
+
+
+@dataclass(frozen=True)
+class IdleObservation:
+    """Open streams and checked-out connections, read together in one pass."""
+
+    open_streams: int
+    pool_checked_out: int
+    waited_s: float
+
+    @property
+    def idle(self) -> bool:
+        return self.open_streams == 0 and self.pool_checked_out == 0
+
+
+def wait_until_idle(
+    open_streams: Callable[[], int],
+    pool_checked_out: Callable[[], int],
+    timeout: float,
+    clock: Callable[[], float] = time.monotonic,
+    pause: Callable[[float], None] = time.sleep,
+) -> IdleObservation:
+    """Wait, at most `timeout`, until no stream is open and no connection is checked out.
+
+    A stream counts itself out as soon as its client goes, but a read it started in a worker
+    thread, or the hub's poll already in flight, still holds its connection until the query
+    returns. Returns the first idle observation, or the last one taken at the deadline.
+    """
+    started = clock()
+    while True:
+        observed = IdleObservation(open_streams(), pool_checked_out(), clock() - started)
+        if observed.idle or observed.waited_s >= timeout:
+            return observed
+        pause(IDLE_POLL_SECONDS)
 
 
 class TabFailure(AssertionError):
@@ -397,9 +433,8 @@ def test_f3_soak_connect_disconnect_without_leaks(busy_server):
     elapsed = time.monotonic() - started
     leftover = [w.name for w in [bidder, *tabs] if w.is_alive()]
     leftover += [t.name for t in threading.enumerate() if t.name.startswith("soak")]
-    deadline = time.monotonic() + 5
-    while server.hub.open_streams and time.monotonic() < deadline:
-        time.sleep(0.05)
+    engine = server.app.state.engine
+    after = wait_until_idle(lambda: server.hub.open_streams, engine.pool.checkedout, IDLE_SECONDS)
 
     received = {i: tab.seen for i, tab in enumerate(progress) if tab.drained}
     measured = {
@@ -412,9 +447,10 @@ def test_f3_soak_connect_disconnect_without_leaks(busy_server):
         "bid_api_p95_s": percentile(bid_seconds, 0.95) if bid_seconds else None,
         "bid_api_max_s": max(bid_seconds) if bid_seconds else None,
         "max_live_readers": max((s["live_readers"] for s in samples), default=None),
-        "open_streams_after": server.hub.open_streams,
-        "pool_checked_out_after": server.app.state.engine.pool.checkedout(),
-        "pool_size": server.app.state.engine.pool.size(),
+        "open_streams_after": after.open_streams,
+        "pool_checked_out_after": after.pool_checked_out,
+        "idle_wait_s": round(after.waited_s, 2),
+        "pool_size": engine.pool.size(),
         "histories": history_summary(placed, progress),
         "samples": samples,
     }
@@ -422,14 +458,72 @@ def test_f3_soak_connect_disconnect_without_leaks(busy_server):
     assert not failures, failures
     assert not leftover, leftover
     assert delivery_problems(placed, received, TABS) == [], measured["histories"]
-    assert measured["open_streams_after"] == 0
-    assert measured["pool_checked_out_after"] == 0
+    assert measured["open_streams_after"] == 0, measured
+    assert measured["pool_checked_out_after"] == 0, measured
     assert all(s["ring"] <= server.hub._ring.maxlen for s in samples)
     held = [s["pool_connections"] for s in samples]
     assert max(held) <= 5 + 10, held  # never past the pool's limit, whatever the tab count
     # One current reader per tab, plus one being replaced: never every reader ever opened.
     assert all(s["live_readers"] <= 2 * TABS for s in samples), measured["max_live_readers"]
     assert measured["bid_api_p95_s"] <= 0.5, measured
+
+
+class SteppedClock:
+    """A clock that moves only when the wait pauses, so a timeout needs no real time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def pause(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def counts(*values: int) -> Callable[[], int]:
+    """Each call returns the next value; the last one repeats."""
+    remaining = list(values)
+    return lambda: remaining.pop(0) if len(remaining) > 1 else remaining[0]
+
+
+def at_the_deadline(observed: IdleObservation) -> bool:
+    """Taken once the timeout has passed, and no later than one more poll."""
+    return IDLE_SECONDS <= observed.waited_s < IDLE_SECONDS + 2 * IDLE_POLL_SECONDS
+
+
+@pytest.mark.nodb
+def test_idle_wait_outlasts_a_connection_still_checked_out_after_the_last_stream():
+    clock = SteppedClock()
+    observed = wait_until_idle(counts(0), counts(1, 1, 1, 0), IDLE_SECONDS, clock, clock.pause)
+    assert observed.idle
+    assert observed.waited_s == pytest.approx(3 * IDLE_POLL_SECONDS)
+
+
+@pytest.mark.nodb
+def test_idle_wait_needs_zero_streams_and_zero_checkouts_in_the_same_observation():
+    clock = SteppedClock()
+    observed = wait_until_idle(
+        counts(2, 1, 0, 0), counts(0, 0, 1, 0), IDLE_SECONDS, clock, clock.pause
+    )
+    assert observed == IdleObservation(0, 0, pytest.approx(3 * IDLE_POLL_SECONDS))
+
+
+@pytest.mark.nodb
+def test_idle_wait_reports_a_checkout_that_never_returns_at_the_deadline():
+    clock = SteppedClock()
+    observed = wait_until_idle(counts(0), counts(1), IDLE_SECONDS, clock, clock.pause)
+    assert not observed.idle
+    assert observed.pool_checked_out == 1
+    assert at_the_deadline(observed)
+
+
+@pytest.mark.nodb
+def test_idle_wait_reports_a_stream_that_never_closes_at_the_deadline():
+    clock = SteppedClock()
+    observed = wait_until_idle(counts(1), counts(0), IDLE_SECONDS, clock, clock.pause)
+    assert (observed.open_streams, observed.pool_checked_out) == (1, 0)
+    assert at_the_deadline(observed)
 
 
 class StubReader(SseReader):

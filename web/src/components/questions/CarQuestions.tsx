@@ -56,8 +56,9 @@ export function CarQuestions({ listingId, sellerId, live, initialQuestions, car,
   const showsBar = live && !own;
   useConversationSubject({ kind: "listing", listingId, title: car.title, canAsk: showsBar, own }, car);
 
+  // J4: a page remounted for another language may already list a question answered meanwhile.
   function addQuestion(question: QuestionOut) {
-    setQuestions((current) => [question, ...current]);
+    setQuestions((current) => (current.some((listed) => listed.id === question.id) ? current : [question, ...current]));
   }
 
   function replaceQuestion(replied: QuestionOut) {

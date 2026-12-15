@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SellTurnOut } from "@/lib/api/types";
 import { NEVER_TESTED_PLATE, PLATES, plateLookup } from "../../../test/fixtures.mjs";
 import { jsonResponse, renderInApp } from "../../../test/render";
@@ -26,6 +26,11 @@ function SellChatWithMessage({ text }: { text: string }) {
     </>
   );
 }
+
+// jsdom lays nothing out and has no scrolling; the browser test measures the clearance.
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+});
 
 async function takeTurn(answer: SellTurnOut, locale: "en" | "he" = "en") {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, answer));
@@ -84,5 +89,20 @@ describe("spec 060 RI-5: the model's registry comparison in the sell chat", () =
 
     expect(await screen.findByText("Found in the Ministry of Transport registry.")).toBeInTheDocument();
     expect(screen.queryByTestId("model-stats")).not.toBeInTheDocument();
+  });
+});
+
+describe("061F U5.4a: the next question comes into view clear of the composer", () => {
+  it("each new line of the log brings the end of the conversation into view", async () => {
+    await takeTurn(PLATE_ONLY);
+    await screen.findByText(/Still needed: the plate number/);
+    const reveals = vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[];
+    // The end marker is what comes into view, and it adds no scroll margin of its own: the
+    // page's scroll padding for the chat dock is the one allowance under it.
+    const endMarker = reveals.at(-1)!;
+    expect(endMarker).toHaveAttribute("aria-hidden", "true");
+    expect(endMarker.parentElement?.lastElementChild).toBe(endMarker);
+    expect(endMarker.className).not.toMatch(/\bscroll-m/);
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ block: "nearest" });
   });
 });

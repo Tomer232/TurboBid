@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { WIDE_SCREEN } from "@/components/conversation/ConversationProvider";
 
 const GLOBALS_CSS = readFileSync(join(import.meta.dirname, "globals.css"), "utf-8");
 const tokens = JSON.parse(
@@ -132,5 +133,29 @@ describe("the 44px target (spec 061C U2.3)", () => {
 
   it("offers the 2px photo radius as a Tailwind radius of the same name", () => {
     expect(declarations(GLOBALS_CSS).get("radius-photo")).toBe("var(--radius-photo)");
+  });
+});
+
+describe("the breakpoints (spec 061H U7.1b, G-16)", () => {
+  const declared = declarations(block(GLOBALS_CSS, "@theme {"));
+
+  it("puts a phone under 768px, tablet grids and sidebars at 1024px and the split at 1200px", () => {
+    expect(declared.get("breakpoint-md")).toBe("768px");
+    expect(declared.get("breakpoint-lg")).toBe("1024px");
+    expect(declared.get("breakpoint-xl")).toBe("1200px");
+  });
+
+  it("keeps every breakpoint a width, in rising order", () => {
+    const widths = ["xs", "sm", "md", "lg", "xl"].map((name) => Number.parseInt(declared.get(`breakpoint-${name}`) ?? ""));
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(widths.every(Number.isFinite)).toBe(true);
+  });
+
+  it("opens the split conversation at the same width as the xl breakpoint", () => {
+    expect(WIDE_SCREEN).toBe(`(min-width: ${declared.get("breakpoint-xl")})`);
+  });
+
+  it("writes no width of its own in a media query, so the theme stays the only source", () => {
+    expect(GLOBALS_CSS).not.toMatch(/@media[^{]*\b(width|min-width|max-width)\b/);
   });
 });

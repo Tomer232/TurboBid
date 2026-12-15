@@ -28,7 +28,10 @@ export function PhotoCollage({ photos, empty, renderPhoto }: PhotoCollageProps) 
     <div
       dir="ltr"
       className={cn(
-        "grid gap-[2px] md:aspect-[4.1] md:grid-rows-2",
+        // 061I: on a short laptop screen the band keeps its width and gives up height, never
+        // below 200px, so the price bar under it stays above the chat bar. The set width stops
+        // the height limit from narrowing the band through its ratio.
+        "grid w-full gap-[2px] md:aspect-[4.1] md:max-h-[max(200px,calc(100svh-560px))] md:grid-rows-2",
         coverOnly ? "md:grid-cols-1" : "md:grid-cols-[5fr_1.5fr_1.5fr]",
         visible.length === MAX_VISIBLE_PHOTOS ? "max-md:aspect-4/3" : "max-md:aspect-video",
       )}

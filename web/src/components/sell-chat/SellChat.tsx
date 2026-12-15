@@ -8,13 +8,18 @@ import { Button } from "@/components/ui/button";
 import type { FixedDuration, Problem, SellerListingOut } from "@/lib/api/types";
 import { inLocale } from "@/lib/localized-text";
 import { DURATIONS } from "@/lib/listing-fields";
+import { cn } from "@/lib/utils";
 import { ChatListingFiles } from "./ChatListingFiles";
 import { ChatLineItem } from "./ChatLines";
 import { SaveChanges } from "./OwnListing";
 import { SellSummary, type ReadyDraft } from "./SellSummary";
+import { useRevealNewest } from "./useRevealNewest";
 import { isEditable, type SellConversation } from "./useSellChat";
 
 const FIXED_DURATIONS = DURATIONS.filter((duration): duration is FixedDuration => duration !== "custom");
+
+// Each line of the log comes into view below the sticky desktop header (77px).
+const CLEAR_OF_HEADER = "[&>li]:scroll-mt-4 md:[&>li]:scroll-mt-24";
 
 /** SW-7: the five lengths as buttons, each a turn with no text. */
 function DurationButtons({ disabled, onChoose }: { disabled: boolean; onChoose: (duration: FixedDuration) => void }) {
@@ -60,7 +65,7 @@ function NextStep({ chat, onProblem }: NextStepProps) {
     return (
       <>
         {isEditable(listing) && <DraftTitle listing={listing} onSaved={chat.retitled} />}
-        {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} onSaved={chat.saved} />}
+        {isEditable(listing) && turn?.ready && <SaveChanges listing={listing} draft={turn.draft} chat={chat} />}
         <ChatListingFiles
           key={listing.id}
           listingId={listing.id}
@@ -74,7 +79,7 @@ function NextStep({ chat, onProblem }: NextStepProps) {
   if (turn.ready && turn.car) {
     // `ready` means nothing is missing (SL-5.9).
     const draft = turn.draft as ReadyDraft;
-    return <SellSummary key={JSON.stringify(draft)} draft={draft} car={turn.car} onCreated={chat.created} />;
+    return <SellSummary key={JSON.stringify(draft)} draft={draft} car={turn.car} chat={chat} />;
   }
   if (turn.missing.includes("duration")) {
     const choose = async (duration: FixedDuration) => {
@@ -97,6 +102,7 @@ interface SellChatProps {
  * The conversation is in the page only: a reload brings the browsing view back. */
 export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
   const t = useTranslations();
+  const { logRef, endRef } = useRevealNewest(chat.entries.length);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -108,13 +114,16 @@ export function SellChat({ chat, onBack, onProblem }: SellChatProps) {
       <p className="text-ink-muted">{t("sell_chat.intro")}</p>
       {/* The log is a live region around the list, so its lines keep their list role. */}
       <div role="log" aria-label={t("sell_chat.log_label")}>
-        <ol className="flex flex-col gap-4">
+        <ol ref={logRef} className={cn("flex flex-col gap-4", CLEAR_OF_HEADER)}>
           {chat.entries.map((entry) => (
             <ChatLineItem key={entry.id} entry={entry} />
           ))}
         </ol>
       </div>
       <NextStep chat={chat} onProblem={onProblem} />
+      {/* No scroll margin of its own: the page's scroll padding for the chat dock (globals.css)
+          already keeps what comes into view clear of the composer and its fade (061F U5.4a). */}
+      <div ref={endRef} aria-hidden="true" />
     </div>
   );
 }

@@ -4,17 +4,23 @@ import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { usePathname } from "@/i18n/navigation";
 import type { ListingLiveEvent } from "@/lib/live/events";
+import { cn } from "@/lib/utils";
 import { BANNER_VISIBLE_MS, GROUP_WINDOW_MS, type Banner } from "./announcement-state";
 import { useAnnouncements } from "./AnnouncementsProvider";
 import { PublicationSummary, publicationName } from "./PublicationSummary";
 import { ViewListingLink } from "./ViewListingLink";
 
-// Top of the window, at the inline start: clear of the bid panel (inline end), the chat bar
-// and bid bar (bottom) and the phone keyboard, and under every dialog (z-50). Below the
-// header where it is sticky (from 700px, 77px tall).
+// Top of the window: clear of the chat bar and bid bar (bottom) and the phone keyboard, and
+// under every dialog (z-50). Below the header where it is sticky (from 768px, 77px tall).
 const PLACEMENT =
-  "fixed inset-x-3 top-3 z-4 md:inset-x-auto md:start-[clamp(16px,4.3vw,56px)] md:top-[calc(77px+12px)] md:w-[min(380px,calc(100vw-32px))]";
+  "fixed inset-x-3 top-3 z-4 md:inset-x-auto md:top-[calc(77px+12px)] md:w-[min(380px,calc(100vw-32px))]";
+// 061I: at the inline end, under "Just listed", it stays off the page's heading. On a car page
+// from 1024px it takes the 280px of the "Ending soon" column, clear of the price bar and the
+// open bid panel in the main column.
+const AT_END = "md:end-[clamp(16px,4.3vw,56px)]";
+const IN_CAR_SIDEBAR = "lg:w-[280px]";
 const PANEL = "flex flex-col gap-3 rounded-md border border-ink bg-surface-0 p-3 shadow-float";
 
 /** NEW-2: the quiet, nonmodal new-listing banner and its polite announcement. It takes no
@@ -72,12 +78,13 @@ interface BannerPanelProps {
 function BannerPanel({ banner, events, unsavedChanges, onDismiss, onShowAll, onPointer, onFocusWithin }: BannerPanelProps) {
   const t = useTranslations("announcements");
   const locale = useLocale();
+  const onCarPage = usePathname().startsWith("/listings/");
   const single = events.length === 1 ? events[0] : null;
 
   return (
     <aside
       aria-label={t("banner_label")}
-      className={PLACEMENT}
+      className={cn(PLACEMENT, AT_END, onCarPage && IN_CAR_SIDEBAR)}
       onPointerEnter={() => onPointer(true)}
       onPointerLeave={() => onPointer(false)}
       onFocus={() => onFocusWithin(true)}

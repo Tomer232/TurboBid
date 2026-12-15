@@ -361,6 +361,10 @@ describe("Q-11, I-11, 049 §7 and 050.2: additional criteria", () => {
     renderHome();
     await find("80?");
     expect(screen.getByText("<b>Budget?</b>")).toBeVisible();
+    // G-13: the question back is the agent's lilac answer, its choice inside it.
+    const answer = screen.getByText("<b>Budget?</b>").closest("[data-agent-answer]")!;
+    expect(answer).toHaveClass("bg-agent");
+    expect(within(answer as HTMLElement).getByRole("button", { name: "Budget" })).toBeVisible();
     expect(screen.queryByText("No live car matches this right now.")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Budget" }));
     expect(fetch).toHaveBeenCalledTimes(1);

@@ -101,7 +101,7 @@ describe("059D D3: the compact card and the translated question", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(200, { text: "Was the gearbox replaced?" }));
     renderCarPage([legacyQuestion("not_provided", "he")], BUYER);
     const [item] = document.querySelectorAll<HTMLElement>("li[data-question-status]");
-    await act(async () => fireEvent.click(within(item).getByRole("button", { name: "Translate" })));
+    await act(async () => fireEvent.click(within(item).getByRole("button", { name: /^Translate / })));
     expect(within(item).getByText("Was the gearbox replaced?")).toBeInTheDocument();
     expect(item.querySelector("[lang=he][dir=rtl]")?.textContent).toBe("אין מידע במודעה. נשלח למוכר.");
     expect(item.textContent).not.toMatch(COACHING);

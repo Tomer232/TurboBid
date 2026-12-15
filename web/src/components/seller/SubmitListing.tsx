@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useHoldNewListings } from "@/components/announcements/AnnouncementsProvider";
 import { ProblemMessage } from "@/components/errors/ProblemMessage";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ interface SubmitListingProps {
   hasPhoto: boolean;
   uploading: boolean;
   onSubmitted: () => Promise<void>;
+  /** J9: reads the listing's status again after a submit whose outcome is unknown. */
+  recheckStatus: () => Promise<void>;
   /** 056J2: the photo review keeps the listing from being sent, with why when there is
    * something to say beside a refusal already shown. */
   galleryBlock?: { message: string | null } | null;
@@ -27,6 +29,12 @@ interface SubmitListingProps {
   galleryRefusalActive?: boolean;
 }
 
+/** J9: a lost or failed answer can follow a submit the server stored, and a status refusal can
+ * answer a second send of one it already took. Only the listing's status can tell. */
+function outcomeUncertain(problem: Problem): boolean {
+  return problem.status === 0 || problem.status >= 500 || problem.code === "invalid_transition";
+}
+
 /** W-3, AC-23: sends the listing for its checks. */
 export function SubmitListing({
   listingId,
@@ -34,6 +42,7 @@ export function SubmitListing({
   hasPhoto,
   uploading,
   onSubmitted,
+  recheckStatus,
   galleryBlock = null,
   onGalleryRefusal,
   galleryRefusalActive = false,
@@ -41,11 +50,15 @@ export function SubmitListing({
   const t = useTranslations("seller");
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Two clicks can land before React disables the button; only the first one sends.
+  const sending = useRef(false);
   // NEW-2: no banner moves the page while the seller waits for the submission's answer.
   useHoldNewListings(pending);
   const shownProblem = problem && isGalleryRefusal(problem) && !galleryRefusalActive ? null : problem;
 
   async function onSubmit() {
+    if (sending.current) return;
+    sending.current = true;
     setPending(true);
     setProblem(null);
     try {
@@ -53,9 +66,13 @@ export function SubmitListing({
       await onSubmitted();
     } catch (error) {
       const refusal = problemOf(error);
+      // A stored submit moves the listing on and this button goes with it; a read that fails
+      // or still finds the listing editable leaves the refusal and the retry to the seller.
+      if (outcomeUncertain(refusal)) await recheckStatus();
       setProblem(refusal);
       if (isGalleryRefusal(refusal)) onGalleryRefusal?.(refusal);
     } finally {
+      sending.current = false;
       setPending(false);
     }
   }

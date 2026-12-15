@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { asCard, endingSoonListing, liveListing } from "../../../test/fixtures.mjs";
 import { renderInApp } from "../../../test/render";
 import { CompactCard } from "./CompactCard";
@@ -26,6 +26,16 @@ describe("the cover photo and its fallback (061D U3.2b)", () => {
   it("U3.2b: a cover that fails to load shows the fallback, with no retry", () => {
     renderInApp(slot(FIRST));
     fireEvent.error(document.querySelector("img")!);
+    expect(screen.getByText("No photo")).toBeInTheDocument();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  // The server's page drew the cover and the browser failed it before React took over, so no
+  // error event is left to hear; the element itself says it has nothing to show.
+  it("U3.2b: a cover that failed before the page came alive shows the fallback", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    renderInApp(slot(FIRST));
     expect(screen.getByText("No photo")).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
   });

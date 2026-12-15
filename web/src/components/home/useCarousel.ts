@@ -28,8 +28,9 @@ export interface HoldHandlers {
   onBlur: (event: FocusEvent<HTMLElement>) => void;
 }
 
-/** Why a control inside the carousel holds it still: an open badge tip, or a car being opened. */
-export type HoldReason = `tip:${BadgeName}` | "opening";
+/** Why a control inside the carousel holds it still: an open badge tip, a car being opened, or
+ * the visitor's own pause (A1, WCAG 2.2.2). */
+export type HoldReason = `tip:${BadgeName}` | "opening" | "paused";
 
 export interface Carousel {
   index: number;
@@ -39,6 +40,9 @@ export interface Carousel {
   hold: (reason: HoldReason, held: boolean) => void;
   /** 059C CC-1: stops the rotation for good, as the page leaves for the shown car. */
   pause: () => void;
+  /** A1: whether the visitor paused the rotation, and the switch that pauses and resumes it. */
+  paused: boolean;
+  setPaused: (paused: boolean) => void;
   holdHandlers: HoldHandlers;
 }
 
@@ -107,6 +111,8 @@ export function useCarousel(ids: string[], initialPosition: number | (() => numb
     next: () => show(nextIndex),
     hold,
     pause: () => hold("opening", true),
+    paused: holds.has("paused"),
+    setPaused: (paused) => hold("paused", paused),
     holdHandlers: {
       onPointerEnter: () => setPointedAt(true),
       onPointerLeave: () => setPointedAt(false),

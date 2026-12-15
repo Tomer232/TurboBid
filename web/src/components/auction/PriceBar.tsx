@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ReturnLink } from "@/components/auth/ReturnLink";
 import { TimeLeftText } from "@/components/listing/TimeLeftText";
 import { useSession } from "@/components/session/SessionProvider";
@@ -261,6 +261,13 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
   // Each check of the car for a returned bid; a later one, or the owner leaving, outdates it.
   const returnCheck = useRef(0);
   const chooseAmount = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // 061E: an opened bid form or history comes into view clear of the floating question bar,
+  // whose height the page keeps as scroll padding.
+  useEffect(() => {
+    if (panel !== null) panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [panel]);
   const isLive = listing.status === "live";
   const left = isLive && listing.ends_at ? timeLeft(listing.ends_at, nowMs) : null;
   const block = isLive ? bidBlock(hasEnded, listing.minimum_bid, standing) : null;
@@ -408,7 +415,7 @@ export function PriceBar({ initialListing, initialBids }: PriceBarProps) {
         </div>
       )}
       {/* CP-8: the bid form and the history, under the bar. */}
-      <Card id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
+      <Card ref={panelRef} id={PANEL_ID} className="gap-6 border-ink px-6 py-4 max-md:px-4" hidden={panel === null}>
         {canHoldBidForm && (
           <div hidden={panel !== "bid"}>
             {/* A new account starts a new form: no amount or unsettled bid carries across. */}

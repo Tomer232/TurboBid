@@ -20,12 +20,14 @@
   --shadow-*: initial;
   --breakpoint-*: initial;
 
-  /* The widths the pages already break at. */
+  /* 061H G-16: the only breakpoint values. A phone is under md (768px): the 56px header and the
+     menu button. lg (1024px) is the tablet line for grids and sidebars. xs and sm are the narrow
+     phone steps the pages already used. */
   --breakpoint-xs: 480px;
   --breakpoint-sm: 600px;
-  --breakpoint-md: 700px;
-  --breakpoint-lg: 1000px;
-  /* Spec 049: the chat column beside the page. */
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  /* Spec 049: the chat column beside the page, the split conversation from 1200px. */
   --breakpoint-xl: 1200px;
 
   /* SH-1: the header wheel. A turn takes 1.4s; settling eases two spokes on, starting at the
@@ -228,6 +230,21 @@
     line-height: 1.08;
   }
 
+  /* 061E: page titles step down on a phone, where 56px capitals would take the screen. */
+  @variant max-md {
+    .type-h1 {
+      font-size: 40px;
+      line-height: 40px;
+    }
+  }
+
+  /* 061E: keyboard focus, opened panels and in-page jumps stop clear of the floating chat bar
+     and its haze (CB-3), so nothing they bring into view lands under it. 061H: the dock sets
+     its height, which grows with wrapped suggestions or a notice; 132px is the haze alone. */
+  html:has([data-chat-dock]) {
+    scroll-padding-block-end: calc(var(--chat-dock-clearance, 132px) + 12px);
+  }
+
   /* Labels are mono capitals in English; Hebrew has no capitals, so it reads in Heebo. */
   .type-label {
     text-transform: uppercase;
@@ -241,7 +258,8 @@
   }
 
   /* Prices line up digit under digit when they change or stack. */
-  .type-price {
+  .type-price,
+  .type-bid-confirm {
     font-variant-numeric: tabular-nums;
   }
 

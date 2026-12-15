@@ -40,7 +40,8 @@ const OUTCOME_TEXT = {
 } as const;
 
 // The Photo Finish price style, as the high bid shows it.
-const CONFIRM_AMOUNT = "font-mono text-[40px] leading-11 font-medium tracking-[-0.04em] text-ink max-md:text-[34px]";
+// U4.2c: the token style at every width; the largest allowed bid fits the dialog at 320px.
+const CONFIRM_AMOUNT = "type-bid-confirm text-ink";
 
 interface BidFormProps {
   listingId: string;

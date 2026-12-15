@@ -8,21 +8,19 @@ import { Foreign } from "@/components/text/Bidi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useRouter } from "@/i18n/navigation";
-import { createListing, writeListingText } from "@/lib/api/listing-browser";
-import { problemOf } from "@/lib/api/request";
+import { createListing } from "@/lib/api/listing-browser";
 import type {
   CarCard,
   ListingCreateIn,
   ListingTextOut,
   PersonalImportCard,
-  Problem,
   RequiredSellField,
   SellDraft,
-  SellerListingOut,
 } from "@/lib/api/types";
 import { carName, isPersonalImport } from "@/lib/car";
 import { inLocale } from "@/lib/localized-text";
 import { DraftValues, type ValueRow } from "./DraftValues";
+import type { SellConversation } from "./useSellChat";
 
 /** A draft with nothing missing: listing-service says `ready` only then (SL-5.9). */
 export type ReadyDraft = SellDraft & Required<Pick<SellDraft, RequiredSellField>>;
@@ -47,45 +45,38 @@ function createRequest(draft: ReadyDraft, text: ListingText): ListingCreateIn {
 interface SellSummaryProps {
   draft: ReadyDraft;
   car: CarCard | PersonalImportCard;
-  onCreated: (listing: SellerListingOut) => void;
+  /** The chat that keeps the create on its way and the description across a remount. */
+  chat: Pick<SellConversation, "created" | "write" | "writing" | "writeProblem" | "listingText">;
 }
 
 /** Spec 024 SW-8, SW-9, Q-17, 059E AT-5: everything the listing will say, then "Create draft".
  * The draft never waits for the description 021's route writes: a slow, failed or unsupported
  * description leaves it empty, and the title always comes from the registry. "Continue in the
  * form" stays as the older path. */
-export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
+export function SellSummary({ draft, car, chat }: SellSummaryProps) {
   const t = useTranslations("sell_chat");
   const sell = useTranslations("sell");
   const locale = useLocale();
   const router = useRouter();
   const writable = !isPersonalImport(car);
   const [text, setText] = useState<ListingText>(writable ? { kind: "writing" } : { kind: "none" });
-  const [creating, setCreating] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
   const { plate, mileage } = draft;
+  const { listingText } = chat;
 
   useEffect(() => {
     if (!writable) return;
     let current = true;
-    writeListingText({ plate, mileage }).then(
+    listingText(plate, mileage).then(
       (written) => current && setText({ kind: "written", text: written }),
       () => current && setText({ kind: "none" }),
     );
     return () => {
       current = false;
     };
-  }, [writable, plate, mileage]);
+  }, [writable, plate, mileage, listingText]);
 
-  async function create() {
-    setCreating(true);
-    setProblem(null);
-    try {
-      onCreated(await createListing(createRequest(draft, text)));
-    } catch (error) {
-      setProblem(problemOf(error));
-      setCreating(false);
-    }
+  function create() {
+    void chat.write(() => createListing(createRequest(draft, text)), chat.created);
   }
 
   function continueInForm() {
@@ -111,10 +102,10 @@ export function SellSummary({ draft, car, onCreated }: SellSummaryProps) {
       <p>{t("title_from_registry")}</p>
       {text.kind === "writing" && <p role="status">{sell("text.writing")}</p>}
       {text.kind === "none" && <p>{writable ? t("text_failed") : t("personal_import")}</p>}
-      {problem && <ProblemMessage problem={problem} />}
+      {chat.writeProblem && <ProblemMessage problem={chat.writeProblem} />}
       <div className="flex flex-wrap gap-2 gap-x-4">
-        <Button type="button" disabled={creating} onClick={() => void create()}>
-          {creating ? sell("creating") : sell("create")}
+        <Button type="button" disabled={chat.writing} onClick={create}>
+          {chat.writing ? sell("creating") : sell("create")}
         </Button>
         <Button type="button" variant="secondary" onClick={continueInForm}>
           {t("continue_in_form")}

@@ -89,7 +89,7 @@ function RegistryVerification({ listing }: { listing: ListingDetailOut }) {
 
   return (
     <details className="rounded-sm border border-line-strong px-4 open:bg-surface-1">
-      <summary className="type-body-sm cursor-pointer py-2.5 font-semibold">{t("registry_verification")}</summary>
+      <summary className="type-body-sm cursor-pointer py-3 font-semibold">{t("registry_verification")}</summary>
       <SpecRows rows={presentRows} />
     </details>
   );

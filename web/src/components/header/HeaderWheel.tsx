@@ -13,9 +13,10 @@ const MOTION_CLASS: Record<Motion, string> = {
 
 const SPOKE_ANGLES = [0, 72, 144, 216, 288];
 
-// Under 375px the signed-in Hebrew header has no room for the wheel, so it stays out there.
+// 061I: under 375px the wheel shrinks with the wordmark rather than leave it, so the logo stays
+// whole on the narrowest phones.
 const WHEEL =
-  "h-[36px] w-[54px] shrink-0 text-brand max-md:h-[29px] max-md:w-[43.5px] max-[374px]:hidden";
+  "h-[36px] w-[54px] shrink-0 text-brand max-md:h-[29px] max-md:w-[43.5px] max-[374px]:h-[14px] max-[374px]:w-[21px]";
 
 // A navigation that never commits (blocked, or failed) must not leave the wheel turning.
 const NAVIGATION_TIMEOUT_MS = 10_000;
