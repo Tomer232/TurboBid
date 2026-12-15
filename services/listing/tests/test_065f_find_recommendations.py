@@ -356,16 +356,11 @@ def test_f2_sale_intent_searches_nothing(client, model, cars):
 
 
 def test_f2_a_price_change_during_ranking_refreshes_order_notice_and_reasons(
-    app, client, model, cars, engine, monkeypatch
+    app, client, model, cars, engine
 ):
     """The only full match turns dearest while the cards are ranked. The order, the
     affordability reasons and the partial notice all come from the refreshed candidates:
     ₪200k for the camera hatchback makes ₪90k the lower median, so no car meets all three."""
-    monkeypatch.setitem(
-        app.state._state,
-        "settings",
-        replace(app.state.settings, history_origin="presentation", disclosure_publication="live"),
-    )
     rank = find.rank_candidates
 
     def rank_then_reprice(*arguments: Any) -> Any:
@@ -373,8 +368,12 @@ def test_f2_a_price_change_during_ranking_refreshes_order_notice_and_reasons(
         set_price(engine, cars["hatch_camera"], 200_000)
         return ranked
 
-    monkeypatch.setattr(find, "rank_candidates", rank_then_reprice)
-    body = find_cars(client, model, STUDENT_IN_TEL_AVIV["en"], "en", LIFESTYLE)
+    live = replace(app.state.settings, history_origin="presentation", disclosure_publication="live")
+    # Restored here, before the fixtures that changed the settings restore theirs.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(app.state._state, "settings", live)
+        patch.setattr(find, "rank_candidates", rank_then_reprice)
+        body = find_cars(client, model, STUDENT_IN_TEL_AVIV["en"], "en", LIFESTYLE)
 
     # Refreshed points: hatch_plain 2 (compact, ₪60k), sedan_braking 2 (parking, ₪90k),
     # hatch_camera 2 (compact, parking), suv_large 1. Live mode ranks by the publication's
