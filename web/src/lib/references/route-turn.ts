@@ -116,6 +116,20 @@ function describesWantedCar(words: string): boolean {
   return (WANTED_CUE_EN.test(text) && SOME_CAR_EN.test(text)) || (WANTED_CUE_HE.test(text) && SOME_CAR_HE.test(text));
 }
 
+// A price in a shopping phrase sorts the search. A question, a pick from the visible
+// set or a reference to a specific car still goes through the listing resolver.
+const CAR_CATEGORY_EN = /\b(?:cars?|vehicles?|suvs?|hatchbacks?|sedans?|minivans?|jeeps?|crossovers?|hybrids?|automatics?|evs?|trucks?|vans?)\b/iu;
+const CAR_CATEGORY_HE = /(?<![א-ת])ה?(?:רכב|רכבים|מכונית|מכוניות|אוטו|ג['׳]יפ|משפחתית|היברידית|חשמלית|ג['׳]יפון)(?![א-ת])/u;
+const PRICE_REFINEMENT = /^(?:(?:and )?(?:now|instead|sort by|order by)\b|ו?(?:עכשיו|כעת|במקום|מיין לפי|לפי)(?![א-ת]))/iu;
+const VISIBLE_SET = /\b(?:here|these|those|shown|visible|on screen)\b|(?<![א-ת])(?:כאן|פה|האלה|האלו|מאלה|מבין|בתוצאות|במסך|על המסך)(?![א-ת])/iu;
+
+function sortsSearch(words: string, reference: CarReference): boolean {
+  if (!reference.price || reference.ordinal || reference.side || reference.pronoun || reference.plural) return false;
+  const text = words.normalize("NFKC").replace(/\s+/g, " ").trim();
+  if (isQuestion(text) || VISIBLE_SET.test(text)) return false;
+  return PRICE_REFINEMENT.test(text) || CAR_CATEGORY_EN.test(text) || CAR_CATEGORY_HE.test(text);
+}
+
 type WordsIntent = "sell" | "find" | CarIntent;
 
 function intentOf(words: string): WordsIntent {
@@ -148,14 +162,14 @@ export function routeTurn(previous: ReferenceState, { turnId, words, view, facts
     ({ route, listingIds, words, clarification, turnId, explorationId: state.explorationId });
 
   if (intent === "find" || intent === "sell") return findTurn(state, decide, view, intent);
-  if (intent === "ask" && describesWantedCar(words)) return findTurn(state, decide, view);
+  const reference = readReference(words);
+  if (intent === "ask" && (describesWantedCar(words) || sortsSearch(words, reference))) return findTurn(state, decide, view);
 
   const shown = candidatesOf(view.visible, facts);
   // A car the listing service reports gone is neither remembered nor what "it" means any more.
   const gone = (listingId: string) => facts?.get(listingId)?.live === false;
   const remembered = [...state.known.values()].filter((car) => !gone(car.listingId) && !shown.some((seen) => seen.listingId === car.listingId));
   const pool = [...shown, ...remembered];
-  const reference = readReference(words);
   const target = currentTarget(state, view).filter((listingId) => !gone(listingId));
 
   if (state.pending) {

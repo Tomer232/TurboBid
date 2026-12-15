@@ -75,6 +75,39 @@ function send(state: ReferenceState, words: string, view = viewOf(HOME_HE), fact
   return routeTurn(state, { turnId: view.turnId, words, view, facts });
 }
 
+describe("065I DJ-7: price sorting versus picking a visible car", () => {
+  const cards = [
+    { ...HOME_HE[0], name: "Toyota Yaris", price: 52_000 },
+    { ...HOME_HE[1], name: "Mitsubishi Space Star", price: 38_000 },
+  ];
+
+  it.each([
+    "רכב המשפחה הזול ביותר", "רכב שטח הכי זול", "המכונית המשפחתית היקרה ביותר",
+    "Cheapest family car", "the least expensive SUV", "most expensive sports car",
+    "ועכשיו הכי זול", "and now the cheapest",
+  ])("searches for %s even with priced cards on screen", (words) => {
+    expect(send(INITIAL_REFERENCE_STATE, words, viewOf(cards)).decision).toMatchObject({ route: "find", listingIds: [] });
+  });
+
+  it("forgets the pre-Buy car and does not make a price sort the target of a bid", () => {
+    const previous = send(INITIAL_REFERENCE_STATE, "what year is the Toyota?", viewOf(cards));
+    expect(previous.decision.listingIds).toEqual([TOYOTA]);
+    const fresh = viewOf(cards, { viewGeneration: 2 });
+    const search = send(startExploration(previous.state), "רכב המשפחה הזול ביותר", fresh);
+    expect(search.state.lastTargetIds).toEqual([]);
+    expect(search.state.known.size).toBe(0);
+    expect(send(search.state, "תציע עליו", viewOf(cards, { viewGeneration: 2 })).decision.route).toBe("clarify");
+  });
+
+  it.each([
+    ["which of these is cheapest?", "ask"], ["איזה מהרכבים האלה הכי זול?", "ask"],
+    ["does the cheapest car have a sunroof?", "ask"], ["לרכב הזול יש גג נפתח?", "ask"],
+    ["the cheapest car here", "ask"], ["תציע על הרכב הזול ביותר", "bid"],
+  ])("keeps %s about the visible Mitsubishi", (words, route) => {
+    expect(send(INITIAL_REFERENCE_STATE, words, viewOf(cards)).decision).toMatchObject({ route, listingIds: [MITSUBISHI] });
+  });
+});
+
 describe("065H H1: the conversation follows the car the buyer means", () => {
   it("resolves the blue car, moves to the named Mitsubishi and bids on it", () => {
     const blue = send(INITIAL_REFERENCE_STATE, "לרכב הכחול יש אורות אוטומטיים?");

@@ -4,4 +4,6 @@
 
 ### Changed
 
+- 065I keeps price searches such as “Cheapest family car” and follow-ups such as “and now the cheapest” in Find. Questions about the cheapest car on screen still use the listing.
+
 - 065I: the first question on a car page opens the conversation at once, as the first turn from home does, and its answer, sources link and status show there; a phone keeps the car in front with the answer in the thin card. A failed answer reads as failed in the conversation and stays beside the bar with the question kept to send again, never as sent to the seller.
