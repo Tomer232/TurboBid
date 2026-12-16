@@ -1160,6 +1160,36 @@ describe("065B B3: the registry's last-test reading starts the draft's km", () =
     expect(registryLines(returned)).toHaveLength(0);
   });
 
+  async function guestSignsIn(saved: SellDraftTerms) {
+    const server = serverDraft(saved);
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(PLATES.ok);
+    await settle();
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    const mileageSent = api.changeSellDraft.mock.calls.map(([, change]) => (change as SellDraftPatchIn).mileage).filter((km) => km !== undefined);
+    return { server, returned, mileageSent };
+  }
+
+  it("B3: a guest who signs in to a draft already holding 95,000 km keeps 95,000, and no write sends 79,800", async () => {
+    const { server, returned, mileageSent } = await guestSignsIn({ starting_price: 45_000, duration: "7d", mileage: 95_000 });
+    expect(returned.state.terms.mileage).toBe(95_000);
+    expect(returned.state.readingSource).not.toBe("registry");
+    expect(server.terms().mileage).toBe(95_000);
+    expect(mileageSent).not.toContain(LAST_TEST.km);
+    expect(registryLines(returned)).toHaveLength(0);
+  });
+
+  it("B3: a guest who signs in to a draft holding no km gets 79,800, saved once without a second line", async () => {
+    const { server, returned, mileageSent } = await guestSignsIn({ starting_price: 45_000, duration: "7d" });
+    expect(returned.state).toMatchObject({ readingSource: "registry", terms: { mileage: LAST_TEST.km } });
+    expect(server.terms().mileage).toBe(LAST_TEST.km);
+    expect(mileageSent).toEqual([LAST_TEST.km]);
+    expect(registryLines(returned)).toHaveLength(0);
+  });
+
   it("B3: a reload keeps the km and does not repeat the line", async () => {
     const intake = await pricedCar();
     const saves = api.changeSellDraft.mock.calls.length;

@@ -378,9 +378,12 @@ export class SellerIntake {
     void this.writes.start();
   }
 
-  /** The terms typed for this car so far, which the first save sends. */
+  /** The terms typed for this car so far, which the first save sends. The registry's reading is
+   * not sent: it never beats km the seller's draft already holds (B3). */
   private typedTerms(): IntakeTerms {
-    return Object.fromEntries(TERM_FIELDS.filter((field) => this.state.terms[field] !== undefined).map((field) => [field, this.state.terms[field]]));
+    const { terms, readingSource } = this.state;
+    const sent = TERM_FIELDS.filter((field) => terms[field] !== undefined && !(field === "mileage" && readingSource === "registry"));
+    return Object.fromEntries(sent.map((field) => [field, terms[field]]));
   }
 
   private written(outcome: WriteOutcome): void {
@@ -422,10 +425,13 @@ export class SellerIntake {
       }
     }
     const defaults = Object.fromEntries(Object.entries(DEFAULT_TERMS).filter(([field]) => terms[field as TermField] === undefined));
+    // Km the draft holds that are not the registry's reading are the draft's own.
+    const ownKm = this.state.readingSource === "registry" && terms.mileage !== undefined && terms.mileage !== registryKm(this.state.car);
     this.update({
       terms: { ...terms, ...defaults }, intakeId: draft.id, files: draft.files ?? [], revision: writes.currentRevision,
       save: writes.busy ? "saving" : "saved", title: draft.title,
       manualTitle: writes.isUnsaved("title_overrides") ? this.state.manualTitle : manualTitleOf(draft),
+      ...(ownKm && { readingSource: null }),
     });
     if (!this.uploads) {
       this.startUploads(writes, draft);
