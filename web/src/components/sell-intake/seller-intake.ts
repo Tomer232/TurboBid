@@ -32,6 +32,8 @@ export type IntakeLine =
   | { kind: "ask"; topic: "plate" | "starting_price" | "photos" | "mileage" }
   | { kind: "car"; plate: string; car: CarCard | PersonalImportCard; lookup: PlateLookupOut }
   | { kind: "value"; field: TermField; value: number | string }
+  /** 065B B3: the km the draft starts from, read at the car's last annual test. */
+  | { kind: "registry_mileage"; km: number; date: string | null }
   /** 065E: a claim the card leaves out, and why. */
   | { kind: "unsupported"; claim: ClaimName; reason: UnsupportedClaim["reason"] }
   | { kind: "problem"; problem: Problem }
@@ -44,8 +46,9 @@ export type IntakeEntry = IntakeLine & { id: number };
 /** Whether the draft is saved: never before sign-in, and not while saving is switched off. */
 export type SaveState = "none" | "sign_in" | "saving" | "saved" | "failed" | "disabled";
 
-/** Where the meter reading came from: typed by the seller or read from an uploaded meter. */
-export type ReadingSource = "typed" | "meter";
+/** Where the meter reading came from: typed by the seller, read from an uploaded meter, or the
+ * registry's reading at the car's last test, which the draft starts from until either replaces it. */
+export type ReadingSource = "typed" | "meter" | "registry";
 
 export interface IntakeState {
   entries: IntakeEntry[];
@@ -220,7 +223,8 @@ export class SellerIntake {
 
   /** 065D: the seller's files finished or were skipped, with the meter reading if one was read.
    * Typed km always win. Without a reading any more (its meter removed, or contradicted by
-   * another), km that came from a meter are cleared and asked for once. */
+   * another), km that came from a meter go back to the registry's reading, or are cleared and
+   * asked for once when the car has none. */
   filesSettled(reading: number | null): void {
     this.update({ filesSettled: true });
     const { readingSource, terms } = this.state;
@@ -374,9 +378,12 @@ export class SellerIntake {
     void this.writes.start();
   }
 
-  /** The terms typed for this car so far, which the first save sends. */
+  /** The terms typed for this car so far, which the first save sends. The registry's reading is
+   * not sent: it never beats km the seller's draft already holds (B3). */
   private typedTerms(): IntakeTerms {
-    return Object.fromEntries(TERM_FIELDS.filter((field) => this.state.terms[field] !== undefined).map((field) => [field, this.state.terms[field]]));
+    const { terms, readingSource } = this.state;
+    const sent = TERM_FIELDS.filter((field) => terms[field] !== undefined && !(field === "mileage" && readingSource === "registry"));
+    return Object.fromEntries(sent.map((field) => [field, terms[field]]));
   }
 
   private written(outcome: WriteOutcome): void {
@@ -418,10 +425,13 @@ export class SellerIntake {
       }
     }
     const defaults = Object.fromEntries(Object.entries(DEFAULT_TERMS).filter(([field]) => terms[field as TermField] === undefined));
+    // Km the draft holds that are not the registry's reading are the draft's own.
+    const ownKm = this.state.readingSource === "registry" && terms.mileage !== undefined && terms.mileage !== registryKm(this.state.car);
     this.update({
       terms: { ...terms, ...defaults }, intakeId: draft.id, files: draft.files ?? [], revision: writes.currentRevision,
       save: writes.busy ? "saving" : "saved", title: draft.title,
       manualTitle: writes.isUnsaved("title_overrides") ? this.state.manualTitle : manualTitleOf(draft),
+      ...(ownKm && { readingSource: null }),
     });
     if (!this.uploads) {
       this.startUploads(writes, draft);
@@ -494,10 +504,29 @@ export class SellerIntake {
   }
 
   private withdrawMeterReading(): void {
+    const km = registryKm(this.state.car);
+    if (km !== null) return this.startFromRegistry(km);
     const terms = { ...this.state.terms };
     delete terms.mileage;
     this.update({ terms, readingSource: null });
     this.writes?.queue({ mileage: null });
+    this.remember();
+  }
+
+  /** B3: a car with a last-test reading starts from it instead of a km question, once the saved
+   * draft's own km are known, so a saved reading is never replaced. Said once; saved like typed km. */
+  private useRegistryKm(): void {
+    const { car, terms, readingSource, intakeId } = this.state;
+    const km = registryKm(car);
+    const draftKnown = this.account !== undefined && (!this.writes || intakeId !== null);
+    if (!car || isPersonalImport(car) || km === null || terms.mileage !== undefined || !draftKnown) return;
+    if (readingSource !== "registry") this.say({ kind: "registry_mileage", km, date: car.last_test_date ?? null });
+    this.startFromRegistry(km);
+  }
+
+  private startFromRegistry(km: number): void {
+    this.update({ terms: { ...this.state.terms, mileage: km }, readingSource: "registry" });
+    this.saveDraft({ mileage: km }, null, true);
     this.remember();
   }
 
@@ -679,9 +708,11 @@ export class SellerIntake {
   /** The next question, asked once: the price, then photos with the optional licence and meter,
    * then the kilometres once files have settled without a reading. Optional terms are never asked. */
   private askNext(): void {
-    const { plate, destination, terms, photosAsked, filesSettled, mileageAsked, reading } = this.state;
+    const { plate, destination, reading } = this.state;
     // The parser or the resumed draft may still bring the answer; they ask once they arrive.
     if (!plate || destination || reading || this.awaitingDraft()) return;
+    this.useRegistryKm();
+    const { terms, photosAsked, filesSettled, mileageAsked } = this.state;
     if (terms.starting_price === undefined) return this.ask("starting_price");
     if (!photosAsked) {
       this.update({ photosAsked: true, asked: null });

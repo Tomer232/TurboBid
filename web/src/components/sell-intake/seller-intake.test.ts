@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
 import type { DraftFileOut, PlateLookupOut, Problem, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
-import { plateLookup, PLATES, REGISTRY_MILEAGE } from "../../../test/fixtures.mjs";
+import { NEVER_TESTED_PLATE, plateLookup, PLATES } from "../../../test/fixtures.mjs";
 import { SERVER_CALLS } from "@/components/draft-preview/publication";
-import { forgetStoredIntake } from "./intake-storage";
+import { publishBlockers } from "@/components/draft-preview/preview-card";
+import { forgetStoredIntake, storeIntake } from "./intake-storage";
 import { SellerIntake, type IntakeEntry } from "./seller-intake";
 
 const api = vi.hoisted(() => ({
@@ -74,6 +75,14 @@ function parsed(draft: SellTurnOut["draft"], problems: SellTurnOut["problems"] =
   return { draft, car: null, listing: null, missing: [], problems, ready: false };
 }
 
+/** The registry's answer with no last-test reading, so the km are the seller's to give; the B3
+ * cases cover a car with one. */
+function lookUpWithoutReading(plate: string): PlateLookupOut {
+  const lookup = plateLookup(plate);
+  if (!lookup.car || !("last_test_km" in lookup.car)) return lookup;
+  return { ...lookup, car: { ...lookup.car, last_test_km: null, last_test_date: null } };
+}
+
 function signedIn(): SellerIntake {
   const intake = new SellerIntake();
   intake.setAccount(ACCOUNT);
@@ -87,6 +96,10 @@ beforeEach(() => {
 });
 
 describe("065B B1: the price question comes before the registry answers", () => {
+  beforeEach(() => {
+    api.lookUpPlate.mockImplementation(async (plate: string) => lookUpWithoutReading(plate));
+  });
+
   it("asks the price at once, takes an early price for that plate, then saves both terms in one change", async () => {
     serverDraft();
     const lookup = deferred<PlateLookupOut>();
@@ -99,7 +112,7 @@ describe("065B B1: the price question comes before the registry answers", () => 
     expect(intake.state.terms.starting_price).toBe(45_000);
     expect(api.startSellDraft).not.toHaveBeenCalled();
 
-    lookup.resolve(plateLookup(PLATES.ok));
+    lookup.resolve(lookUpWithoutReading(PLATES.ok));
     await settle();
     expect(api.sendSellTurn).not.toHaveBeenCalled();
     expect(api.startSellDraft).toHaveBeenCalledWith(PLATES.ok, expect.any(String));
@@ -129,7 +142,7 @@ describe("065B B1: the price question comes before the registry answers", () => 
     void intake.start(`sell ${OTHER_PLATE}`);
     await intake.submit("45000");
     await intake.submit("12-345-678");
-    first.resolve(plateLookup(OTHER_PLATE));
+    first.resolve(lookUpWithoutReading(OTHER_PLATE));
     await settle();
 
     expect(intake.state.plate).toBe(PLATES.ok);
@@ -297,6 +310,10 @@ describe("065B B1: the price question comes before the registry answers", () => 
 });
 
 describe("065B B2: a number answers only the question asked", () => {
+  beforeEach(() => {
+    api.lookUpPlate.mockImplementation(async (plate: string) => lookUpWithoutReading(plate));
+  });
+
   async function pricedCar(server = serverDraft()) {
     const intake = signedIn();
     await intake.start(PLATES.ok);
@@ -312,13 +329,11 @@ describe("065B B2: a number answers only the question asked", () => {
     expect(api.sendSellTurn).not.toHaveBeenCalled();
   });
 
-  it("asks the kilometres once files settle without a reading, refusing a reading below the registry", async () => {
+  it("asks the kilometres once files settle without a reading", async () => {
     const intake = await pricedCar();
     intake.filesSettled(null);
     intake.filesSettled(null);
     expect(topics(intake.state.entries).filter((topic) => topic === "ask:mileage")).toHaveLength(1);
-    await intake.submit(String(REGISTRY_MILEAGE.km - 1));
-    expect(topics(intake.state.entries).slice(-2)).toEqual(["problem:mileage_below_registry", "ask:mileage"]);
     await intake.submit("90,000");
     await settle();
     expect(intake.state.terms.mileage).toBe(90_000);
@@ -385,6 +400,10 @@ describe("065B B2: a number answers only the question asked", () => {
 });
 
 describe("065B review: early guest terms and a refused price after the draft starts", () => {
+  beforeEach(() => {
+    api.lookUpPlate.mockImplementation(async (plate: string) => lookUpWithoutReading(plate));
+  });
+
   function priceQuestions(intake: SellerIntake): number {
     return topics(intake.state.entries).filter((topic) => topic === "ask:starting_price").length;
   }
@@ -397,7 +416,7 @@ describe("065B review: early guest terms and a refused price after the draft sta
     visitor.setAccount(null);
     void visitor.start(PLATES.ok);
     await visitor.submit("45000");
-    lookup.resolve(plateLookup(PLATES.ok));
+    lookup.resolve(lookUpWithoutReading(PLATES.ok));
     await settle();
     expect(visitor.state.save).toBe("sign_in");
     expect(JSON.parse(sessionStorage.getItem("turbobid.sell.intake")!)).toEqual({
@@ -450,7 +469,7 @@ describe("065B review: early guest terms and a refused price after the draft sta
     await intake.start("למכור 12-345-678 ב-100");
     expect(priceQuestions(intake)).toBe(1);
 
-    lookup.resolve(plateLookup(PLATES.ok));
+    lookup.resolve(lookUpWithoutReading(PLATES.ok));
     await settle();
     expect(intake.state.intakeId).toBe(DRAFT_ID);
     expect(priceQuestions(intake)).toBe(1);
@@ -471,6 +490,10 @@ describe("065B review: early guest terms and a refused price after the draft sta
 });
 
 describe("065D: km from a meter photo, and file writes beside the conversation's saves", () => {
+  beforeEach(() => {
+    api.lookUpPlate.mockImplementation(async (plate: string) => lookUpWithoutReading(plate));
+  });
+
   async function pricedCar() {
     const server = serverDraft();
     const intake = signedIn();
@@ -995,5 +1018,188 @@ describe("PD-4: the seller deletes the open draft and Sell opens empty", () => {
     expect(intake.state.destination).toEqual(destination);
     expect(intake.canDeleteDraft()).toBe(false);
     expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+  });
+});
+
+describe("065B B3: the registry's last-test reading starts the draft's km", () => {
+  const LAST_TEST = { km: 79_800, date: "2026-05-14" };
+
+  beforeEach(() => {
+    api.lookUpPlate.mockImplementation(async (plate: string) => {
+      const lookup = plateLookup(plate);
+      if (plate !== PLATES.ok) return lookup;
+      return { ...lookup, car: { ...lookup.car, last_test_km: LAST_TEST.km, last_test_date: LAST_TEST.date } };
+    });
+  });
+
+  function registryLines(intake: SellerIntake): IntakeEntry[] {
+    return intake.state.entries.filter((entry) => entry.kind === "registry_mileage");
+  }
+
+  function mileageQuestions(intake: SellerIntake): number {
+    return topics(intake.state.entries).filter((topic) => topic === "ask:mileage").length;
+  }
+
+  async function pricedCar() {
+    const server = serverDraft();
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await intake.submit("45000");
+    await settle();
+    return Object.assign(intake, { server });
+  }
+
+  it("B3: takes 79,800 km as the draft's km, says it once with the test date, and asks no km", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(null);
+    intake.filesSettled(null);
+    await settle();
+
+    expect(intake.state.terms.mileage).toBe(LAST_TEST.km);
+    expect(intake.state.readingSource).toBe("registry");
+    expect(registryLines(intake)).toEqual([expect.objectContaining({ km: LAST_TEST.km, date: LAST_TEST.date })]);
+    expect(mileageQuestions(intake)).toBe(0);
+    expect(intake.server.terms().mileage).toBe(LAST_TEST.km);
+    const { terms, files } = intake.state;
+    expect(publishBlockers({ terms, files, filesSettled: true, unsavedWork: false })).not.toContain("mileage");
+  });
+
+  it("B3: typing 85,000 replaces it; typing 70,000 is refused with mileage_below_registry and it stays 79,800", async () => {
+    const intake = await pricedCar();
+    await intake.submit("70,000 ק״מ");
+    await settle();
+    expect(topics(intake.state.entries)).toContain("problem:mileage_below_registry");
+    expect(intake.state.terms.mileage).toBe(LAST_TEST.km);
+    expect(intake.server.terms().mileage).toBe(LAST_TEST.km);
+
+    await intake.submit("85,000 ק״מ");
+    await settle();
+    expect(intake.state.terms.mileage).toBe(85_000);
+    expect(intake.state.readingSource).toBe("typed");
+    expect(intake.server.terms().mileage).toBe(85_000);
+    expect(registryLines(intake)).toHaveLength(1);
+  });
+
+  it("B3: a meter reading of 90,000 replaces it, and removing that meter returns 79,800", async () => {
+    const intake = await pricedCar();
+    intake.filesSettled(90_000);
+    await settle();
+    expect(intake.state).toMatchObject({ readingSource: "meter", terms: { mileage: 90_000 } });
+    expect(intake.server.terms().mileage).toBe(90_000);
+
+    intake.filesSettled(null);
+    await settle();
+    expect(intake.state).toMatchObject({ readingSource: "registry", terms: { mileage: LAST_TEST.km } });
+    expect(intake.server.terms().mileage).toBe(LAST_TEST.km);
+    expect(registryLines(intake)).toHaveLength(1);
+    expect(mileageQuestions(intake)).toBe(0);
+  });
+
+  it("B3: a resumed draft with a saved km keeps it and gets no line, even when the car answers before the draft", async () => {
+    serverDraft({ starting_price: 45_000, duration: "7d", mileage: 95_000 });
+    storeIntake({ account: ACCOUNT, plate: PLATES.ok, intakeId: DRAFT_ID, terms: {} });
+    const saved = deferred<SellDraftOut>();
+    const start = api.startSellDraft.getMockImplementation()!;
+    api.startSellDraft.mockImplementationOnce(async () => {
+      await saved.promise;
+      return start();
+    });
+    const resumed = signedIn();
+    await resumed.start(null);
+    await settle();
+    expect(resumed.state.car).not.toBeNull();
+    expect(resumed.state.terms.mileage).toBeUndefined();
+
+    saved.resolve(draftOut(1));
+    await settle();
+    expect(resumed.state.terms.mileage).toBe(95_000);
+    expect(registryLines(resumed)).toHaveLength(0);
+    expect(api.changeSellDraft).not.toHaveBeenCalled();
+  });
+
+  it("B3: a resumed draft saved without a km gets the reading", async () => {
+    const server = serverDraft({ starting_price: 45_000, duration: "7d" });
+    storeIntake({ account: ACCOUNT, plate: PLATES.ok, intakeId: DRAFT_ID, terms: {} });
+    const resumed = signedIn();
+    await resumed.start(null);
+    await settle();
+    expect(resumed.state.terms.mileage).toBe(LAST_TEST.km);
+    expect(registryLines(resumed)).toHaveLength(1);
+    expect(server.terms().mileage).toBe(LAST_TEST.km);
+  });
+
+  it("B3: a car without last_test_km is asked for its km as before", async () => {
+    serverDraft();
+    const intake = signedIn();
+    await intake.start(NEVER_TESTED_PLATE);
+    await intake.submit("45000");
+    await settle();
+    intake.filesSettled(null);
+    await settle();
+    expect(intake.state.terms.mileage).toBeUndefined();
+    expect(registryLines(intake)).toHaveLength(0);
+    expect(mileageQuestions(intake)).toBe(1);
+  });
+
+  it("B3: before sign-in nothing is written, and the reading goes into the draft after the return", async () => {
+    const server = serverDraft();
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(PLATES.ok);
+    await visitor.submit("45000");
+    await settle();
+    expect(visitor.state.terms.mileage).toBe(LAST_TEST.km);
+    expect(registryLines(visitor)).toHaveLength(1);
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(api.changeSellDraft).not.toHaveBeenCalled();
+
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    expect(server.terms().mileage).toBe(LAST_TEST.km);
+    expect(registryLines(returned)).toHaveLength(0);
+  });
+
+  async function guestSignsIn(saved: SellDraftTerms) {
+    const server = serverDraft(saved);
+    const visitor = new SellerIntake();
+    visitor.setAccount(null);
+    await visitor.start(PLATES.ok);
+    await settle();
+    const returned = signedIn();
+    await returned.start(null);
+    await settle();
+    const mileageSent = api.changeSellDraft.mock.calls.map(([, change]) => (change as SellDraftPatchIn).mileage).filter((km) => km !== undefined);
+    return { server, returned, mileageSent };
+  }
+
+  it("B3: a guest who signs in to a draft already holding 95,000 km keeps 95,000, and no write sends 79,800", async () => {
+    const { server, returned, mileageSent } = await guestSignsIn({ starting_price: 45_000, duration: "7d", mileage: 95_000 });
+    expect(returned.state.terms.mileage).toBe(95_000);
+    expect(returned.state.readingSource).not.toBe("registry");
+    expect(server.terms().mileage).toBe(95_000);
+    expect(mileageSent).not.toContain(LAST_TEST.km);
+    expect(registryLines(returned)).toHaveLength(0);
+  });
+
+  it("B3: a guest who signs in to a draft holding no km gets 79,800, saved once without a second line", async () => {
+    const { server, returned, mileageSent } = await guestSignsIn({ starting_price: 45_000, duration: "7d" });
+    expect(returned.state).toMatchObject({ readingSource: "registry", terms: { mileage: LAST_TEST.km } });
+    expect(server.terms().mileage).toBe(LAST_TEST.km);
+    expect(mileageSent).toEqual([LAST_TEST.km]);
+    expect(registryLines(returned)).toHaveLength(0);
+  });
+
+  it("B3: a reload keeps the km and does not repeat the line", async () => {
+    const intake = await pricedCar();
+    const saves = api.changeSellDraft.mock.calls.length;
+
+    const reloaded = signedIn();
+    await reloaded.start(null);
+    await settle();
+    expect(reloaded.state).toMatchObject({ readingSource: "registry", terms: { mileage: LAST_TEST.km } });
+    expect(registryLines(reloaded)).toHaveLength(0);
+    expect(api.changeSellDraft).toHaveBeenCalledTimes(saves);
+    expect(intake.server.terms().mileage).toBe(LAST_TEST.km);
   });
 });

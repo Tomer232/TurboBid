@@ -43,6 +43,15 @@ function ValueLine({ line }: { line: Extract<IntakeLine, { kind: "value" }> }) {
   return <p>{t.rich(`seller_intake.value.${field}`, { amount: formats.price(Number(value)), ...BIDI_TAGS })}</p>;
 }
 
+/** B3: the km the draft starts from, with the annual test they were read at. */
+function RegistryMileageLine({ line }: { line: Extract<IntakeLine, { kind: "registry_mileage" }> }) {
+  const t = useTranslations("seller_intake");
+  const formats = useFormats();
+  const km = formats.number(line.km);
+  if (!line.date) return <p>{t.rich("value.mileage", { km, ...BIDI_TAGS })}</p>;
+  return <p>{t.rich("registry_mileage", { km, date: formats.date(line.date), ...BIDI_TAGS })}</p>;
+}
+
 function IntakeLineItem({ entry, previewPlate, destination }: {
   entry: IntakeEntry;
   previewPlate: string | null;
@@ -63,6 +72,8 @@ function IntakeLineItem({ entry, previewPlate, destination }: {
       );
     case "value":
       return <TurboBidLine><ValueLine line={entry} /></TurboBidLine>;
+    case "registry_mileage":
+      return <TurboBidLine><RegistryMileageLine line={entry} /></TurboBidLine>;
     case "problem":
       return <TurboBidLine><ProblemMessage problem={entry.problem} /></TurboBidLine>;
     case "unsupported":

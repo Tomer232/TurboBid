@@ -1182,6 +1182,7 @@
     "ask_starting_price": "What price should the auction open at?",
     "ask_photos": "Now add photos of the car. You can add the vehicle licence and a photo of the odometer with them, if you have them.",
     "ask_mileage": "How many km has the car done?",
+    "registry_mileage": "The Ministry of Transport registry shows <ltr>{km}</ltr> km, from the annual test on <ltr>{date}</ltr>. If the car has done more, tell me.",
     "value": {
       "starting_price": "Opening price: <ltr>{amount}</ltr>.",
       "mileage": "Mileage: <ltr>{km}</ltr> km.",
