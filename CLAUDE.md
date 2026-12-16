@@ -16,6 +16,19 @@ For now, Tomer has requested local and mocked tests only. Leave AWS resources un
 
 Tomer, 8 Dec 2026: finish and verify the core user journeys on the deployed site before spending a sprint on styling, spacing or other visual polish. Start with listing Q&A, seller follow-up and document upload through retrieval. A UI defect that prevents someone from completing a flow is a functional bug and takes priority. Keep the next live check and its actual result in [project status](docs/status.md). Use real listing evidence to judge answer quality in Hebrew and English.
 
+## Test ownership and CI/CD efficiency (Tomer, 14 Dec 2026)
+
+**Before assigning tests**, the Architect checks TomerLaptop and TomerPC for reachability, current jobs and available resources. Check T3 on both machines and the CI runs for the revision. Give every Builder this rule, including on branches that predate it.
+
+- **One shared plan.** The coordinating T3 chat records one row per job before work starts. Include owner, machine, commit, test selection or shard, reserved resources, start time and log location. Check for existing coverage first. Only the coordinator assigns or transfers a reservation. Record the result, failures and release of resources at handoff. Confirm the old job stopped before reassigning its resources.
+- **Keep the daily loop small.** Builders run changed cases and direct dependents. Start with a reproducer for a fix. A shared contract change warrants checks on both sides. Explain any wider selection first. Save the full suite for CI and required integrated checkpoints. Do not launch a full listing or browser suite per branch.
+- **Two machines, two browser jobs at most.** Reserve one browser job per machine, including manual browser checks. Keep Playwright at one worker per job. Multiple contexts within one scenario are fine. Give each machine independent work when useful. Balance by recent duration and available capacity. For a small change, use one machine. If one is unavailable, queue only the uncovered work on the other.
+- **Isolate every writer.** Use a separate checkout, build output, test database, mock state, ports, browser profile and logs for each job. Verify ownership before reusing a server, resetting data or stopping processes. Keep heavy jobs apart when they compete for CPU, memory or disk. Run timing and load checks on an otherwise idle host.
+- **Check the setup first.** Confirm the exact revision, dependencies and local targets. Build the web app with `LISTING_API_URL=http://127.0.0.1:<MOCK_API_PORT>` matching the test mock. Check the rewrite and one representative browser journey before a long run. Check database connectivity and pgvector before database tests. Stop an invalid run early and retain its log.
+- **Split a large run once.** Use the same committed revision, compatible environments and identical test selection. For Playwright use `--shard=1/2` and `--shard=2/2`. For listing pytest set `TEST_SHARD_TOTAL=2` with `TEST_SHARD_INDEX=1` and `2` respectively. Compare collected test IDs and order before splitting by position. If they differ, assign explicit disjoint files instead. Confirm every planned case is accounted for across both reports, including skips. Never combine different revisions into one pass.
+- **One owner per failure.** Share the first error and logs immediately. Diagnose common failures once. Rerun failed cases and affected dependents after a fix. Keep valid results for unchanged inputs and configuration. Record any missing coverage. A changed release candidate still needs its required checks.
+- **CI and deployment.** Group related changes into a tested push. Follow the workflow's docs-only filter and required checks. Reuse green CI for the exact candidate where it covers the same checks. Run the required integrated functional baseline before restyling and repeat acceptance on the final design. Before deployment require the full suite green on the shipping revision, plus combined offline evaluation for scoring changes. A skipped job is not evidence of coverage. Keep deployments serialized through CD. Never bypass checks, interrupt a running deploy or start a second deploy from another machine. The local-only and AWS rules above still apply.
+
 ## Roles
 
 These roles hold for every piece of work: a feature, a bug, an incident, a refactor.
@@ -98,7 +111,7 @@ Merging: Tomer gave the Architect standing approval to merge PRs in this repo (2
 - Reference FR ids in tests and in the PR description, and list any FR not met and why.
 - If the implementation changes the design, the same PR updates `docs/spec.md` (course rule), using text the Architect approved.
 - Done means: acceptance criteria pass, lint and tests are green in CI, and the PR description maps changes to FRs.
-- Test scope (Tomer, 13 Dec 2026): while working, run only the tests for the code you changed and its direct dependents. CI runs the full suite on every PR. Before any deploy, run the full suite, plus the combined offline evaluation suite when scoring changed, and it must be green.
+- Follow the test ownership and CI/CD rules above. Include the tested revision, selection, result and remaining gaps in the handoff.
 - Decide on your own: naming, internal structure, test layout, patch-level library choices inside the agreed stack.
 
 ### Code a human can read
