@@ -93,6 +93,12 @@ function send(text: string) {
   fireEvent.submit(bar().form!);
 }
 
+/** The registry's car with no last-test reading, so the km are the seller's to give (B3). */
+function lookupWithoutReading() {
+  const lookup = plateLookup(PLATES.ok);
+  return { ...lookup, car: { ...lookup.car, last_test_km: null, last_test_date: null } };
+}
+
 function draftOut(revision: number, terms: Record<string, unknown>) {
   return { kind: "intake", id: DRAFT_ID, revision, car: plateLookup(PLATES.ok).car, terms, title: { he: "", en: "" }, missing: [], next_step: "photos", saved_at: "2026-12-15T10:00:00Z" };
 }
@@ -125,7 +131,7 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     expect(bar()).toHaveValue("");
     expect(requests.to(DRAFTS)).toHaveLength(0);
 
-    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    await requests.answerLast(LOOKUP, jsonResponse(200, lookupWithoutReading()));
     expect(requests.to(DRAFTS, "POST")).toHaveLength(1);
     expect(requests.to(DRAFTS, "POST")[0].body).toMatchObject({ plate: PLATES.ok });
     await requests.answerLast(DRAFTS, jsonResponse(201, draftOut(1, {})), "POST");
@@ -145,7 +151,7 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     render(app("he", SELLER));
     send(SALE_WORDS);
     await requests.answerLast("/api/listing/listings/find", jsonResponse(200, { ...findAnswer(NOW, "he"), intent: "sell" }));
-    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    await requests.answerLast(LOOKUP, jsonResponse(200, lookupWithoutReading()));
     const path = DRAFTS + "/" + DRAFT_ID;
     const listing = "/api/listing/listings/" + DRAFT_ID;
     const photo = { id: "front", position: 1, purpose: "gallery", role: "exterior", status: "accepted", original_filename: "front.jpg" };
@@ -224,6 +230,23 @@ describe("065B with SELLER_DRAFTS_ENABLED: sale words open the seller conversati
     send(PLATES.ok);
     await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
     expect(screen.getByRole("log")).toHaveTextContent(/Sign in to save this car/);
+    expect(requests.to(DRAFTS)).toHaveLength(0);
+  });
+
+  it.each([
+    ["he", "במאגר משרד התחבורה רשומים", "81,250", "14.5.2026"],
+    ["en", "The Ministry of Transport registry shows", "81,250", "14/05/2026"],
+  ] as const)("B3: in %s, says the registry's last-test km and date once instead of asking, and saves nothing signed out", async (locale, opening, km, date) => {
+    const requests = holdRequests();
+    render(app(locale, null));
+    fireEvent.click(screen.getByRole("button", { name: "Sell" }));
+    send(PLATES.ok);
+    await requests.answerLast(LOOKUP, jsonResponse(200, plateLookup(PLATES.ok)));
+    const lines = screen.getAllByText((_, element) => element?.tagName === "P" && element.textContent!.startsWith(opening));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toHaveTextContent(km);
+    expect(lines[0]).toHaveTextContent(date);
+    expect(screen.getByRole("log")).not.toHaveTextContent(intakeText(locale).ask_mileage);
     expect(requests.to(DRAFTS)).toHaveLength(0);
   });
 });

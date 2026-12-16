@@ -13,8 +13,9 @@ export interface StoredIntake {
   intakeId: string | null;
   /** Only while signed out: terms waiting for the first save after sign-in. */
   terms: IntakeTerms;
-  /** 065D: whether the saved km were typed or read from a meter, so removing that meter after a
-   * reload clears only km that came from it. */
+  /** 065D: whether the saved km were typed, read from a meter or the registry's last-test reading,
+   * so removing that meter after a reload clears only km that came from it, and the registry's
+   * reading is not announced again (B3). */
   readingSource?: ReadingSource | null;
 }
 
