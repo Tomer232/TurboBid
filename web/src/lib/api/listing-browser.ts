@@ -410,6 +410,13 @@ export function changeSellDraft(draftId: string, change: SellDraftPatchIn): Prom
   return apiRequest(draftPath(draftId), { method: "PATCH", ...jsonBody(change) });
 }
 
+/** PD-4: removes the owner's open draft for good. A retry with the same `operationId` answers
+ * as the first one did; a stale `expectedRevision` is refused. */
+export function deleteSellDraft(draftId: string, expectedRevision: number, operationId: string): Promise<void> {
+  const query = new URLSearchParams({ expected_revision: String(expectedRevision), operation_id: operationId });
+  return apiRequest(`${draftPath(draftId)}?${query}`, { method: "DELETE" });
+}
+
 /** Photo URLs in API answers are listing-service paths; the browser reaches them here. */
 export function photoSource(apiPath: string): string {
   return apiPath.replace(/^\/api\/v1\//, `${BASE}/`);

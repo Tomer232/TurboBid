@@ -1,4 +1,4 @@
-import { changeSellDraft, getSellDraft, startSellDraft } from "@/lib/api/listing-browser";
+import { changeSellDraft, deleteSellDraft, getSellDraft, startSellDraft } from "@/lib/api/listing-browser";
 import { ApiError, problemOf } from "@/lib/api/request";
 import type { DraftFileOut, Duration, ListingDestinationOut, LocalizedText, Problem, SellDraftOut, SellDraftPatchIn } from "@/lib/api/types";
 import { newOperationId, type DraftRevision, type Written } from "@/components/sell-uploads/draft-revision";
@@ -69,6 +69,7 @@ export class DraftWrites implements DraftRevision {
   private held = 0;
   private inFlight: SellDraftPatchIn | null = null;
   private startOperation: string | null = null;
+  private deleteOperation: string | null = null;
   private starting = false;
   private conflicts = 0;
   /** Recovering from conflicts gave up: unsaved terms wait for the seller's retry. */
@@ -183,6 +184,37 @@ export class DraftWrites implements DraftRevision {
     });
     if (!this.stopped) this.report({ kind: "saved", draft });
     return draft.files ?? [];
+  }
+
+  /** PD-4: deletes the draft for good, in turn after the writes on their way, at the revision they
+   * leave. A stale revision reloads the draft and tries again; a retry reuses the operation ID.
+   * True once the draft is gone (already gone counts); false when it became a listing, which is
+   * reported as a destination. Nothing is written after either. Other failures are thrown and
+   * leave the draft as it was. */
+  async delete(): Promise<boolean> {
+    const operationId = (this.deleteOperation ??= newOperationId());
+    try {
+      return await this.write(async (expectedRevision) => {
+        await deleteSellDraft(this.intakeId!, expectedRevision, operationId);
+        // Stopped before this turn ends, so nothing queued behind it is sent to a deleted draft.
+        this.stopped = true;
+        return { revision: expectedRevision, value: true };
+      });
+    } catch (error) {
+      const problem = problemOf(error);
+      if (problem.status === 404) {
+        this.stopped = true;
+        return true;
+      }
+      const destination = (problem as Problem & { destination?: ListingDestinationOut }).destination;
+      if (problem.code === "draft_converted" && destination) {
+        this.end({ kind: "destination", destination });
+        return false;
+      }
+      // A reload found the listing and reported it, or the writes ended meanwhile.
+      if (this.stopped) return false;
+      throw error;
+    }
   }
 
   private async fileTurn<T>(send: (expectedRevision: number) => Promise<Written<T>>): Promise<T> {
