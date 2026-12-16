@@ -46,6 +46,7 @@ The main run uses one mock account (`tomer232@example.test`) and one clock from 
 | `demo.journey.ts` | K1 in one run: sell sentence, price asked while the browser's registry lookup is held, four photos, one km question, typed km, one card, a chat edit (42,000 and safety first) saved before conversion, publish click, checking, live link; Buy, student search, blue-car question, Mitsubishi question, "תציע עליו", amount, confirmation, one bid, refreshed cards. Checks counts and order of every write, request IDs, 150 ms pending feedback and the 1:40 / 2:10 / 3:10 / 3:40 / 4:00 marks |
 | `variants.journey.ts` | Photos, licence and meter in one mixed selection (no km question, km from the meter after its upload, front photo as cover); a first-turn question on the untouched home page |
 | `switches.journey.ts` | Switch off in both servers (`@drafts-off`); rollback with a draft saved before it (`@drafts-off`); gallery review on and off with drafts on |
+| `delete-draft.journey.ts` | PD-4 in Hebrew and English: a saved draft deleted from Sell leaves the empty plate question, after a reload and in a new tab, with no new draft started |
 | `signed-in-search.journey.ts` | [065T](../../../docs/specs/065/T.md) covers a mock seller switching to Buy, Hebrew search and bidding, and English hybrid search. |
 
 ## Integration prerequisites and evidence
