@@ -17,6 +17,7 @@ import { Link } from "@/i18n/navigation";
 import type { ListingDestinationOut } from "@/lib/api/types";
 import { isPersonalImport } from "@/lib/car";
 import { cn } from "@/lib/utils";
+import { DeleteDraft } from "./DeleteDraft";
 import type { IntakeEntry, IntakeLine, SaveState } from "./seller-intake";
 import type { SellerIntakeConversation } from "./useSellerIntake";
 
@@ -150,6 +151,7 @@ export function SellerIntakeView({ intake, onBack }: SellerIntakeViewProps) {
       {uploads && uploadQueue && <DraftUploads uploads={uploads} queue={uploadQueue} />}
       <DraftCardSection intake={intake} />
       <SaveStatus save={intake.save} onRetry={intake.retrySave} />
+      {intake.canDeleteDraft && <DeleteDraft onDelete={intake.deleteDraft} />}
       <div ref={endRef} aria-hidden="true" />
     </div>
   );

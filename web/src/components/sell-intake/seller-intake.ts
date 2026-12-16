@@ -21,7 +21,7 @@ import { ListingCopy } from "@/components/draft-preview/listing-copy";
 import { Publication, type PublicationState } from "@/components/draft-preview/publication";
 import { UploadQueue, type UploadSnapshot } from "@/components/sell-uploads/upload-queue";
 import { DraftWrites, TERM_FIELDS, type DraftChange, type IntakeTerms, type TermField, type WriteOutcome } from "./draft-writes";
-import { readStoredIntake, storeIntake, type StoredIntake } from "./intake-storage";
+import { forgetStoredIntake, readStoredIntake, storeIntake, type StoredIntake } from "./intake-storage";
 
 /** The question the conversation asked last; a bare number answers it. */
 export type AskedField = "starting_price" | "mileage";
@@ -248,6 +248,31 @@ export class SellerIntake {
     if (!this.uploads || this.publication?.locked) return false;
     this.uploads.add(files);
     return true;
+  }
+
+  /** The seller may delete the saved draft: it is open, and Publish has not started with it. */
+  canDeleteDraft(): boolean {
+    return Boolean(this.state.intakeId && this.writes && !this.published() && !this.publication?.locked);
+  }
+
+  /** PD-4: deletes the saved draft after the writes on their way, then opens Sell empty, as a
+   * first-time seller sees it. A draft that became a listing shows it instead. A refusal is
+   * returned, and the draft stays as it was. */
+  async deleteDraft(): Promise<Problem | null> {
+    const { writes } = this;
+    const { intakeId } = this.state;
+    if (!writes || !intakeId || !this.canDeleteDraft()) return null;
+    try {
+      const deleted = await writes.delete();
+      if (!deleted || this.writes !== writes) return null;
+    } catch (error) {
+      return problemOf(error);
+    }
+    forgetStoredIntake(intakeId);
+    this.leave();
+    this.explicit = true;
+    this.ask("plate");
+    return null;
   }
 
   /** Sends the failed save again. */

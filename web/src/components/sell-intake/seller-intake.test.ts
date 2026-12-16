@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/request";
-import type { DraftFileOut, PlateLookupOut, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
+import type { DraftFileOut, PlateLookupOut, Problem, SellDraftOut, SellDraftPatchIn, SellDraftTerms, SellTurnOut } from "@/lib/api/types";
 import { plateLookup, PLATES, REGISTRY_MILEAGE } from "../../../test/fixtures.mjs";
 import { SERVER_CALLS } from "@/components/draft-preview/publication";
 import { forgetStoredIntake } from "./intake-storage";
@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   startSellDraft: vi.fn(),
   changeSellDraft: vi.fn(),
   getSellDraft: vi.fn(),
+  deleteSellDraft: vi.fn(),
   writeListingText: vi.fn(),
   submitListing: vi.fn(),
   getSellerListing: vi.fn(),
@@ -871,6 +872,128 @@ describe("Sell opens fresh when the stored draft is no longer open", () => {
     forgetStoredIntake("another-listing");
     expect(sessionStorage.getItem(STORED_INTAKE)).not.toBeNull();
     forgetStoredIntake(DRAFT_ID);
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+  });
+});
+
+describe("PD-4: the seller deletes the open draft and Sell opens empty", () => {
+  async function savedDraft(terms: SellDraftTerms = { starting_price: 45_000 }) {
+    const server = serverDraft(terms);
+    const intake = signedIn();
+    await intake.start(PLATES.ok);
+    await settle();
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(intake.canDeleteDraft()).toBe(true);
+    return { server, intake };
+  }
+
+  async function expectEmptySellOnReopen() {
+    api.startSellDraft.mockClear();
+    api.lookUpPlate.mockClear();
+    api.getSellDraft.mockClear();
+    const reopened = signedIn();
+    await reopened.start(null);
+    await settle();
+    expect(api.getSellDraft).not.toHaveBeenCalled();
+    expect(api.lookUpPlate).not.toHaveBeenCalled();
+    expect(api.startSellDraft).not.toHaveBeenCalled();
+    expect(topics(reopened.state.entries)).toEqual(["ask:plate"]);
+  }
+
+  function expectEmptySell(intake: SellerIntake) {
+    expect(intake.state.plate).toBeNull();
+    expect(intake.state.intakeId).toBeNull();
+    expect(intake.state.terms).toEqual({});
+    expect(topics(intake.state.entries)).toEqual(["ask:plate"]);
+    expect(intake.canDeleteDraft()).toBe(false);
+    expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
+  }
+
+  it("deletes at the current revision on 204, forgets the car and asks for a plate, and a reopen brings nothing back", async () => {
+    const { server, intake } = await savedDraft();
+    api.deleteSellDraft.mockResolvedValue(undefined);
+    expect(sessionStorage.getItem(STORED_INTAKE)).not.toBeNull();
+
+    expect(await intake.deleteDraft()).toBeNull();
+    expect(api.deleteSellDraft).toHaveBeenCalledExactlyOnceWith(DRAFT_ID, server.revision(), expect.stringMatching(/^[0-9a-f-]{36}$/));
+    expectEmptySell(intake);
+    await expectEmptySellOnReopen();
+  });
+
+  it("treats a draft already gone (404) as deleted", async () => {
+    const { intake } = await savedDraft();
+    api.deleteSellDraft.mockRejectedValue(new ApiError({ status: 404, code: "draft_not_found", request_id: null }));
+    expect(await intake.deleteDraft()).toBeNull();
+    expectEmptySell(intake);
+    await expectEmptySellOnReopen();
+  });
+
+  it("reloads a draft changed elsewhere and deletes it at the new revision with the same operation ID", async () => {
+    const { server, intake } = await savedDraft();
+    const stale = server.revision();
+    server.bump();
+    api.deleteSellDraft.mockImplementation(async (_id: string, expected: number) => {
+      if (expected !== server.revision()) throw new ApiError({ status: 409, code: "draft_changed", request_id: null });
+    });
+
+    expect(await intake.deleteDraft()).toBeNull();
+    const [first, second] = api.deleteSellDraft.mock.calls;
+    expect(first[1]).toBe(stale);
+    expect(second[1]).toBe(server.revision());
+    expect(second[2]).toBe(first[2]);
+    expectEmptySell(intake);
+  });
+
+  it("waits for the change on its way, so the revision sent is the one it leaves", async () => {
+    const { server, intake } = await savedDraft({});
+    expect(intake.state.asked).toBe("starting_price");
+    const answer = deferred<void>();
+    const change = api.changeSellDraft.getMockImplementation()!;
+    api.changeSellDraft.mockImplementationOnce(async (id: string, sent: SellDraftPatchIn) => {
+      await answer.promise;
+      return change(id, sent);
+    });
+    api.deleteSellDraft.mockResolvedValue(undefined);
+
+    await intake.submit("50000");
+    const deleting = intake.deleteDraft();
+    await settle();
+    expect(api.deleteSellDraft).not.toHaveBeenCalled();
+
+    answer.resolve();
+    expect(await deleting).toBeNull();
+    expect(api.deleteSellDraft).toHaveBeenCalledExactlyOnceWith(DRAFT_ID, server.revision(), expect.any(String));
+    expect(server.terms().starting_price).toBe(50_000);
+    expectEmptySell(intake);
+  });
+
+  it("keeps the draft on screen and stored when the delete fails, and the retry reuses the operation ID", async () => {
+    const { intake } = await savedDraft();
+    api.deleteSellDraft.mockRejectedValueOnce(new ApiError({ status: 503, code: "unavailable", request_id: null }));
+
+    expect(await intake.deleteDraft()).toMatchObject({ status: 503 });
+    expect(intake.state.intakeId).toBe(DRAFT_ID);
+    expect(intake.state.terms.starting_price).toBe(45_000);
+    expect(intake.canDeleteDraft()).toBe(true);
+    expect(sessionStorage.getItem(STORED_INTAKE)).not.toBeNull();
+
+    api.deleteSellDraft.mockResolvedValueOnce(undefined);
+    expect(await intake.deleteDraft()).toBeNull();
+    const [failed, retried] = api.deleteSellDraft.mock.calls;
+    expect(retried[2]).toBe(failed[2]);
+    expectEmptySell(intake);
+  });
+
+  it("shows the listing a converted draft became and forgets the car", async () => {
+    const { intake } = await savedDraft();
+    const destination = { kind: "listing", id: DRAFT_ID, status: "draft" } as const;
+    api.deleteSellDraft.mockRejectedValue(
+      new ApiError({ status: 409, code: "draft_converted", request_id: null, destination } as Problem),
+    );
+
+    expect(await intake.deleteDraft()).toBeNull();
+    expect(intake.state.destination).toEqual(destination);
+    expect(intake.canDeleteDraft()).toBe(false);
     expect(sessionStorage.getItem(STORED_INTAKE)).toBeNull();
   });
 });

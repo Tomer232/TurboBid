@@ -23,6 +23,8 @@ export function useSellerIntake(intake: SellerIntake) {
     uploadQueue: intake.uploadQueue(),
     addFiles: (files: File[]) => intake.addFiles(files),
     retrySave: () => intake.retrySave(),
+    canDeleteDraft: intake.canDeleteDraft(),
+    deleteDraft: () => intake.deleteDraft(),
     publish: () => void intake.publish(state.revision),
     leave: () => intake.leave(),
   };
